@@ -10,6 +10,16 @@ export function inChamfer(dx, dy, w, h, cut) {
   return dx + dy < cut || (w - 1 - dx) + dy < cut || dx + (h - 1 - dy) < cut || (w - 1 - dx) + (h - 1 - dy) < cut;
 }
 
+/** 점(px, py)이 다각형 안인가 (짝홀 규칙) */
+export function inPolygon(poly, px, py) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i], [xj, yj] = poly[j];
+    if ((yi > py) !== (yj > py) && px < ((xj - xi) * (py - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
 /** @returns {object} 런타임 맵 (검증은 validateMap) */
 export function buildMap(layout, { maxPlayers = 15 } = {}) {
   const { width: W, height: H } = layout;
@@ -66,6 +76,22 @@ export function buildMap(layout, { maxPlayers = 15 } = {}) {
       if (nearFloor) tiles[at(x, y)] = T.WALL;
     }
   }
+  // 선체(hull): 다각형 안의 빈 공간은 철판(벽)으로. 선체 밖에 바닥이 있으면 레이아웃 오류
+  const hull = layout.hull ?? null;
+  const inHull = new Uint8Array(W * H);
+  if (hull) {
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        if (!inPolygon(hull, x + 0.5, y + 0.5)) continue;
+        inHull[at(x, y)] = 1;
+        if (tiles[at(x, y)] === T.VOID) tiles[at(x, y)] = T.WALL;
+      }
+    }
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const t = tiles[at(x, y)];
+      if ((t === T.ROOM || t === T.HALL) && !inHull[at(x, y)]) problems.push(`선체 밖 바닥 (${x},${y})`);
+    }
+  }
   // 맵 가장자리는 무조건 막는다
   for (let x = 0; x < W; x++) { if (tiles[at(x, 0)] > T.WALL) problems.push('맵 위쪽 가장자리에 바닥'); if (tiles[at(x, H - 1)] > T.WALL) problems.push('맵 아래쪽 가장자리에 바닥'); }
 
@@ -74,6 +100,7 @@ export function buildMap(layout, { maxPlayers = 15 } = {}) {
   for (const r of layout.rooms) {
     for (const p of r.props ?? []) {
       const prop = { kind: p.kind, x: r.rect.x + p.x, y: r.rect.y + p.y, w: p.w, h: p.h, solid: !!p.solid, roomId: r.id };
+      if (p.color) prop.color = p.color;
       props.push(prop);
       if (!prop.solid) continue;
       for (let y = prop.y; y < prop.y + prop.h; y++) {
@@ -116,6 +143,7 @@ export function buildMap(layout, { maxPlayers = 15 } = {}) {
     props, objects, spawns,
     hubRoomId: layout.hubRoomId,
     emergency: { ...layout.emergency },
+    hull: hull ? hull.map((pt) => [...pt]) : null,
     buildProblems: problems,
   };
 }
@@ -139,5 +167,6 @@ export function serializeMap(map) {
     objects: map.objects,
     emergency: map.emergency,
     hubRoomId: map.hubRoomId,
+    hull: map.hull,
   };
 }

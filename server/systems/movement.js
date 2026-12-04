@@ -33,14 +33,14 @@ export function applyInput(player, { seq, dx, dy }) {
 export function stepMovement(game, dt, now = 0) {
   const { grid, map } = game;
   for (const p of game.players.values()) {
-    if (!p.alive || !p.connected) continue;
+    if (!p.connected) continue; // 유령(alive=false)도 움직인다 — 벽 무시
     p.moveBudget = Math.min(WORLD.MOVE_BUDGET_MAX, p.moveBudget + dt);
     const q = p.inputQueue;
     while (q.length && p.moveBudget >= INPUT_STEP - 1e-6) {
       const inp = q.shift();
       p.moveBudget -= INPUT_STEP;
       const bx = p.x, by = p.y;
-      stepPlayer(grid, p, inp.dx, inp.dy, INPUT_STEP, game.settings.moveSpeed);
+      stepPlayer(grid, p, inp.dx, inp.dy, INPUT_STEP, game.settings.moveSpeed, !p.alive);
       if (Math.hypot(p.x - bx, p.y - by) > 0.05) p.lastMovedAt = now;
       if (inp.dx < -0.01) p.facing = -1;
       else if (inp.dx > 0.01) p.facing = 1;

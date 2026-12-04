@@ -49,6 +49,10 @@ export function createWorld(map) {
     others: new Map(), // id → { buf: [{t,x,y,facing,moving}], x, y, facing, moving, walk }
     lastTick: -1,
     clockOffset: null, // (로컬 시각 - 서버 시각) 추정값
+    alive: true, // 서버 self.alive — false면 유령(벽 무시 이동)
+    bodies: [], // 이번 스냅샷에 보이는 시체 [{id,color,x,y}]
+    cooldowns: {}, // abilityId → 남은 ms (스냅샷 수신 시각 기준)
+    cooldownAt: 0, // cooldowns를 받은 로컬 시각
   };
 }
 
@@ -72,7 +76,7 @@ export function predict(world, raw, dt, now, { send, moveSpeed, active }) {
     world.history.push({ seq: world.seq, dx, dy });
     if (world.history.length > 120) world.history.shift();
     const bx = world.self.x, by = world.self.y;
-    stepPlayer(world.map.grid, world.self, dx, dy, STEP, moveSpeed);
+    stepPlayer(world.map.grid, world.self, dx, dy, STEP, moveSpeed, !world.alive);
     if (Math.hypot(world.self.x - bx, world.self.y - by) > 0.05) world.movedAt = now;
   }
   if (dx < -0.01) world.facing = -1; else if (dx > 0.01) world.facing = 1;
@@ -96,10 +100,16 @@ export function applySnapshot(world, snap, now, moveSpeed) {
   if (world.clockOffset === null || sample < world.clockOffset) world.clockOffset = sample;
   else world.clockOffset += (sample - world.clockOffset) * 0.02;
 
+  if (snap.self.alive === false && world.alive) world.history.length = 0; // 사망 순간: 예측 버리고 서버 위치로
+  world.alive = snap.self.alive !== false;
+  world.bodies = snap.bodies ?? [];
+  world.cooldowns = snap.self.cooldowns ?? {};
+  world.cooldownAt = now;
+
   // ── 내 캐릭터: 서버 위치에서 ack 이후 입력을 다시 적용 (같은 STEP으로 계산하므로 보통 오차 0) ──
   const p = { x: snap.self.x, y: snap.self.y };
   world.history = world.history.filter((h) => h.seq > snap.ack);
-  for (const h of world.history) stepPlayer(world.map.grid, p, h.dx, h.dy, STEP, moveSpeed);
+  for (const h of world.history) stepPlayer(world.map.grid, p, h.dx, h.dy, STEP, moveSpeed, !world.alive);
   if (!world.ready) {
     world.ready = true;
     world.offset.x = world.offset.y = 0;
@@ -126,6 +136,7 @@ function applyOthers(world, snap) {
     seen.add(o.id);
     let e = world.others.get(o.id);
     if (!e) { e = { buf: [], x: o.x, y: o.y, facing: o.facing, moving: o.moving, walk: 0 }; world.others.set(o.id, e); }
+    e.ghost = !!o.ghost;
     const last = e.buf[e.buf.length - 1];
     if (last && Math.hypot(last.x - o.x, last.y - o.y) > SNAP_DIST) e.buf.length = 0; // 순간이동 → 보간 없이
     e.buf.push({ t: st, x: o.x, y: o.y, facing: o.facing, moving: o.moving });
@@ -155,6 +166,12 @@ export function sampleOthers(world, now, dt) {
   }
 }
 
+/** 남은 쿨타임(ms) — 스냅샷 사이에도 매끄럽게 줄어든다 */
+export function cooldownLeft(world, id, now) {
+  const ms = world.cooldowns[id];
+  return ms ? Math.max(0, ms - (now - world.cooldownAt)) : 0;
+}
+
 export function resetPrediction(world) {
   world.history.length = 0;
   world.offset.x = world.offset.y = 0;
@@ -163,4 +180,5 @@ export function resetPrediction(world) {
   world.others.clear();
   world.lastTick = -1;
   world.clockOffset = null;
+  world.bodies = [];
 }

@@ -1,6 +1,8 @@
 // 미니맵(우상단) / 전체 지도(오버레이) — 저대비 도식. 표시: 맵 윤곽 + 방 이름 + 긴급 버튼 + "내 위치"만.
-// ★ 다른 플레이어는 절대 그리지 않는다. 미션 마커 자리는 drawMissionMarkers(4단계)로 비워 둔다.
+// ★ 살아있는 사람 화면에는 다른 플레이어를 절대 그리지 않는다. 유령만 dots(전원 위치)를 받는다.
+// 미션 마커 자리는 drawMissionMarkers(4단계)로 비워 둔다.
 import { colors } from './palette.js';
+import { colorHex } from './character.js';
 import { chamferPath } from './mapRender.js';
 
 function layout(map, w, h, pad) {
@@ -16,6 +18,14 @@ function renderSchematic(map, w, h, { names, pad, fontPx }) {
   const g = cv.getContext('2d');
   const { s, ox, oy } = layout(map, w, h, pad);
   g.translate(ox, oy);
+  // 선체 실루엣
+  if (map.hull) {
+    g.beginPath();
+    map.hull.forEach(([hx, hy], i) => g[i ? 'lineTo' : 'moveTo'](hx * s, hy * s));
+    g.closePath();
+    g.fillStyle = C.bg1; g.fill();
+    g.strokeStyle = C.line; g.lineWidth = Math.max(1, s * 0.3); g.stroke();
+  }
   // 복도: 선(가는 띠)
   g.fillStyle = C.bg2;
   for (const c of map.corridors) g.fillRect(c.x * s, c.y * s, c.w * s, c.h * s);
@@ -50,7 +60,8 @@ function createView(canvas, map, opts) {
   const g = canvas.getContext('2d');
   let cache = null, key = '';
   return {
-    draw(selfX, selfY, now, dpr) {
+    /** @param {{x,y,color,ghost}[]|null} dots 유령 시점에서만 전달 */
+    draw(selfX, selfY, now, dpr, dots = null) {
       const w = Math.round(canvas.clientWidth * dpr), h = Math.round(canvas.clientHeight * dpr);
       if (!w || !h) return;
       if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
@@ -65,6 +76,15 @@ function createView(canvas, map, opts) {
       const { s, ox, oy } = layout(map, w, h, opts.pad * dpr);
       drawMissionMarkers(g, map, { s, ox, oy });
       const ts = map.tileSize;
+      if (dots) {
+        g.strokeStyle = C.bg0; g.lineWidth = 1 * dpr;
+        for (const d of dots) {
+          g.globalAlpha = d.ghost ? 0.5 : 1;
+          g.fillStyle = colorHex(d.color);
+          g.beginPath(); g.arc(ox + (d.x / ts) * s, oy + (d.y / ts) * s, (opts.pulse ? 4 : 2.5) * dpr, 0, Math.PI * 2); g.fill(); g.stroke();
+        }
+        g.globalAlpha = 1;
+      }
       const mx = ox + (selfX / ts) * s, my = oy + (selfY / ts) * s;
       if (opts.pulse) {
         const t = (now % 1400) / 1400; // 내 위치 점 펄스 (허용된 반복 모션)

@@ -4,6 +4,7 @@
 //   'rolesAssigned' { }                (직업 배정 직후. 개별 전송은 lobby가 getVisibleRoleInfo로 필터)
 //   'ended'         { }                (LOBBY로 복귀 → 방이 Game을 정리)
 //   'snapshot'      { playerId, msg }  (PLAYING 중 20Hz, 수신자별로 시야 필터 적용)
+//   'death'         { playerId }       (사망 → lobby가 본인에게만 youDied, 유령들에게 상태 갱신)
 import { EventEmitter } from 'node:events';
 import { PHASE, PHASE_TRANSITIONS, TIMING, MEETING_CAUSE, WORLD, DEFAULT_MAP_ID, S2C } from '../shared/constants.js';
 import { makeGrid } from '../shared/physics.js';
@@ -14,6 +15,9 @@ import { PhaseTimer } from './phaseTimer.js';
 import { assignRoles, getRole, callRoleHook } from './roles/index.js';
 import { initEmergency, onMeetingEnded, canCallEmergency, canReportBody, emergencyRemainingMs } from './emergency.js';
 import { checkWin, countAliveByCamp } from './systems/winCheck.js';
+import { initAbilityCooldowns, useAbility, cooldownRemaining } from './systems/abilities.js';
+import { performKill } from './systems/kill.js';
+import { checkGameEnd } from './systems/gameEnd.js';
 
 const SEC = 1000;
 
@@ -46,7 +50,8 @@ export class Game extends EventEmitter {
     this.players = new Map(
       players.map((p) => {
         const pl = {
-          id: p.id, name: p.name, color: p.color, roleId: null, alive: true, connected: true, state: {},
+          id: p.id, name: p.name, color: p.color, roleId: null, alive: true, ghost: false, connected: true, state: {},
+          cooldowns: {}, // { abilityId: readyAt(ms) } — 서버만 안다
           x: 0, y: 0, facing: 1, roomId: null, // 이동 상태 (px)
         };
         initMovementState(pl);
@@ -57,6 +62,9 @@ export class Game extends EventEmitter {
     this.emergency = null; // { readyAt }
     this.meeting = null; // { cause, callerId, bodyId, startedAt, votes }
     this.round = 0;
+    /** @type {Array<{id,playerId,color,x,y,roomId}>} 시체 (스냅샷엔 시야 안의 것만, 색·좌표만) */
+    this.bodies = [];
+    this.bodySeq = 0;
     this.result = null; // { winner, reason }
     this.disposed = false;
   }
@@ -138,14 +146,18 @@ export class Game extends EventEmitter {
 
     [PHASE.PLAYING](prev) {
       const now = this.now();
-      if (prev === PHASE.ROLE_REVEAL) initEmergency(this, now);
-      else if (prev === PHASE.MEETING_RESULT) onMeetingEnded(this, now); // 원인(신고/긴급) 무관
+      if (prev === PHASE.ROLE_REVEAL) {
+        initEmergency(this, now);
+        initAbilityCooldowns(this, now); // 킬은 killInitialCooldown부터
+      } else if (prev === PHASE.MEETING_RESULT) {
+        onMeetingEnded(this, now); // 원인(신고/긴급) 무관
+        // TODO(5단계): resetAbilityCooldowns(this, { onlyAbility: 'kill' }); clearBodies(this);
+      }
       this.meeting = null;
       this.round += 1;
       placeAtSpawns(this); // 라운드 시작마다 허브 긴급 버튼 둘레에 원형 배치
       this.callHookAll('onRoundStart', { round: this.round });
       this.startTicker();
-      // TODO(3단계): 킬 쿨타임 초기화
       return { round: this.round, emergencyReadyAt: this.emergency.readyAt };
     },
 
@@ -240,12 +252,24 @@ export class Game extends EventEmitter {
 
   /* ───────── 이동 · 틱 · 스냅샷 ───────── */
 
-  /** input 메시지. PLAYING이 아니면 무시 */
+  /** input 메시지. PLAYING이 아니면 무시. 유령도 움직인다(벽 무시) */
   handleInput(playerId, msg) {
     if (this.phase !== PHASE.PLAYING) return false;
     const p = this.players.get(playerId);
-    if (!p || !p.alive || !p.connected) return false;
+    if (!p || !p.connected) return false;
     return applyInput(p, msg);
+  }
+
+  /* ───────── 능력 · 킬 ───────── */
+
+  /** useAbility 메시지 → 검증·실행 (systems/abilities.js) */
+  useAbility(playerId, msg) {
+    return useAbility(this, playerId, msg);
+  }
+
+  /** 킬 파이프라인 (능력 정의의 use에서 호출) */
+  kill(killer, victim, ability) {
+    return performKill(this, killer, victim, ability);
   }
 
   startTicker() {
@@ -287,36 +311,48 @@ export class Game extends EventEmitter {
   }
 
   /**
-   * 수신자별 스냅샷. 다른 플레이어는 시야(반경 + 벽 DDA) 안일 때만, 위치/방향/이동 여부만 담는다.
-   * 직업·미션 정보는 절대 넣지 않는다(직업은 roomState의 getVisibleRoleInfo 경유).
+   * 수신자별 스냅샷. 직업·미션·닉네임은 절대 넣지 않는다(직업은 roomState의 getVisibleRoleInfo 경유).
+   *  - 살아있는 사람: 시야(반경 + 벽 DDA) 안의 "살아있는" 플레이어와 시체만. 유령은 위치·존재 모두 빠진다.
+   *  - 유령: 시야 제한 없이 전원(유령 포함, ghost 표시) + 모든 시체.
    */
   buildSnapshot(viewer) {
     const r1 = (v) => Math.round(v * 10) / 10;
+    const now = this.now();
+    const ghostView = !viewer.alive;
     const role = this.getRoleOf(viewer);
     const radius = role ? visionRadiusTiles(role, this.settings) : 0;
     const others = [];
     for (const p of this.players.values()) {
-      if (p.id === viewer.id || !p.connected || !p.alive) continue;
-      if (!canSee(this.grid, viewer, p, radius)) continue;
-      others.push({ id: p.id, x: r1(p.x), y: r1(p.y), facing: p.facing, moving: p.moving });
+      if (p.id === viewer.id || !p.connected) continue;
+      if (!ghostView && (!p.alive || !canSee(this.grid, viewer, p, radius))) continue;
+      const o = { id: p.id, x: r1(p.x), y: r1(p.y), facing: p.facing, moving: p.moving };
+      if (!p.alive) o.ghost = true; // 유령 수신자에게만 도달한다
+      others.push(o);
+    }
+    const bodies = [];
+    for (const b of this.bodies) {
+      if (!ghostView && !canSee(this.grid, viewer, b, radius)) continue;
+      bodies.push({ id: b.id, color: b.color, x: r1(b.x), y: r1(b.y) });
     }
     return {
       t: S2C.SNAPSHOT,
       tick: this.tickNo,
-      st: Math.round(this.lastTickNow ?? this.now()), // 서버 시각(ms) — 클라 보간 시간축
+      st: Math.round(this.lastTickNow ?? now), // 서버 시각(ms) — 클라 보간 시간축
       ack: viewer.lastSeq,
       phase: this.phase,
-      self: { x: r1(viewer.x), y: r1(viewer.y), roomId: viewer.roomId },
+      self: { x: r1(viewer.x), y: r1(viewer.y), roomId: viewer.roomId, alive: viewer.alive, cooldowns: cooldownRemaining(viewer, now) },
       others,
+      bodies,
     };
   }
 
   /* ───────── 플레이어 이탈 / 정리 ───────── */
 
-  /** 2단계: 연결이 끊긴 플레이어는 게임에서 제거한다 (재접속 복구는 6단계) */
+  /** 연결이 끊긴 플레이어는 게임에서 제거(퇴장 처리)하고 승패를 다시 본다 (재접속 복구는 6단계) */
   removePlayer(id) {
-    this.players.delete(id);
-    // TODO(6단계): 재접속 유예 + 승패 재판정
+    if (!this.players.delete(id)) return;
+    // TODO(6단계): 재접속 유예
+    checkGameEnd(this);
   }
 
   dispose() {
@@ -328,5 +364,6 @@ export class Game extends EventEmitter {
     this.removeAllListeners('private');
     this.removeAllListeners('ended');
     this.removeAllListeners('snapshot');
+    this.removeAllListeners('death');
   }
 }

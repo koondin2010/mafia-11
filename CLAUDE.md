@@ -9,15 +9,16 @@
 npm install
 npm start            # http://localhost:3000  (PORT 환경변수로 변경)
 npm run dev          # 파일 변경 시 자동 재시작
-npm test             # node:test — winCheck, roles, emergency, lobby, game, theme, movement, vision, map
+npm test             # node:test — winCheck, roles, emergency, lobby, game, theme, movement, vision, map, kill
 npm run validate-map # 맵 검증 + 허브→각 방 이동 시간 출력 (서버 부팅 때도 자동 실행, 실패 시 부팅 중단)
-node tools/botClient.js --room ABCD --count 6 [--url ws://localhost:3000/ws]   # 테스트용 봇 입장·준비·랜덤 이동
+node tools/botClient.js --room ABCD --count 6 [--url ws://localhost:3000/ws] [--aggressive]   # 테스트용 봇 입장·준비·랜덤 이동
+node tools/botClient.js --create --count 7 --aggressive   # 브라우저 없이 봇끼리 방 생성→시작→끝까지 (마피아 봇은 쫓아가서 킬)
 NODE_ENV=production npm start   # 운영 모드 (디버그 패널/디버그 메시지 비활성)
 ```
 - **작업 방식(사용자 승인):** 작업이 끝나고 `npm test`·`npm run validate-map`·화면 확인을 통과하면 `main`에 합쳐 push까지 한다(Render가 main을 자동 배포). 테스트가 실패하거나 찜찜한 점이 있으면 합치지 말고 먼저 보고한다.
 - 기술 스택(변경 금지): Node.js + Express + `ws` / 순수 HTML·CSS·JS(ES modules) + Canvas. 프레임워크·번들러·빌드 단계와 에셋 파일은 쓰지 않는다.
 - 단일 프로세스, DB 없이 메모리에만 저장한다. 정적 파일은 서버가 서빙한다(`/` → `client/`, `/shared` → `shared/`). WebSocket 경로는 `/ws`.
-- 기존 게임(어몽어스 등)의 캐릭터, 로고, 이름, 에셋은 쓰지 않는다. 캐릭터는 오리지널 디자인(물방울 몸통 + 외눈 + 안테나, `client/js/render/character.js`)이다. **몸통·눈·안테나 모양은 바꾸지 않는다**(인게임 연출: 좌우 반전, 짧은 두 다리의 걷기 교차 + 바운스).
+- 기존 게임(어몽어스 등)의 캐릭터, 로고, 이름, 에셋은 쓰지 않는다. 캐릭터는 오리지널 디자인(물방울 몸통 + 외눈 + 안테나, `client/js/render/character.js`)이다. **몸통·눈·안테나 모양은 바꾸지 않는다**(인게임 연출: 좌우 반전, 짧은 두 다리의 걷기 교차 + 바운스). `drawCharacterPose(..., pose)`의 `pose`: `'alive'`(기본, 기존과 동일) / `'ghost'`(반투명, 다리 대신 물결치며 흐려지는 아랫단, 둥실 떠다님, 이름 반투명) / `'dead'`(옆으로 쓰러짐, 살짝 어둡게, 얇은 외곽 그림자, 피 표현 없음).
 
 ## 2. 확정 설계
 
@@ -69,8 +70,11 @@ mafia-11/
 │  │  └─ _example_police.js  등록 안 된 샘플 직업
 │  └─ systems/
 │     ├─ winCheck.js    진영 카운트 + 미션 진행도만 보는 승패 판정 순수 함수
-│     ├─ movement.js    input 적용(seq 순서 검사·정규화), 틱 이동, 스폰 배치
-│     └─ vision.js      시야 반경(직업 visionSetting) + 타일 DDA 시선 검사
+│     ├─ movement.js    input 적용(seq 순서 검사·정규화), 틱 이동(유령은 벽 무시), 스폰 배치
+│     ├─ vision.js      시야 반경(직업 visionSetting) + 시선 검사(hasLineOfSight는 shared/physics.js)
+│     ├─ abilities.js   능력 공통 검증(useAbility) + 쿨타임(init/reset/set/remaining)
+│     ├─ kill.js        킬 파이프라인(performKill), 사망 처리(killPlayer), 시체(clearBodies)
+│     └─ gameEnd.js     checkGameEnd — 승리 판정 → GAME_OVER (킬·퇴장 직후 호출)
 ├─ client/
 │  ├─ index.html, manifest.json, icons/
 │  ├─ css/tokens.css    디자인 토큰(색·글자·간격·반경·모션·--u 단위·맵 색) — 색은 여기서만 정의
@@ -84,20 +88,21 @@ mafia-11/
 │     ├─ icons.js       인라인 SVG 아이콘
 │     ├─ world.js       맵 로드, 내 위치 예측·보정, 다른 플레이어 보간
 │     ├─ input.js       키보드 + 터치 조이스틱/버튼
+│     ├─ abilities.js   능력 버튼 자동 생성, 대상 선택(사거리·벽·동료 제외), 쿨타임 게이지
 │     ├─ hud.js         방 이름·안내문·메뉴·토글
 │     ├─ render/        character.js, playerRender.js, mapRender.js(청크), camera.js, fog.js, minimap.js, stars.js, palette.js
 │     └─ screens/       title.js, room.js, roleReveal.js, game.js
 ├─ shared/              서버·클라 공용 ES 모듈
 │  ├─ constants.js      메시지 타입, 페이즈·전환표, 설정 스키마(기본/최소/최대), 색상, 에러 코드, 제한값, WORLD(타일·속도·틱)
-│  ├─ physics.js        충돌 그리드 + 원-AABB 이동(서버 판정과 클라 예측이 같은 코드를 씀)
+│  ├─ physics.js        충돌 그리드 + 원-AABB 이동 + 유령 이동(moveFree) + 타일 DDA 시선(서버 판정과 클라가 같은 코드를 씀)
 │  └─ theme.js          우주선 테마: 장소 15곳, 미션 18개, 미니게임 유형
 ├─ tools/               validateMap.js, botClient.js, makeIcons.cjs(아이콘 PNG 재생성)
 └─ test/                node:test (_helpers.js = 가짜 시계·클라이언트)
 ```
 
 ### 메시지 흐름
-- C→S: `createRoom, joinRoom, leaveRoom, setSettings, setReady, setColor, chat, startGame, backToLobby, debug, input{seq,dx,dy}`
-- S→C: `welcome, roomState, settings, chatMsg, roleReveal, phaseChange, leftRoom, error{code,msg}, snap`
+- C→S: `createRoom, joinRoom, leaveRoom, setSettings, setReady, setColor, chat, startGame, backToLobby, debug, input{seq,dx,dy}, useAbility{id,targetId?}`
+- S→C: `welcome, roomState, settings, chatMsg, roleReveal, phaseChange, leftRoom, error{code,msg}, snap, abilityDenied{id,reason}(요청자만), youDied{}(본인만), gameOver{winner,reason,reasonText,players[{id,name,color,role,alive}]}`
 - HTTP: `GET /api/map/:id` → 직렬화된 맵(타일·방 룩업 문자열, 방, 오브젝트). 스폰 좌표는 보내지 않는다.
 - 검증은 두 층이다. `net.js`가 모양(타입·필수 필드·크기)을 보고, `lobby.js`가 값의 범위·권한(방장)·페이즈를 본다.
 - **직업이 담긴 모든 전송은 `getVisibleRoleInfo`를 거친다.** 대상은 `roomState`(플레이어별로 따로 생성)와 `roleReveal`(동료 목록)이다. `phaseChange`에는 직업 정보를 넣지 않는다. GAME_OVER의 전원 공개도 `roomState` + `revealAll`로 처리한다.
@@ -111,13 +116,27 @@ mafia-11/
 - 클라: 나는 고정 스텝 예측 + `ack` 이후 입력 재적용으로 보정(오차 2타일 초과 시 즉시 맞춤), 화면에는 스텝 사이를 보간해서 그린다. 다른 사람은 서버 시각(`st`) 기준 120ms 지연 보간(도착 시각이 흔들려도 일정한 속도).
 - 측정: 지연 40~400ms로 흔들리는 연결에서 20초 조이스틱 이동 → 끊김 0, 보정 0회, 프레임 속도 변동 3.5%.
 
+### 킬·시체·유령 (3단계)
+- **킬 파이프라인** (`server/systems/abilities.js` 검증 → 직업의 `use` → `server/systems/kill.js performKill`):
+  1. 검증(`useAbility`): PLAYING · 사용자 생존 · 직업에 능력 있음 · 쿨타임 끝 · 대상 존재+생존 · 자기 자신 아님 · `canTarget` 통과(킬: 다른 팀) · 사거리(중심 간 거리, `resolveRangeTiles`) · 사이에 벽 없음(타일 DDA `hasLineOfSight`, `shared/physics.js` — 클라 대상 표시도 같은 함수). 실패 시 요청자에게만 `abilityDenied{id,reason}`.
+  2. 피해자 직업의 `onKillAttempt` → `{cancel:true, reason}`이면 킬 취소 + 킬러 쿨타임 `KILL.FAIL_COOLDOWN_MS`(3초).
+  3. 사망(`alive=false`, `ghost=true`) → 4. 시체 생성(피해자 마지막 위치), `KILL.TELEPORT`면 킬러를 시체 위치로 → 5. 킬러 쿨타임 시작 → 6. `onDeath`(피해자)·`onKill`(킬러) → 7. `checkGameEnd`.
+  - 다른 사람에게 킬 알림은 없다. 피해자에게만 `youDied`(사유 없음).
+- **쿨타임**: 플레이어마다 `cooldowns {abilityId: readyAt}`. 게임 시작 시 `initAbilityCooldowns`가 능력의 `initialCooldown`(킬 = `killInitialCooldown`)으로 채운다. 스냅샷 `self.cooldowns`에는 **남은 ms만** 보낸다. `resetAbilityCooldowns(game, {onlyAbility:'kill'})`는 회의 후 쿨타임 재시작용이고, `game.js` PLAYING 진입(MEETING_RESULT에서 올 때)의 TODO(5단계) 자리에서 `clearBodies`와 함께 연결한다.
+- **시체**: `game.bodies = [{id, playerId, color, x, y, roomId}]`. 스냅샷에는 `{id,color,x,y}`만(이름·직업 없음). 살아있는 사람에게는 플레이어와 같은 시야 필터, 유령에게는 전부. `clearBodies(game)`.
+- **유령 규칙**: 속도 같음, 벽 무시(`moveFree`), 맵 경계 안. 유령은 모든 사람·유령·시체를 반경/벽 무관하게 받는다. **살아있는 사람의 스냅샷에는 유령이 절대 없다**(유령 항목은 `ghost:true`로 유령에게만). 유령은 킬·신고·긴급 버튼·능력 불가(미션은 구조상 열어 둠). 클라: 시야 마스크 없음 + 옅은 어두운 틴트(0.25), 미니맵/전체 지도에 모든 플레이어 점(유령 시점에서만).
+- **유령의 직업 보기**: `getVisibleRoleInfo`에서 "보는 사람이 유령이고 `ghostSeesRoles`(기본 ON)면 전원 공개" — 이 규칙은 그 한 곳에만 있다. 생사(`alive`)는 유령과 GAME_OVER에만 `roomState`로 보낸다. 사망 시 `roomState` 갱신도 유령에게만.
+- **승패**: `server/systems/gameEnd.js checkGameEnd(game)` 하나만 쓴다(킬 직후, PLAYING 중 퇴장 직후 — 퇴장 = 제거). 미션 총합 0은 미션 승리가 아니다. 승리 시 GAME_OVER + `gameOver`(전원 직업·생존 공개) → 결과 화면(승리 팀, 플레이어/직업/생존 표, [대기실로 돌아가기]). GAME_OVER 이후 입력·능력은 무시.
+- **클라 능력 UI** (`client/js/abilities.js`): `roleReveal.role.abilities` 메타(`id,key,label,iconId,cooldownKey,target,range,targetHint`)로 버튼을 자동 생성(직업 ID 분기 없음). 키보드는 능력의 `key`(킬 Q), 터치는 버튼. 쿨타임 중엔 원형 게이지 + 남은 초, 대상 없으면 흐리게, 대상 있으면 `--mafia` 강조 + 대상 발밑 `--mafia` 링(동료 제외). 신고 버튼은 `REPORT_RANGE_TILES`(2.5) 안에 시체가 있을 때 활성, 누르면 "아직 사용할 수 없어요"(5단계), 유령에겐 안 보임(키 R). 마피아 동료(및 유령에게 공개된 마피아) 이름표는 `--mafia`.
+
 ## 4. 맵 편집 / 추가
 - 맵 데이터는 **타일 단위**, 물리는 px(1타일 = `WORLD.TILE` 32px). 타일 코드: `0` 우주(빈칸) `1` 벽 `2` 방 바닥 `3` 복도 `4` 소품. 이동은 2·3만 가능, 시야는 0·1만 막는다(소품 너머는 보임).
 - 방 고치기: `server/map/shipLayout.js`에서 `rooms[].rect/cut/pillars/props/missionSpots`, `corridors`를 고친다(파일 머리 주석 참고) → `npm run validate-map`.
 - 검증 항목: ① 모든 방이 허브에서 도달 가능 ② 미션 지점·스폰이 통과 가능한 바닥 ③ 허브와 긴급 버튼이 맵 중앙 ④ 통로 폭 3 이상 ⑤ theme.js 장소 15곳 + 미션 전부 배치. 하나라도 실패하면 서버가 부팅하지 않는다.
 - 새 맵: 같은 형태의 레이아웃 파일을 만들고 `server/map/index.js`의 `LAYOUTS`에 한 줄 추가. 클라는 `/api/map/:id`로 받는다.
 - 장소·미션 **이름**은 `shared/theme.js`, **위치**는 레이아웃 파일. 미션은 theme.js에서 그 방에 속한 순서대로 `missionSpots`에 놓인다.
-- 현재 허브→가장 먼 방(연료 저장고) 약 76타일 ≈ 18.1초(기본 속도 4.2타일/s). 목표 20~25초보다 약간 짧다(120×80 크기의 한계).
+- 맵은 100×64, 전체가 우주선 모양이다: `hull` 다각형(꼭짓점 32개) 안의 빈 공간은 선체 철판(벽)이 되고, 바깥은 우주다. 선체 밖에 바닥이 있으면 검증 실패. 방 15개는 크기·모서리·위치가 비대칭이고, 방마다 색 있는 소품(화분, 상자 파랑/초록/주황, 드럼통, 탱크)이 있다. 소품은 통로 폭 ④를 막지 않게 놓는다.
+- 현재 허브→가장 먼 방(연료 저장고) 약 11.4초(기본 속도 4.2타일/s).
 - 맵 색은 중성 회색 계열(`--map-*` 토큰). 방 바닥 > 복도 > 벽 순으로 밝다. 카메라는 화면 높이에 18타일(`WORLD.VIEW_HEIGHT_TILES`), 기본 시야는 시민 8 · 마피아 10타일.
 
 ## 5. 디자인 규칙
@@ -137,7 +156,7 @@ mafia-11/
 1. `server/roles/<id>.js` 파일 하나를 만든다(`_example_police.js` 복사 추천).
 2. `server/roles/index.js`의 `ROLE_DEFS` 배열에 import해서 추가한다.
 3. 몇 명일 때 등장할지 `server/roles/distribution.js`의 해당 진영 `special`에 넣는다.
-4. 능력 로직은 직업 파일의 `abilities[].canUse/use`에, 이벤트 반응은 `hooks`에 쓴다.
+4. 능력 로직은 직업 파일의 `abilities[].canTarget/canUse/use`에, 이벤트 반응은 `hooks`에 쓴다. 공통 검증(페이즈·생존·쿨타임·사거리·벽)은 시스템이 하므로 직업은 직업만의 조건만 쓴다.
 5. `npm test`를 돌린다. 정의가 잘못되었으면 서버가 부팅 중에 에러를 낸다.
 6. 시야는 `visionSetting: 'visionCrew' | 'visionMafia'`(어느 방 설정 값을 쓸지)로 정한다. 시스템은 이 속성만 본다. (1단계의 `visionCitizen` 설정은 `visionCrew`로 이름이 바뀌었다.)
 7. **하지 말 것:** `game.js`, `lobby.js`, `winCheck.js`, `vision.js`에 `if (roleId === '...')`를 추가하지 말 것. 시스템 코드는 직업의 속성(`team`, `countsAs`, `seesTeammates`, `hasMissions`)과 훅만 참조한다.
@@ -157,30 +176,50 @@ export default {
   abilities: [{
     id: 'investigate', name: '조사', key: 'E', description: '...',
     cooldown: null,            // 설정 키('killCooldown') | 초(number) | null
-    target: 'player',          // 'nearbyPlayer' | 'player' | 'self' | 'none'
+    initialCooldown: null,     // 게임 시작 직후 쿨타임 (설정 키 | 초 | null)
+    target: 'player',          // 'nearbyPlayer'(range 필수) | 'player' | 'self' | 'none'
+    range: null,               // nearbyPlayer일 때: 설정 키('killRange' → short/normal/long 프리셋) | 타일 수
+    iconId: 'dot', targetHint: 'any', // 클라 버튼 아이콘(icons.js) · 대상 표시 힌트('any' | 'notTeammates')
     usableIn: [PHASE.MEETING_DISCUSS, PHASE.MEETING_VOTE],
     uses: 1,                   // 게임당 횟수, null = 무제한
+    canTarget(ctx, target) { return true; }, // 선택: 대상 조건 (킬: target 팀 ≠ 내 팀)
     canUse(ctx) { return ctx.player.alive && !ctx.player.state.used; },
-    use(ctx, targetId) { /* ctx.game, ctx.player, ctx.now, ctx.sendPrivate(msg) */ },
+    use(ctx, targetId) { /* ctx.game, ctx.player, ctx.now, ctx.sendPrivate(msg) → {ok, reason?, cooldownHandled?} */ },
   }],
-  hooks: {                     // 전부 선택
-    // onAssigned, onKillAttempt, onDeath, onMeetingStart,
+  hooks: {                     // 전부 선택. 반환값은 onKillAttempt만 의미가 있다
+    // onAssigned, onKillAttempt, onDeath, onKill, onMeetingStart,
     // onVoteCast, onVoteResolved, onMissionComplete, onRoundStart
   },
 };
 ```
+**방어형 직업 예시 (`onKillAttempt`)** — 킬 시스템 코드는 손대지 않는다.
+```js
+export default {
+  id: 'guardian', name: '보호막', team: TEAM.CITIZEN, countsAs: TEAM.CITIZEN, /* ... */
+  abilities: [],
+  hooks: {
+    // 피해자 직업에서 호출된다. 반환하면 킬 취소 + 킬러는 짧은 실패 쿨타임(KILL.FAIL_COOLDOWN_MS)
+    onKillAttempt(ctx) {
+      if (ctx.victim.state.shieldUsed) return undefined;   // 아무것도 반환하지 않으면 킬 진행
+      ctx.victim.state.shieldUsed = true;                   // 한 번만 막는다
+      return { cancel: true, reason: 'shield' };
+    },
+  },
+};
+```
+- 테스트에서 임시 직업이 필요하면 `registerRole(def, { test: true })` / `unregisterRole(id)`를 쓴다(테스트 전용 가드, 기본 직업은 못 지운다).
 ```js
 // distribution.js — 6명 이상이면 시민 한 자리를 경찰로
 citizen: { filler: 'citizen', special: [{ roleId: 'police', minPlayers: 6 }] },
 ```
-- 클라는 `roleReveal.role.abilities`(함수가 빠진 공개 정의)를 보고 능력 버튼을 자동으로 만든다(2~3단계에서 구현).
+- 클라는 `roleReveal.role.abilities`(함수가 빠진 공개 정의)를 보고 능력 버튼을 자동으로 만든다(`client/js/abilities.js`, 현재 `target:'nearbyPlayer'` 능력).
 - 새 **진영**(중립 등)을 추가하려면 `shared/constants.js`의 `TEAM`과 `server/systems/winCheck.js`의 `WIN_RULES`에 규칙 함수를 하나 추가한다.
 
 ## 8. 진행 상황
 
 - [x] **1단계 — 틀**: 골격, 통신, 로비/방/대기실/설정/채팅, 페이즈 상태머신 + 타이머, 직업 시스템 골격(배정·정보노출·승패판정), 긴급 버튼 공용 쿨타임 로직, 우주선 테마 데이터, 테스트, 문서
-- [x] **2단계 — 맵·이동·시야·화면**: 가로 고정/강제 회전, 디자인 토큰 정리, 우주선 맵(120×80, 검증 도구), 20Hz 서버 이동·충돌, 시야 필터 스냅샷, 예측/보정/보간, 시야 마스크, 미니맵/전체 지도, 상호작용 안내(동작은 미구현), 저사양 모드, 봇
-- [ ] 3단계 — 킬·시체·유령 (`mafia.js`의 `kill.use` TODO, `killCooldown`·`killRange`)
+- [x] **2단계 — 맵·이동·시야·화면**: 가로 고정/강제 회전, 디자인 토큰 정리, 우주선 맵(검증 도구), 20Hz 서버 이동·충돌, 시야 필터 스냅샷, 예측/보정/보간, 시야 마스크, 미니맵/전체 지도, 상호작용 안내(동작은 미구현), 저사양 모드, 봇
+- [x] **3단계 — 킬·시체·유령**: 능력 시스템 경유 킬(검증·훅 파이프라인·쿨타임·초기 쿨타임), 시체, 유령(벽 통과·전체 시야·직업 공개 옵션), 승패 연결(`checkGameEnd`)·결과 화면, 능력 버튼/대상 링/포즈/사망 연출, 신고 버튼(표시만), 우주선 모양 맵(100×64, 비대칭·색 소품), aggressive 봇. 범위 밖: 신고→회의, 미션, 회의 후 킬 쿨타임 재시작(훅만), 유령 채팅·유령 미션
 - [ ] 4단계 — 미션 (theme.js `MISSIONS`, 미니게임 hold/wires/code, `Game.missionProgress` TODO, 마피아 가짜 미션)
 - [ ] 5단계 — 회의·투표·승패 (`Game.resolveVotes` TODO, 회의 UI, `revealRoleOnEject`, HUD에 `emergencyRemainingMs`)
 - [ ] 6단계 — 안정화·봇·배포 (세션 토큰으로 재접속 복구, 게임 중 이탈 처리, 봇, 배포)

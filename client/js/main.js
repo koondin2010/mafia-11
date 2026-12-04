@@ -32,6 +32,7 @@ const state = {
   teammates: [],
   phase: null,
   phaseInfo: null, // 마지막 phaseChange
+  gameOver: null, // 마지막 gameOver {winner, reason, reasonText, players}
   clockOffset: 0, // serverNow - Date.now()
   current: null, // 현재 화면 이름
 };
@@ -105,7 +106,7 @@ net.on(S2C.ROOM_STATE, (m) => {
   state.you = m.you;
   state.settings = m.settings;
   state.phase = m.phase;
-  if (m.phase === PHASE.LOBBY) { state.role = null; state.teammates = []; }
+  if (m.phase === PHASE.LOBBY) { state.role = null; state.teammates = []; state.gameOver = null; }
   route();
 });
 
@@ -136,11 +137,29 @@ net.on(S2C.PHASE_CHANGE, (m) => {
 
 net.on(S2C.SNAPSHOT, (m) => game.onSnapshot?.(ctx, m));
 
+const DENY_TEXT = {
+  blocked: '벽에 가로막혀 있어요',
+  range: '너무 멀어요',
+  cancelled: '실패했어요',
+};
+net.on(S2C.ABILITY_DENIED, (m) => {
+  const text = DENY_TEXT[m.reason];
+  if (text) toast(text);
+});
+
+net.on(S2C.YOU_DIED, () => game.onDied?.(ctx));
+
+net.on(S2C.GAME_OVER, (m) => {
+  state.gameOver = m;
+  if (state.current === 'game') game.render?.(ctx);
+});
+
 net.on(S2C.LEFT_ROOM, () => {
   state.room = null;
   state.phase = null;
   state.role = null;
   state.chat = [];
+  state.gameOver = null;
   route();
 });
 

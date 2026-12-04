@@ -14,6 +14,9 @@ const P = {
   minus: '<path d="M6 12h12"/>',
   plus: '<path d="M6 12h12M12 6v12"/>',
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  blade: '<path d="M19.5 4.5L9 15l-2-2L17.5 2.5z"/><path d="M6 12l6 6M8 16l-3.5 3.5M4.5 18l1.5 1.5"/>',
+  report: '<path d="M4 10v4h3l6 4V6L7 10z"/><path d="M16.5 9.5a3.5 3.5 0 0 1 0 5M19 12h2"/>',
+  dot: '<circle cx="12" cy="12" r="4"/>',
 };
 
 export function iconSvg(name) {

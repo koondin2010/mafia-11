@@ -10,7 +10,14 @@
 //       처럼 넣으면 6명 이상일 때 시민 한 자리가 경찰로 바뀐다.
 //  그 외 시스템 코드(game.js, lobby.js, winCheck.js 등)는 손대지 않는다.
 //  - team / countsAs 가 'citizen' 이므로 승패 판정에서 시민으로 센다.
-//  - abilities 배열을 클라가 읽어 능력 버튼(키 E)을 자동으로 만든다(다음 단계).
+//  - abilities 배열을 클라가 읽어 능력 버튼을 자동으로 만든다(client/js/abilities.js).
+//  - 공통 검증(페이즈·생존·쿨타임·사거리·벽)은 systems/abilities.js가 한다. 직업은 직업만의 조건만 쓴다:
+//      canTarget(ctx, target)  선택. 대상 조건 (예: 마피아 킬은 target 팀 ≠ 내 팀). false면 'invalidTarget'
+//      canUse(ctx)             선택. 사용 조건
+//      use(ctx, targetId)      실행. { ok, reason?, cooldownHandled? }를 반환할 수 있다
+//  - 훅은 전부 선택이다. 반환값은 onKillAttempt만 의미가 있다({ cancel: true, reason }이면 킬 취소).
+//      onKill(ctx: { victim })  내가 누군가를 죽였을 때(킬러 직업에서 호출)
+//      onDeath(ctx: { killer }) 내가 죽었을 때(피해자 직업에서 호출)
 // ──────────────────────────────────────────────────────────────
 import { PHASE, TEAM } from '../../shared/constants.js';
 
@@ -32,9 +39,13 @@ export default {
       key: 'E',
       description: '회의 중 1회, 대상 1명의 소속 팀을 확인합니다.',
       cooldown: null,
-      target: 'player', // 거리 무관, 아무 플레이어
+      iconId: 'dot',
+      target: 'player', // 거리 무관, 아무 플레이어 (가까운 대상이면 'nearbyPlayer' + range)
       usableIn: [PHASE.MEETING_DISCUSS, PHASE.MEETING_VOTE],
       uses: 1, // 게임당 1회
+      canTarget(ctx, target) {
+        return target.id !== ctx.player.id; // 예시: 자기 자신은 조사할 수 없다
+      },
       canUse(ctx) {
         const used = ctx.player.state.investigateUsed ?? 0;
         return ctx.player.alive && used < 1;
@@ -54,6 +65,10 @@ export default {
     // 훅 예시: 회의가 시작될 때마다 무언가 하고 싶다면
     onMeetingStart(ctx) {
       void ctx; // TODO
+    },
+    // 내가 죽었을 때 (반환값 무시)
+    onDeath(ctx) {
+      void ctx; // 예: 조사 기록 정리
     },
   },
 };

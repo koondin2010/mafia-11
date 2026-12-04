@@ -1,0 +1,56 @@
+// 킬 처리 파이프라인. 검증은 abilities.js가 끝낸 상태로 들어온다.
+//   ① (검증 통과) → ② 피해자 직업 onKillAttempt (cancel이면 짧은 쿨타임만) → ③ 사망·유령 전환
+//   → ④ 시체 생성 + 킬러를 시체 위치로 → ⑤ 킬러 쿨타임 → ⑥ onDeath(피해자) · onKill(킬러) → ⑦ 승패 판정
+// 다른 플레이어에게 킬 사실을 직접 알리는 메시지는 없다. 시야 안에 시체가 나타나는 것만 보인다.
+import { KILL, resolveSecondsMs } from '../../shared/constants.js';
+import { callRoleHook } from '../roles/index.js';
+import { setCooldown } from './abilities.js';
+import { checkGameEnd } from './gameEnd.js';
+
+/** 사망 처리(원인 무관): 유령 전환 + 시체. 킬 외에 나중에 추방 등에서도 쓸 수 있다 */
+export function killPlayer(game, victim, { createBody = true } = {}) {
+  victim.alive = false;
+  victim.ghost = true;
+  victim.moving = false;
+  let body = null;
+  if (createBody) {
+    // 피해자의 직전 위치는 이미 통과 가능한 지점이므로 그대로 쓴다
+    body = { id: `b${++game.bodySeq}`, playerId: victim.id, color: victim.color, x: victim.x, y: victim.y, roomId: victim.roomId };
+    game.bodies.push(body);
+  }
+  game.emit('death', { playerId: victim.id });
+  return body;
+}
+
+/** 회의 후 시체 정리 (5단계에서 사용) */
+export function clearBodies(game) {
+  game.bodies.length = 0;
+}
+
+/**
+ * @returns {{ ok: boolean, reason?: string, cooldownHandled: true }}
+ */
+export function performKill(game, killer, victim, ability) {
+  const now = game.now();
+  // ② 방어형 직업이 막을 수 있다
+  const attempt = callRoleHook(victim.roleId, 'onKillAttempt', game.ctxFor(victim, { killer, victim }));
+  if (attempt && attempt.cancel) {
+    setCooldown(killer, ability.id, KILL.FAIL_COOLDOWN_MS, now);
+    return { ok: false, reason: 'cancelled', cooldownHandled: true };
+  }
+  // ③④ 사망 + 시체 + 킬러 이동
+  const body = killPlayer(game, victim);
+  if (KILL.TELEPORT && body) {
+    killer.x = body.x;
+    killer.y = body.y;
+    killer.roomId = body.roomId;
+  }
+  // ⑤ 쿨타임
+  setCooldown(killer, ability.id, resolveSecondsMs(ability.cooldown, game.settings), now);
+  // ⑥ 훅
+  callRoleHook(victim.roleId, 'onDeath', game.ctxFor(victim, { killer, cause: 'kill' }));
+  callRoleHook(killer.roleId, 'onKill', game.ctxFor(killer, { victim }));
+  // ⑦ 승패
+  checkGameEnd(game);
+  return { ok: true, cooldownHandled: true };
+}

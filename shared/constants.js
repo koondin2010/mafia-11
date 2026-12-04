@@ -18,6 +18,7 @@ export const C2S = Object.freeze({
   BACK_TO_LOBBY: 'backToLobby',
   DEBUG: 'debug', // 개발 모드 전용 (NODE_ENV !== 'production')
   INPUT: 'input', // { seq, dx, dy } — PLAYING 중 이동 입력. 1개 = 고정 1/30초 분량의 이동 (이동 중에만 초당 30회)
+  USE_ABILITY: 'useAbility', // { id, targetId? } — 직업 능력 사용 (최종 판정은 서버)
 });
 
 /** 서버 → 클라이언트 */
@@ -29,7 +30,10 @@ export const S2C = Object.freeze({
   ROLE_REVEAL: 'roleReveal',
   PHASE_CHANGE: 'phaseChange',
   LEFT_ROOM: 'leftRoom',
-  SNAPSHOT: 'snap', // 수신자별 스냅샷 { tick, ack, self, others, phase } (시야 필터 적용)
+  SNAPSHOT: 'snap', // 수신자별 스냅샷 { tick, st, ack, self, others, bodies, phase } (시야 필터 적용)
+  ABILITY_DENIED: 'abilityDenied', // { id, reason } — 능력 사용 거부 (요청자에게만)
+  YOU_DIED: 'youDied', // {} — 본인 사망 (사유 없음). 이후 유령
+  GAME_OVER: 'gameOver', // { winner, reason, reasonText, players:[{id,name,color,role,alive}] } — 전원 직업 공개
   ERROR: 'error',
 });
 
@@ -130,6 +134,40 @@ export const WORLD = Object.freeze({
   VIEW_HEIGHT_TILES: 18, // 화면 높이에 보이는 타일 수(카메라 줌)
 });
 
+/* ───────────── 능력 · 킬 · 시체 ───────────── */
+
+/** 사거리 프리셋(중심 간 거리, 타일). 설정 enum 값 → 타일 */
+export const RANGE_PRESETS = Object.freeze({ short: 1.5, normal: 2.2, long: 3.2 });
+
+export const KILL = Object.freeze({
+  FAIL_COOLDOWN_MS: 3000, // 방어형 직업이 킬을 막았을 때 킬러에게 걸리는 짧은 쿨타임
+  TELEPORT: true, // 킬 성공 시 킬러를 시체 위치로 옮긴다
+});
+
+/** 시체 신고 가능 거리(타일, 중심 간) */
+export const REPORT_RANGE_TILES = 2.5;
+
+/**
+ * 능력 정의의 range(설정 키 | 타일 수 | null) → 타일 수. 서버 판정과 클라 하이라이트가 같은 함수를 쓴다.
+ * 예: range: 'killRange' → settings.killRange('normal') → 2.2
+ */
+export function resolveRangeTiles(range, settings) {
+  if (typeof range === 'number') return range;
+  if (typeof range === 'string') {
+    const v = settings?.[range];
+    if (typeof v === 'number') return v;
+    if (typeof v === 'string' && Object.hasOwn(RANGE_PRESETS, v)) return RANGE_PRESETS[v];
+  }
+  return Infinity;
+}
+
+/** 능력 정의의 cooldown/initialCooldown(설정 키(초) | 초 | null) → ms */
+export function resolveSecondsMs(value, settings) {
+  if (typeof value === 'number') return value * 1000;
+  if (typeof value === 'string' && typeof settings?.[value] === 'number') return settings[value] * 1000;
+  return 0;
+}
+
 /** 타일 코드 — 맵 데이터 문자열의 각 글자 */
 export const TILE_CODE = Object.freeze({
   VOID: '0', // 선체 바깥 우주 (통과 불가, 시야 차단)
@@ -144,7 +182,6 @@ export const TILE_CODE = Object.freeze({
  * 서버(server/settings.js)가 이 스키마로 검증/보정하고,
  * 클라(대기실 설정 패널)가 이 스키마로 UI를 자동 생성한다.
  */
-export const KILL_RANGE = Object.freeze({ short: 1.0, normal: 1.6, long: 2.2 }); // 타일 단위
 
 export const MAFIA_WIN_MODE = Object.freeze({
   PARITY: 'parity', // 살아있는 마피아 ≥ 살아있는 시민팀
@@ -181,6 +218,11 @@ export const SETTINGS_SCHEMA = Object.freeze({
   discussTime: { type: 'int', default: 45, min: 15, max: 180, step: 15, label: '토론 시간', unit: '초' },
   voteTime: { type: 'int', default: 30, min: 15, max: 120, step: 15, label: '투표 시간', unit: '초' },
   revealRoleOnEject: { type: 'bool', default: false, label: '추방 시 직업 공개' },
+  killInitialCooldown: {
+    type: 'int', default: 15, min: 0, max: 60, step: 5, label: '첫 킬 대기', unit: '초',
+    hint: '게임 시작 직후',
+  },
+  ghostSeesRoles: { type: 'bool', default: true, label: '유령에게 직업 공개' },
   mafiaWinMode: {
     type: 'enum', default: MAFIA_WIN_MODE.PARITY, label: '마피아 승리 조건',
     options: [
@@ -192,8 +234,8 @@ export const SETTINGS_SCHEMA = Object.freeze({
 
 /** 대기실 설정 패널의 그룹(탭) 구성 */
 export const SETTINGS_GROUPS = Object.freeze([
-  { id: 'flow', label: '진행', keys: ['maxPlayers', 'missionsPerPlayer'] },
-  { id: 'mafia', label: '마피아', keys: ['mafiaCount', 'killCooldown', 'killRange', 'mafiaWinMode'] },
+  { id: 'flow', label: '진행', keys: ['maxPlayers', 'missionsPerPlayer', 'ghostSeesRoles'] },
+  { id: 'mafia', label: '마피아', keys: ['mafiaCount', 'killCooldown', 'killInitialCooldown', 'killRange', 'mafiaWinMode'] },
   { id: 'sight', label: '시야·속도', keys: ['moveSpeed', 'visionCrew', 'visionMafia'] },
   { id: 'meeting', label: '회의', keys: ['emergencyCooldown', 'emergencyInitialCooldown', 'discussTime', 'voteTime', 'revealRoleOnEject'] },
 ]);

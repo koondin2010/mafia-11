@@ -19,6 +19,29 @@ export function makeGrid(map) {
   return { width: map.width, height: map.height, ts: map.tileSize ?? WORLD.TILE, solid, opaque };
 }
 
+/**
+ * 두 점(px) 사이 직선이 시야 차단 타일(벽·우주)을 지나는지 — Amanatides & Woo 타일 DDA
+ */
+export function hasLineOfSight(grid, x0, y0, x1, y1) {
+  const ts = grid.ts;
+  let tx = Math.floor(x0 / ts), ty = Math.floor(y0 / ts);
+  const ex = Math.floor(x1 / ts), ey = Math.floor(y1 / ts);
+  const dx = x1 - x0, dy = y1 - y0;
+  const stepX = dx > 0 ? 1 : -1, stepY = dy > 0 ? 1 : -1;
+  const tDeltaX = dx !== 0 ? Math.abs(ts / dx) : Infinity;
+  const tDeltaY = dy !== 0 ? Math.abs(ts / dy) : Infinity;
+  let tMaxX = dx !== 0 ? ((stepX > 0 ? (tx + 1) * ts - x0 : x0 - tx * ts) / Math.abs(dx)) : Infinity;
+  let tMaxY = dy !== 0 ? ((stepY > 0 ? (ty + 1) * ts - y0 : y0 - ty * ts) / Math.abs(dy)) : Infinity;
+  const opaque = (x, y) => x < 0 || y < 0 || x >= grid.width || y >= grid.height || grid.opaque[y * grid.width + x] === 1;
+  for (let guard = 0; guard < 4096; guard++) {
+    if (opaque(tx, ty)) return false;
+    if ((tx === ex && ty === ey) || Math.min(tMaxX, tMaxY) > 1) return true; // 선분이 이 타일 안에서 끝남
+    if (tMaxX < tMaxY) { tMaxX += tDeltaX; tx += stepX; }
+    else { tMaxY += tDeltaY; ty += stepY; }
+  }
+  return false;
+}
+
 export function isSolidTile(grid, tx, ty) {
   if (tx < 0 || ty < 0 || tx >= grid.width || ty >= grid.height) return true;
   return grid.solid[ty * grid.width + tx] === 1;
@@ -83,10 +106,21 @@ export function speedPx(moveSpeed = 1) {
   return WORLD.BASE_SPEED_TILES * WORLD.TILE * moveSpeed;
 }
 
-/** 한 번의 시뮬레이션 스텝: 정규화된 입력 × 속도 × dt */
-export function stepPlayer(grid, p, dx, dy, dt, moveSpeed = 1) {
+/** 유령 이동: 벽·소품 무시, 맵 경계 안에서만 */
+export function moveFree(grid, p, dx, dy, r = WORLD.PLAYER_RADIUS) {
+  const maxX = grid.width * grid.ts - r, maxY = grid.height * grid.ts - r;
+  p.x = Math.min(maxX, Math.max(r, p.x + dx));
+  p.y = Math.min(maxY, Math.max(r, p.y + dy));
+  return p;
+}
+
+/**
+ * 한 번의 시뮬레이션 스텝: 정규화된 입력 × 속도 × dt. 서버 판정과 클라 예측이 같은 함수를 쓴다.
+ * @param {boolean} ghost  유령이면 벽 충돌 없이 이동
+ */
+export function stepPlayer(grid, p, dx, dy, dt, moveSpeed = 1, ghost = false) {
   const v = normalizeInput(dx, dy);
   if (!v.dx && !v.dy) return p;
   const s = speedPx(moveSpeed) * dt;
-  return moveCircle(grid, p, v.dx * s, v.dy * s);
+  return ghost ? moveFree(grid, p, v.dx * s, v.dy * s) : moveCircle(grid, p, v.dx * s, v.dy * s);
 }

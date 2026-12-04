@@ -225,6 +225,54 @@ html.rotated #app {
 .role-badge { display: inline-flex; align-items: center; gap: var(--s2); padding: var(--s1) var(--s3); border: 1px solid currentColor; border-radius: var(--radius-sm); background: var(--hud-bar); font-size: var(--fs-12); font-weight: var(--fw-bold); letter-spacing: 0.06em; }
 .key-hints { display: flex; gap: var(--s3); background: var(--hud-bar); padding: var(--s1) var(--s3); border-radius: var(--radius-sm); color: var(--text-2); font-size: var(--fs-12); }
 kbd { font-family: inherit; font-size: 0.9em; font-weight: var(--fw-semi); color: var(--text-1); border: 1px solid var(--line-strong); border-radius: 3px; padding: 0 0.35em; }
+.action-row { display: flex; align-items: flex-end; gap: var(--s2); }
+.ability-bar { display: flex; gap: var(--s2); align-items: flex-end; }
+.act-btn {
+  position: relative; display: grid; place-items: center; align-content: center; gap: 2px;
+  width: clamp(52px, calc(var(--u) * 9), 76px); height: clamp(52px, calc(var(--u) * 9), 76px);
+  border-radius: 50%; border: 1px solid var(--line-strong); background: var(--hud-bar);
+  color: var(--text-1); font-size: var(--fs-12); font-weight: var(--fw-bold); touch-action: none;
+  transition: color var(--t-fast), border-color var(--t-fast), opacity var(--t-fast);
+}
+.act-btn .icon { width: clamp(18px, calc(var(--u) * 3.4), 28px); height: clamp(18px, calc(var(--u) * 3.4), 28px); }
+.act-btn:disabled { color: var(--text-3); border-color: var(--line); }
+.act-key { position: absolute; right: 2px; bottom: 2px; font-size: 10px; background: var(--bg-1); }
+.is-touch .act-key { display: none; }
+.hud:not(.is-touch) .act-use { display: none; }
+.act-use { width: clamp(64px, calc(var(--u) * 12), 96px); height: clamp(64px, calc(var(--u) * 12), 96px); border-color: var(--accent); color: var(--accent); }
+.act-use.is-ready { background: var(--accent); color: var(--accent-ink); }
+.act-report:not(:disabled) { color: var(--warn); border-color: var(--warn); }
+/* 능력 버튼: 대상 없음 = 흐리게, 대상 있음 = 마피아색 강조, 쿨타임 = 원형 게이지 + 남은 초 */
+.ability-btn { --p: 0; }
+.ability-btn.is-dim { opacity: 0.55; }
+.ability-btn.is-armed { color: var(--text-1); border-color: var(--mafia); background: var(--mafia); }
+.ability-btn::before { content: ''; position: absolute; inset: -3px; border-radius: 50%; pointer-events: none; opacity: 0;
+  background: conic-gradient(var(--line-strong) 0 calc(var(--p) * 1turn), var(--mafia) 0);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), var(--bg-0) calc(100% - 2.5px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 3px), var(--bg-0) calc(100% - 2.5px)); }
+.ability-btn.is-cooldown::before { opacity: 1; }
+.ability-btn .cd { position: absolute; inset: 0; display: grid; place-items: center; font-size: var(--fs-20); font-weight: var(--fw-bold); color: var(--text-1); }
+.ability-btn:not(.is-cooldown) .cd { display: none; }
+.ability-btn.is-cooldown .icon, .ability-btn.is-cooldown .act-label { visibility: hidden; }
+.joystick-zone { pointer-events: auto; }
+.hud-tl { top: calc(var(--s3) + var(--safe-t)); left: calc(var(--s3) + var(--safe-l)); }
+.hud-tc { top: calc(var(--s3) + var(--safe-t)); left: 50%; transform: translateX(-50%); flex-direction: column; align-items: center; }
+.hud-tr { top: calc(var(--s3) + var(--safe-t)); right: calc(var(--s3) + var(--safe-r)); flex-direction: column; align-items: flex-end; }
+.hud-bl { bottom: calc(var(--s3) + var(--safe-b)); left: calc(var(--s3) + var(--safe-l)); }
+.hud-br { bottom: calc(var(--s3) + var(--safe-b)); right: calc(var(--s3) + var(--safe-r)); align-items: flex-end; }
+.hud-chip { background: var(--hud-bar); border-radius: var(--radius-sm); padding: var(--s1) var(--s3); font-size: var(--fs-14); font-weight: var(--fw-semi); }
+.hud-room { transition: opacity var(--t-base); }
+.hud-room.is-fade { opacity: 0; }
+.hud-missions { display: flex; align-items: center; gap: var(--s2); }
+.bar { width: calc(var(--u) * 26); height: 6px; background: var(--bg-2); border-radius: 3px; overflow: hidden; }
+.bar-fill { width: 0; height: 100%; background: var(--ok); }
+.hud-phase { color: var(--accent); }
+.hud-tools { display: flex; gap: var(--s1); }
+.hud-tools .icon-btn { background: var(--hud-bar); border-color: transparent; }
+.minimap { width: clamp(120px, calc(var(--u) * 19), 200px); aspect-ratio: 3 / 2; height: auto; background: var(--hud-bar); border-radius: var(--radius-sm); pointer-events: auto; cursor: pointer; }
+.role-badge { display: inline-flex; align-items: center; gap: var(--s2); padding: var(--s1) var(--s3); border: 1px solid currentColor; border-radius: var(--radius-sm); background: var(--hud-bar); font-size: var(--fs-12); font-weight: var(--fw-bold); letter-spacing: 0.06em; }
+.key-hints { display: flex; gap: var(--s3); background: var(--hud-bar); padding: var(--s1) var(--s3); border-radius: var(--radius-sm); color: var(--text-2); font-size: var(--fs-12); }
+kbd { font-family: inherit; font-size: 0.9em; font-weight: var(--fw-semi); color: var(--text-1); border: 1px solid var(--line-strong); border-radius: 3px; padding: 0 0.35em; }
 .touch-actions { display: grid; grid-template-columns: auto auto; grid-template-areas: "kill use" "report use"; gap: var(--s2); align-items: end; }
 .act-btn {
   width: clamp(52px, calc(var(--u) * 9), 76px); height: clamp(52px, calc(var(--u) * 9), 76px);
@@ -256,8 +304,20 @@ kbd { font-family: inherit; font-size: 0.9em; font-weight: var(--fw-semi); color
 .debug-buttons { display: flex; flex-wrap: wrap; gap: var(--s1); }
 .phase-panel { min-width: min(100%, 360px); display: flex; flex-direction: column; gap: var(--s3); }
 .phase-title { font-size: var(--fs-28); font-weight: var(--fw-bold); }
-.gameover-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--s1); }
-.gameover-list li { padding: var(--s1) var(--s2); border: 1px solid var(--line); border-radius: var(--radius-sm); font-size: var(--fs-12); }
+.phase-panel { max-height: 100%; overflow-y: auto; }
+.gameover-table { width: 100%; border-collapse: collapse; font-size: var(--fs-14); }
+.gameover-table th { text-align: left; color: var(--text-3); font-size: var(--fs-12); font-weight: var(--fw-semi); padding: var(--s1) var(--s2); border-bottom: 1px solid var(--line-strong); }
+.gameover-table td { padding: var(--s1) var(--s2); border-bottom: 1px solid var(--line); }
+.gameover-table .is-dead td { color: var(--text-3); }
+.gameover-table .is-you td:first-child { font-weight: var(--fw-bold); }
+.gameover-table .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: var(--s2); vertical-align: middle; }
+
+/* 사망 연출: 1.5초 안에 끝 — 잠깐 어두워짐 → 문구 → 사라짐 */
+.death-fx { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; gap: var(--s2); pointer-events: none; background: var(--scrim); animation: death-fx 1.5s ease-out forwards; }
+.death-title { font-size: var(--fs-28); font-weight: var(--fw-bold); color: var(--mafia); }
+.death-sub { font-size: var(--fs-12); color: var(--text-2); }
+@keyframes death-fx { 0% { opacity: 0; } 15% { opacity: 1; } 75% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .death-fx { animation-duration: 1.5s; animation-timing-function: steps(1, end); } }
 
 /* ── 연결 배너 / 토스트 ── */
 .conn-banner { position: absolute; left: 0; right: 0; top: 0; display: flex; align-items: center; justify-content: center; gap: var(--s3); padding: calc(var(--s2) + var(--safe-t)) var(--s4) var(--s2); background: var(--bg-2); border-bottom: 1px solid var(--mafia); font-size: var(--fs-14); z-index: 20; }

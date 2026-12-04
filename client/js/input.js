@@ -1,4 +1,4 @@
-// 입력 — 키보드(WASD/방향키, E 사용, M/Tab 지도) + 터치(좌측 가변 조이스틱, 우측 액션 버튼).
+// 입력 — 키보드(WASD/방향키, E 사용, M/Tab 지도, 그 밖의 키는 onKey로: 능력 Q · 신고 R) + 터치(좌측 가변 조이스틱, 우측 액션 버튼).
 // ★ 포인터 좌표는 항상 orientation.toLocalPoint()를 거친다(강제 가로 회전 대응).
 import { toLocalPoint, localRect } from './orientation.js';
 
@@ -8,7 +8,7 @@ const MOVE_KEYS = {
 };
 const DEADZONE = 0.18;
 
-export function createInput({ zone, stick, knob, onUse, onMap, onTouchDetected }) {
+export function createInput({ zone, stick, knob, onUse, onMap, onKey, onTouchDetected }) {
   const keys = new Set();
   const joy = { id: null, ox: 0, oy: 0, dx: 0, dy: 0 };
   let enabled = false;
@@ -24,6 +24,7 @@ export function createInput({ zone, stick, knob, onUse, onMap, onTouchDetected }
     if (e.repeat) return;
     if (e.code === 'KeyE') { onUse(); e.preventDefault(); }
     else if (e.code === 'KeyM' || e.code === 'Tab') { onMap(); e.preventDefault(); }
+    else if (onKey?.(e.code)) e.preventDefault(); // 능력(Q 등)·신고(R)
   }
   const keyup = (e) => keys.delete(e.code);
   const blur = () => { keys.clear(); resetJoy(); };

@@ -1,217 +1,235 @@
 // 우주선 맵 레이아웃 — 사람이 직접 고치는 순수 데이터. (단위: 타일, 1타일 = 32px)
 //
-//          선미(좌) ─────────────────────────────▶ 선수(우)
-//   위 :  반응로      전력실       승무원 식당    의무실      관측 라운지
-//   중 :  엔진룸      보안실       [중앙 허브]    통신실      함교
-//   아래:  연료 저장고  산소 생성실   화물칸        무기고      에어록
+//  선체 실루엣(hull): 왼쪽 = 선미(엔진), 오른쪽 = 뾰족한 선수(함교). 위·아래가 일부러 비대칭이다.
+//    위: 큰 날개(반응로) + 통신 탑이 위로 솟음      아래: 짧은 날개(연료 저장고) + 에어록 포드가 아래로 튀어나옴
+//
+//            반응로         통신탑
+//          ╱‾‾‾‾‾‾╲  전력실  승무원식당  ┌┐  관측라운지
+//   엔진룸 ─ 보안실 ─ [중앙 허브] ═══════════════ 함교 ▶
+//          ╲______╱  산소   화물칸   의무실  무기고
+//          연료 저장고                    └에어록
 //
 // 수정 방법
+//  - hull: 선체 외곽 다각형(타일 좌표, 시계 방향). 안쪽 빈 공간은 선체 철판(벽)으로 칠해진다. 방·복도는 전부 선체 안에 있어야 한다
 //  - rooms[].rect: 방 바닥 직사각형 {x, y, w, h}. cut = 모서리 깎기(타일 수)
 //  - rooms[].pillars: 방 안 기둥(벽) — 방 기준 상대 좌표 [x, y, w, h]
 //  - rooms[].props: 소품 — 방 기준 상대 좌표. solid: true면 통과 불가(시야는 통과)
+//      색 있는 소품: plant(화분) · planter(화단) · crate(상자, color: 'orange'|'blue'|'green') · barrel(드럼통) · tank(배양 탱크)
 //  - rooms[].missionSpots: 미션 지점(방 기준 상대 타일). theme.js에서 이 방에 속한 미션이 순서대로 배치된다
 //  - corridors: 복도 직사각형(절대 좌표). 방과 겹치게 그어 연결한다. 폭은 최소 3
-//  - 고친 뒤 `npm run validate-map` 으로 검증 (도달 가능성, 벽 위 오브젝트, 통로 폭 등)
+//  - 고친 뒤 `npm run validate-map` 으로 검증 (도달 가능성, 벽 위 오브젝트, 통로 폭, 선체 밖 바닥 등)
 
 export default {
   id: 'ship',
   name: '우주선',
-  width: 120,
-  height: 80,
+  width: 100,
+  height: 64,
   hubRoomId: 'hub',
-  emergency: { x: 60, y: 40 }, // 긴급 버튼(원형 테이블 중심). 맵 정중앙
-  emergencyTable: [58, 38, 4, 4], // 테이블 충돌 영역 [x, y, w, h]
+  emergency: { x: 50, y: 32 }, // 긴급 버튼(원형 테이블 중심). 맵 정중앙
+  emergencyTable: [48, 30, 4, 4], // 테이블 충돌 영역 [x, y, w, h]
+
+  hull: [
+    // 선수(오른쪽 끝) → 위쪽 외곽 → 선미 → 아래쪽 외곽
+    [99, 32], [95, 24], [89, 21], [87, 9], [73, 9], [73, 2], [59, 2], [58, 5], [42, 5], [41, 7],
+    [28, 7], [27, 2], [10, 2], [7, 9], [8, 20], [1, 22], [1, 42], [7, 43], [7, 59], [24, 59],
+    [25, 57], [37, 57], [38, 60], [58, 60], [58, 55], [62, 55], [62, 63], [75, 63], [75, 54],
+    [87, 53], [88, 42], [95, 40],
+  ],
 
   rooms: [
     /* ── 위 ── */
     {
-      id: 'reactor', rect: { x: 3, y: 4, w: 18, h: 18 }, cut: 3, tint: '#6E5A3C',
-      pillars: [],
+      id: 'reactor', rect: { x: 12, y: 4, w: 14, h: 13 }, cut: 3, tint: '#B5843E',
       props: [
-        { kind: 'reactor', x: 7, y: 6, w: 4, h: 4, solid: true },
-        { kind: 'console', x: 4, y: 1, w: 3, h: 1, solid: true },
-        { kind: 'console', x: 11, y: 1, w: 3, h: 1, solid: true },
-        { kind: 'pipe', x: 2, y: 13, w: 14, h: 1 },
-        { kind: 'pipe', x: 9, y: 10, w: 1, h: 3 },
+        { kind: 'reactor', x: 5, y: 4, w: 4, h: 4, solid: true },
+        { kind: 'console', x: 2, y: 1, w: 3, h: 1, solid: true },
+        { kind: 'console', x: 9, y: 1, w: 3, h: 1, solid: true },
+        { kind: 'pipe', x: 1, y: 10, w: 12, h: 1 },
+        { kind: 'barrel', x: 11, y: 9, w: 1, h: 1, solid: true },
       ],
-      missionSpots: [[4, 15], [13, 15]],
+      missionSpots: [[3, 8], [10, 6]],
     },
     {
-      id: 'power', rect: { x: 27, y: 5, w: 18, h: 16 }, cut: 2, tint: '#5E6B3C',
+      id: 'power', rect: { x: 29, y: 9, w: 12, h: 11 }, cut: 2, tint: '#9AAE4A',
       props: [
-        { kind: 'locker', x: 2, y: 0, w: 4, h: 1, solid: true },
-        { kind: 'locker', x: 8, y: 0, w: 3, h: 1, solid: true },
-        { kind: 'locker', x: 13, y: 0, w: 3, h: 1, solid: true },
-        { kind: 'tank', x: 3, y: 11, w: 3, h: 3, solid: true },
-        { kind: 'tank', x: 12, y: 11, w: 3, h: 3, solid: true },
-        { kind: 'pipe', x: 6, y: 12, w: 6, h: 1 },
+        { kind: 'locker', x: 2, y: 0, w: 3, h: 1, solid: true },
+        { kind: 'locker', x: 7, y: 0, w: 3, h: 1, solid: true },
+        { kind: 'tank', x: 8, y: 6, w: 3, h: 3, solid: true },
+        { kind: 'plant', x: 1, y: 3, w: 1, h: 1, solid: true },
+        { kind: 'pipe', x: 1, y: 9, w: 6, h: 1 },
       ],
-      missionSpots: [[8, 3]],
+      missionSpots: [[5, 5]],
     },
     {
-      id: 'galley', rect: { x: 51, y: 4, w: 18, h: 17 }, cut: 2, tint: '#6B4E3C',
+      id: 'galley', rect: { x: 44, y: 7, w: 14, h: 12 }, cut: 2, tint: '#C2734A',
       props: [
-        { kind: 'console', x: 6, y: 0, w: 6, h: 1, solid: true },
+        { kind: 'console', x: 4, y: 0, w: 6, h: 1, solid: true },
         { kind: 'table', x: 2, y: 3, w: 3, h: 2, solid: true },
-        { kind: 'table', x: 13, y: 3, w: 3, h: 2, solid: true },
-        { kind: 'table', x: 2, y: 11, w: 3, h: 2, solid: true },
-        { kind: 'table', x: 13, y: 11, w: 3, h: 2, solid: true },
+        { kind: 'table', x: 9, y: 3, w: 3, h: 2, solid: true },
+        { kind: 'table', x: 2, y: 7, w: 3, h: 2, solid: true },
+        { kind: 'table', x: 9, y: 7, w: 3, h: 2, solid: true },
+        { kind: 'plant', x: 12, y: 1, w: 1, h: 1, solid: true },
+        { kind: 'plant', x: 1, y: 10, w: 1, h: 1, solid: true },
       ],
-      missionSpots: [[8, 4]],
+      missionSpots: [[7, 5]],
     },
     {
-      id: 'medbay', rect: { x: 75, y: 5, w: 18, h: 16 }, cut: 2, tint: '#3C6B63',
+      id: 'comms', rect: { x: 61, y: 4, w: 10, h: 10 }, cut: 2, tint: '#4A9AC2',
       props: [
-        { kind: 'bed', x: 2, y: 1, w: 2, h: 4, solid: true },
-        { kind: 'bed', x: 5, y: 1, w: 2, h: 4, solid: true },
-        { kind: 'bed', x: 14, y: 1, w: 2, h: 4, solid: true },
-        { kind: 'console', x: 13, y: 10, w: 3, h: 3, solid: true },
+        { kind: 'antenna', x: 1, y: 1, w: 3, h: 2, solid: true },
+        { kind: 'console', x: 6, y: 1, w: 3, h: 1, solid: true },
+        { kind: 'crate', x: 7, y: 7, w: 1, h: 1, solid: true, color: 'blue' },
       ],
-      missionSpots: [[10, 3]],
+      missionSpots: [[5, 5]],
     },
     {
-      id: 'lounge', rect: { x: 99, y: 4, w: 18, h: 18 }, cut: 4, tint: '#3C4E6B',
+      id: 'lounge', rect: { x: 72, y: 11, w: 13, h: 9 }, cut: 3, tint: '#6A7FD0',
       props: [
-        { kind: 'bench', x: 3, y: 6, w: 1, h: 6, solid: true },
-        { kind: 'bench', x: 14, y: 6, w: 1, h: 6, solid: true },
-        { kind: 'screen', x: 7, y: 3, w: 4, h: 3, solid: true },
-        { kind: 'window', x: 5, y: 0, w: 8, h: 1 },
+        { kind: 'window', x: 3, y: 0, w: 7, h: 1 },
+        { kind: 'bench', x: 2, y: 3, w: 1, h: 4, solid: true },
+        { kind: 'screen', x: 9, y: 3, w: 2, h: 2, solid: true },
+        { kind: 'plant', x: 11, y: 5, w: 1, h: 1, solid: true },
+        { kind: 'plant', x: 4, y: 7, w: 1, h: 1, solid: true },
       ],
-      missionSpots: [[9, 9]],
+      missionSpots: [[6, 5]],
     },
 
     /* ── 가운데 ── */
     {
-      id: 'engine', rect: { x: 3, y: 31, w: 18, h: 18 }, cut: 2, tint: '#6B3C3C',
+      id: 'engine', rect: { x: 3, y: 24, w: 13, h: 16 }, cut: 3, tint: '#C25A4A',
       props: [
-        { kind: 'engine', x: 1, y: 3, w: 4, h: 5, solid: true },
-        { kind: 'engine', x: 1, y: 10, w: 4, h: 5, solid: true },
-        { kind: 'pipe', x: 5, y: 5, w: 9, h: 1 },
-        { kind: 'pipe', x: 5, y: 12, w: 9, h: 1 },
+        { kind: 'engine', x: 1, y: 3, w: 3, h: 4, solid: true },
+        { kind: 'engine', x: 1, y: 9, w: 3, h: 4, solid: true },
+        { kind: 'pipe', x: 4, y: 5, w: 6, h: 1 },
+        { kind: 'pipe', x: 4, y: 11, w: 6, h: 1 },
+        { kind: 'barrel', x: 6, y: 14, w: 1, h: 1, solid: true },
+        { kind: 'barrel', x: 7, y: 14, w: 1, h: 1, solid: true },
       ],
-      missionSpots: [[13, 4]],
+      missionSpots: [[8, 8]],
     },
     {
-      id: 'security', rect: { x: 28, y: 32, w: 16, h: 16 }, cut: 2, tint: '#4E3C6B',
+      id: 'security', rect: { x: 21, y: 26, w: 12, h: 12 }, cut: 2, tint: '#8A5AC2',
       props: [
-        { kind: 'screen', x: 3, y: 0, w: 10, h: 1, solid: true },
-        { kind: 'table', x: 5, y: 3, w: 6, h: 2, solid: true },
-        { kind: 'locker', x: 3, y: 15, w: 3, h: 1, solid: true },
-        { kind: 'locker', x: 10, y: 15, w: 3, h: 1, solid: true },
+        { kind: 'screen', x: 2, y: 0, w: 6, h: 1, solid: true },
+        { kind: 'table', x: 4, y: 4, w: 3, h: 2, solid: true },
+        { kind: 'locker', x: 1, y: 10, w: 2, h: 1, solid: true },
+        { kind: 'plant', x: 10, y: 9, w: 1, h: 1, solid: true },
       ],
-      missionSpots: [[8, 12]],
+      missionSpots: [[8, 8]],
     },
     {
-      id: 'hub', rect: { x: 49, y: 31, w: 22, h: 18 }, cut: 3, tint: '#6B5A3C',
-      pillars: [[3, 3, 1, 1], [18, 3, 1, 1], [3, 14, 1, 1], [18, 14, 1, 1]],
+      id: 'hub', rect: { x: 40, y: 24, w: 20, h: 16 }, cut: 3, tint: '#C29A4A',
+      pillars: [[4, 3, 1, 1], [15, 12, 2, 1]],
       props: [
-        { kind: 'console', x: 5, y: 0, w: 3, h: 1, solid: true },
-        { kind: 'console', x: 14, y: 0, w: 3, h: 1, solid: true },
-        { kind: 'console', x: 5, y: 17, w: 3, h: 1, solid: true },
-        { kind: 'console', x: 14, y: 17, w: 3, h: 1, solid: true },
+        { kind: 'console', x: 4, y: 0, w: 3, h: 1, solid: true },
+        { kind: 'console', x: 13, y: 15, w: 3, h: 1, solid: true },
+        { kind: 'plant', x: 17, y: 3, w: 1, h: 1, solid: true },
+        { kind: 'plant', x: 2, y: 12, w: 1, h: 1, solid: true },
+        { kind: 'crate', x: 16, y: 1, w: 1, h: 1, solid: true, color: 'orange' },
       ],
-      missionSpots: [[16, 4]],
+      missionSpots: [[15, 4]],
     },
     {
-      id: 'comms', rect: { x: 76, y: 32, w: 16, h: 16 }, cut: 2, tint: '#3C5E6B',
+      id: 'bridge', rect: { x: 78, y: 25, w: 16, h: 14 }, cut: 5, tint: '#4AB0C2',
       props: [
-        { kind: 'antenna', x: 1, y: 1, w: 3, h: 2, solid: true },
-        { kind: 'antenna', x: 12, y: 1, w: 3, h: 2, solid: true },
-        { kind: 'console', x: 1, y: 13, w: 3, h: 2, solid: true },
-        { kind: 'console', x: 12, y: 13, w: 3, h: 2, solid: true },
+        { kind: 'console', x: 13, y: 5, w: 1, h: 4, solid: true },
+        { kind: 'window', x: 15, y: 5, w: 1, h: 4 },
+        { kind: 'table', x: 7, y: 6, w: 2, h: 2, solid: true },
+        { kind: 'plant', x: 12, y: 11, w: 1, h: 1, solid: true },
       ],
-      missionSpots: [[3, 11]],
-    },
-    {
-      id: 'bridge', rect: { x: 99, y: 31, w: 18, h: 18 }, cut: 4, tint: '#3C576B',
-      props: [
-        { kind: 'console', x: 15, y: 5, w: 1, h: 8, solid: true },
-        { kind: 'table', x: 9, y: 8, w: 2, h: 2, solid: true },
-        { kind: 'console', x: 3, y: 15, w: 4, h: 1, solid: true },
-        { kind: 'console', x: 11, y: 15, w: 3, h: 1, solid: true },
-        { kind: 'window', x: 17, y: 6, w: 1, h: 6 },
-      ],
-      missionSpots: [[12, 3], [12, 13]],
+      missionSpots: [[10, 3], [10, 10]],
     },
 
     /* ── 아래 ── */
     {
-      id: 'fuel', rect: { x: 3, y: 59, w: 18, h: 17 }, cut: 3, tint: '#6B623C',
+      id: 'fuel', rect: { x: 9, y: 45, w: 13, h: 12 }, cut: 3, tint: '#C2B04A',
       props: [
-        { kind: 'tank', x: 2, y: 6, w: 3, h: 3, solid: true },
-        { kind: 'tank', x: 2, y: 10, w: 3, h: 3, solid: true },
-        { kind: 'tank', x: 13, y: 2, w: 3, h: 3, solid: true },
-        { kind: 'pipe', x: 5, y: 4, w: 8, h: 1 },
+        { kind: 'tank', x: 1, y: 4, w: 3, h: 3, solid: true },
+        { kind: 'tank', x: 8, y: 7, w: 3, h: 3, solid: true },
+        { kind: 'barrel', x: 10, y: 2, w: 1, h: 1, solid: true },
+        { kind: 'barrel', x: 11, y: 3, w: 1, h: 1, solid: true },
       ],
-      missionSpots: [[7, 3], [12, 12]],
+      missionSpots: [[6, 3], [5, 9]],
     },
     {
-      id: 'oxygen', rect: { x: 27, y: 60, w: 18, h: 16 }, cut: 2, tint: '#3C6B4A',
+      id: 'oxygen', rect: { x: 25, y: 44, w: 11, h: 11 }, cut: 2, tint: '#5AC27A',
       props: [
-        { kind: 'tank', x: 3, y: 1, w: 3, h: 3, solid: true },
-        { kind: 'tank', x: 12, y: 1, w: 3, h: 3, solid: true },
-        { kind: 'planter', x: 3, y: 12, w: 4, h: 2, solid: true },
-        { kind: 'planter', x: 11, y: 12, w: 4, h: 2, solid: true },
+        { kind: 'planter', x: 1, y: 7, w: 3, h: 2, solid: true },
+        { kind: 'planter', x: 7, y: 7, w: 3, h: 2, solid: true },
+        { kind: 'tank', x: 7, y: 1, w: 2, h: 2, solid: true },
+        { kind: 'plant', x: 1, y: 1, w: 1, h: 1, solid: true },
       ],
-      missionSpots: [[8, 3]],
+      missionSpots: [[4, 4]],
     },
     {
-      id: 'cargo', rect: { x: 50, y: 59, w: 20, h: 18 }, cut: 2, tint: '#5A4E3C',
+      id: 'cargo', rect: { x: 39, y: 45, w: 17, h: 13 }, cut: 2, tint: '#B08A5A',
       props: [
-        { kind: 'crate', x: 2, y: 2, w: 2, h: 2, solid: true },
-        { kind: 'crate', x: 4, y: 2, w: 2, h: 2, solid: true },
-        { kind: 'crate', x: 2, y: 12, w: 3, h: 3, solid: true },
-        { kind: 'crate', x: 14, y: 2, w: 3, h: 2, solid: true },
-        { kind: 'crate', x: 15, y: 12, w: 2, h: 3, solid: true },
-        { kind: 'crate', x: 8, y: 13, w: 4, h: 2, solid: true },
+        { kind: 'crate', x: 1, y: 2, w: 2, h: 2, solid: true, color: 'orange' },
+        { kind: 'crate', x: 3, y: 2, w: 2, h: 2, solid: true, color: 'blue' },
+        { kind: 'crate', x: 1, y: 4, w: 2, h: 1, solid: true, color: 'green' },
+        { kind: 'crate', x: 12, y: 1, w: 3, h: 2, solid: true, color: 'green' },
+        { kind: 'crate', x: 13, y: 9, w: 2, h: 3, solid: true, color: 'orange' },
+        { kind: 'crate', x: 6, y: 9, w: 3, h: 2, solid: true, color: 'blue' },
+        { kind: 'crate', x: 3, y: 10, w: 2, h: 2, solid: true, color: 'orange' },
+        { kind: 'barrel', x: 15, y: 1, w: 1, h: 1, solid: true },
       ],
-      missionSpots: [[12, 5]],
+      missionSpots: [[9, 4]],
     },
     {
-      id: 'armory', rect: { x: 75, y: 60, w: 18, h: 16 }, cut: 2, tint: '#6B3C4E',
+      id: 'medbay', rect: { x: 59, y: 44, w: 12, h: 10 }, cut: 2, tint: '#4AC2A8',
       props: [
-        { kind: 'locker', x: 1, y: 1, w: 4, h: 1, solid: true },
-        { kind: 'locker', x: 12, y: 1, w: 4, h: 1, solid: true },
-        { kind: 'shield', x: 7, y: 11, w: 4, h: 3, solid: true },
+        { kind: 'bed', x: 2, y: 1, w: 2, h: 3, solid: true },
+        { kind: 'bed', x: 5, y: 1, w: 2, h: 3, solid: true },
+        { kind: 'console', x: 9, y: 6, w: 2, h: 2, solid: true },
+        { kind: 'plant', x: 10, y: 1, w: 1, h: 1, solid: true },
       ],
-      missionSpots: [[4, 12]],
+      missionSpots: [[5, 6]],
     },
     {
-      id: 'airlock', rect: { x: 99, y: 59, w: 18, h: 17 }, cut: 3, tint: '#4A4E57',
+      id: 'armory', rect: { x: 74, y: 42, w: 11, h: 10 }, cut: 2, tint: '#C24A6A',
       props: [
-        { kind: 'locker', x: 3, y: 1, w: 4, h: 1, solid: true },
-        { kind: 'locker', x: 3, y: 15, w: 4, h: 1, solid: true },
-        { kind: 'door', x: 17, y: 5, w: 1, h: 7 },
-        { kind: 'pipe', x: 13, y: 3, w: 1, h: 11 },
+        { kind: 'locker', x: 2, y: 0, w: 4, h: 1, solid: true },
+        { kind: 'shield', x: 5, y: 5, w: 3, h: 3, solid: true },
+        { kind: 'barrel', x: 9, y: 7, w: 1, h: 1, solid: true },
+        { kind: 'crate', x: 1, y: 7, w: 1, h: 1, solid: true, color: 'green' },
       ],
-      missionSpots: [[10, 8]],
+      missionSpots: [[2, 5]],
+    },
+    {
+      id: 'airlock', rect: { x: 64, y: 55, w: 10, h: 7 }, cut: 2, tint: '#8A93A3',
+      props: [
+        { kind: 'locker', x: 2, y: 6, w: 3, h: 1, solid: true },
+        { kind: 'door', x: 9, y: 2, w: 1, h: 3 },
+      ],
+      missionSpots: [[6, 3]],
     },
   ],
 
-  // 복도 (절대 좌표). wide = 4~5, narrow = 3
+  // 복도 (절대 좌표). 넓음 = 4~5, 좁음 = 3. 일부러 길이·폭·꺾임을 고르지 않게 했다.
   corridors: [
     // 허브 직결
-    { id: 'hub-galley', x: 58, y: 20, w: 4, h: 12 },
-    { id: 'hub-cargo', x: 58, y: 48, w: 4, h: 12 },
-    { id: 'hub-security', x: 43, y: 38, w: 7, h: 4 },
-    { id: 'hub-comms', x: 70, y: 38, w: 7, h: 4 },
-    // 위 줄
-    { id: 'reactor-power', x: 20, y: 6, w: 8, h: 4 },
-    { id: 'power-galley', x: 44, y: 12, w: 8, h: 3 }, // 좁음
-    { id: 'galley-medbay', x: 68, y: 11, w: 8, h: 4 },
-    // 오른쪽
-    { id: 'medbay-comms', x: 82, y: 20, w: 4, h: 13 },
-    { id: 'comms-armory', x: 82, y: 47, w: 3, h: 14 }, // 좁음
-    { id: 'comms-bridge', x: 91, y: 38, w: 9, h: 5 },
-    { id: 'lounge-bridge', x: 111, y: 21, w: 4, h: 11 }, // 관측 라운지: 막다른 방
-    { id: 'armory-airlock', x: 92, y: 70, w: 8, h: 4 }, // 에어록: 막다른 방
-    // 아래 줄
-    { id: 'fuel-oxygen', x: 20, y: 70, w: 8, h: 4 },
-    { id: 'oxygen-cargo', x: 44, y: 66, w: 7, h: 3 }, // 좁음
-    { id: 'cargo-armory', x: 69, y: 66, w: 7, h: 4 },
-    // 왼쪽
-    { id: 'reactor-engine', x: 5, y: 21, w: 4, h: 11 },
-    { id: 'engine-fuel', x: 5, y: 48, w: 3, h: 12 }, // 좁음
-    { id: 'engine-security', x: 20, y: 39, w: 9, h: 5 },
+    { id: 'hub-galley', x: 48, y: 18, w: 4, h: 7 },
+    { id: 'hub-cargo', x: 47, y: 39, w: 4, h: 7 },
+    { id: 'hub-security', x: 32, y: 30, w: 9, h: 4 },
+    { id: 'hub-bridge', x: 59, y: 30, w: 20, h: 5 }, // 선체 중심축(척추)
+    // 위
+    { id: 'reactor-power', x: 25, y: 12, w: 5, h: 3 }, // 좁음
+    { id: 'power-galley', x: 40, y: 12, w: 5, h: 4 },
+    { id: 'galley-comms', x: 57, y: 10, w: 5, h: 3 }, // 좁음
+    { id: 'comms-spine', x: 64, y: 13, w: 3, h: 18 }, // 통신 탑에서 척추로 내려오는 긴 통로
+    { id: 'lounge-bridge', x: 79, y: 19, w: 3, h: 11 }, // 관측 라운지: 막다른 방
+    // 선미(왼쪽)
+    { id: 'reactor-engine', x: 12, y: 14, w: 3, h: 12 },
+    { id: 'engine-security', x: 15, y: 30, w: 7, h: 4 },
+    { id: 'power-security', x: 29, y: 18, w: 3, h: 9 },
+    { id: 'engine-fuel', x: 11, y: 38, w: 3, h: 10 },
+    { id: 'security-oxygen', x: 27, y: 37, w: 3, h: 8 },
+    // 아래
+    { id: 'fuel-oxygen', x: 21, y: 49, w: 5, h: 3 },
+    { id: 'oxygen-cargo', x: 35, y: 50, w: 5, h: 4 },
+    { id: 'cargo-medbay', x: 55, y: 48, w: 5, h: 4 },
+    { id: 'medbay-armory', x: 70, y: 46, w: 5, h: 3 },
+    { id: 'armory-bridge', x: 81, y: 34, w: 3, h: 9 },
+    { id: 'medbay-airlock', x: 64, y: 53, w: 4, h: 4 }, // 에어록: 막다른 방
   ],
 };

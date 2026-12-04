@@ -1,4 +1,5 @@
-// 마피아 — 쿨타임마다 근처 플레이어를 제거한다.
+// 마피아 — 쿨타임마다 근처 승무원을 제거한다.
+// 킬 판정(쿨타임·사거리·벽·대상 조건)은 시스템(systems/abilities.js)이 이 정의의 속성만 보고 한다.
 import { PHASE, TEAM } from '../../shared/constants.js';
 
 export default {
@@ -17,18 +18,25 @@ export default {
       id: 'kill',
       name: '제거',
       key: 'Q',
+      iconId: 'blade',
       description: '사거리 안의 승무원 한 명을 제거합니다.',
       cooldown: 'killCooldown', // 설정 키 이름(초) 또는 숫자(초)
+      initialCooldown: 'killInitialCooldown', // 게임 시작 직후 대기
+      range: 'killRange', // 설정 키(short|normal|long → RANGE_PRESETS) 또는 타일 수
       target: 'nearbyPlayer',
+      targetHint: 'notTeammates', // 클라 하이라이트용 설명. 실제 판정은 canTarget
       usableIn: [PHASE.PLAYING],
       uses: null, // null = 무제한
-      canUse(ctx) {
-        // TODO(3단계): 쿨타임·사거리·대상 생존 여부 검사
-        return ctx.game.phase === PHASE.PLAYING && ctx.player.alive;
+      /** 같은 팀은 대상이 될 수 없다 */
+      canTarget(ctx, target) {
+        return ctx.game.getRoleOf(target)?.team !== ctx.game.getRoleOf(ctx.player)?.team;
       },
-      use(ctx, targetId) {
-        // TODO(3단계): 킬 처리 → 대상 사망, 시체 생성, 쿨타임 리셋, 승패 판정
-        void ctx; void targetId;
+      canUse() {
+        return true; // 생존·쿨타임·사거리·벽 검사는 시스템이 공통으로 한다
+      },
+      /** 킬 파이프라인(systems/kill.js) 실행. 쿨타임도 파이프라인이 건다 */
+      use(ctx, target, ability) {
+        return ctx.game.kill(ctx.player, target, ability);
       },
     },
   ],

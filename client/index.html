@@ -144,13 +144,13 @@
           <span id="hud-role" class="role-badge"></span>
         </div>
         <div class="hud-br">
+          <div class="action-row">
+            <div id="ability-bar" class="ability-bar"></div>
+            <button class="act-btn act-report" id="act-report" disabled aria-label="시체 신고 (R)"><span class="act-label">신고</span><kbd class="act-key">R</kbd></button>
+            <button class="act-btn act-use" id="act-use"><span class="act-label">사용</span></button>
+          </div>
           <div id="key-hints" class="key-hints">
             <span><kbd>WASD</kbd> 이동</span><span><kbd>E</kbd> 사용</span><span><kbd>M</kbd> 지도</span>
-          </div>
-          <div id="touch-actions" class="touch-actions hidden">
-            <button class="act-btn" id="act-report" disabled>신고</button>
-            <button class="act-btn" id="act-kill" disabled>킬</button>
-            <button class="act-btn act-use" id="act-use">사용</button>
           </div>
         </div>
         <div id="joystick-zone" class="joystick-zone hidden">
@@ -164,7 +164,7 @@
         <div class="map-frame">
           <div class="map-head">
             <h2>우주선 지도</h2>
-            <span class="hint">내 위치만 표시됩니다</span>
+            <span class="hint" id="map-hint">내 위치만 표시됩니다</span>
             <button class="icon-btn" id="btn-map-close" aria-label="지도 닫기" data-icon="close"></button>
           </div>
           <canvas id="fullmap" class="fullmap"></canvas>
@@ -199,13 +199,22 @@
         </div>
       </div>
 
-      <!-- 회의/게임 종료 (5단계에서 교체) -->
+      <!-- 유령 화면 틴트 · 사망 연출 -->
+      <div id="death-fx" class="death-fx hidden" aria-live="assertive">
+        <p class="death-title">사망했습니다</p>
+        <p class="death-sub">유령 상태 · 다른 플레이어에게 보이지 않아요</p>
+      </div>
+
+      <!-- 회의(5단계에서 교체) / 게임 결과 -->
       <div id="phase-overlay" class="overlay hidden">
         <div class="panel phase-panel">
           <p id="phase-title" class="phase-title"></p>
           <p id="phase-sub" class="hint num"></p>
-          <ul id="gameover-list" class="gameover-list"></ul>
-          <button id="btn-back-2" class="btn btn-secondary hidden">대기실로 돌아가기</button>
+          <table id="gameover-table" class="gameover-table hidden">
+            <thead><tr><th>플레이어</th><th>직업</th><th>생존</th></tr></thead>
+            <tbody></tbody>
+          </table>
+          <button id="btn-back-2" class="btn btn-primary hidden">대기실로 돌아가기</button>
         </div>
       </div>
     </section>

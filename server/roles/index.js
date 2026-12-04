@@ -10,10 +10,17 @@ import citizen from './citizen.js';
 /** ▼ 등록된 직업 목록 — 새 직업은 여기에 추가 */
 const ROLE_DEFS = [mafia, citizen];
 
+/**
+ * 훅 이름. 반환값은 onKillAttempt만 의미가 있다({ cancel: true, reason }이면 킬 취소). 나머지 훅의 반환값은 무시한다.
+ *  - onKillAttempt(ctx: { killer, victim })  피해자 직업에서 호출
+ *  - onDeath(ctx: { killer, cause })          피해자 직업에서 호출
+ *  - onKill(ctx: { victim })                  킬러 직업에서 호출
+ */
 export const HOOK_NAMES = Object.freeze([
-  'onAssigned', 'onKillAttempt', 'onDeath', 'onMeetingStart',
+  'onAssigned', 'onKillAttempt', 'onDeath', 'onKill', 'onMeetingStart',
   'onVoteCast', 'onVoteResolved', 'onMissionComplete', 'onRoundStart',
 ]);
+const TARGET_HINTS = ['any', 'notTeammates'];
 const TARGET_TYPES = ['nearbyPlayer', 'player', 'self', 'none'];
 const VISION_SETTINGS = ['visionCrew', 'visionMafia'];
 const PHASES = Object.values(PHASE);
@@ -46,6 +53,12 @@ export function validateRoleDef(def) {
     need(a && TARGET_TYPES.includes(a.target), `${at}.target은 ${TARGET_TYPES.join('|')}`);
     need(a && Array.isArray(a.usableIn) && a.usableIn.every((p) => PHASES.includes(p)), `${at}.usableIn(페이즈 배열) 필요`);
     need(a && typeof a.canUse === 'function', `${at}.canUse(함수) 필요`);
+    need(!a || a.canTarget === undefined || typeof a.canTarget === 'function', `${at}.canTarget은 함수(선택)`);
+    need(!a || a.range === undefined || a.range === null || typeof a.range === 'string' || typeof a.range === 'number', `${at}.range는 설정키|타일수|null`);
+    need(!a || a.initialCooldown === undefined || a.initialCooldown === null || typeof a.initialCooldown === 'string' || typeof a.initialCooldown === 'number', `${at}.initialCooldown은 설정키|숫자|null`);
+    need(!a || a.iconId === undefined || typeof a.iconId === 'string', `${at}.iconId는 문자열(선택)`);
+    need(!a || a.targetHint === undefined || TARGET_HINTS.includes(a.targetHint), `${at}.targetHint는 ${TARGET_HINTS.join('|')}`);
+    need(!a || a.target !== 'nearbyPlayer' || a.range !== undefined, `${at}: target 'nearbyPlayer'는 range 필요`);
     need(a && typeof a.use === 'function', `${at}.use(함수) 필요`);
   }
   need(def.hooks === undefined || (def.hooks && typeof def.hooks === 'object'), 'hooks는 객체');
@@ -56,10 +69,24 @@ export function validateRoleDef(def) {
   if (errs.length) throw new Error(`[roles] 직업 정의 오류 (${def.id ?? '?'}): ${errs.join(', ')}`);
 }
 
-export function registerRole(def) {
+const testRoleIds = new Set();
+
+/**
+ * 직업 등록. { test: true }로 등록한 직업만 unregisterRole로 지울 수 있다(테스트 전용 가드).
+ * 테스트에서 가짜 직업(예: 킬을 막는 방어형)을 코드 수정 없이 끼워 넣을 때 쓴다.
+ */
+export function registerRole(def, { test = false } = {}) {
   validateRoleDef(def);
   if (registry.has(def.id)) throw new Error(`[roles] 중복된 직업 id: ${def.id}`);
   registry.set(def.id, Object.freeze({ hooks: {}, ...def }));
+  if (test) testRoleIds.add(def.id);
+}
+
+/** 테스트 전용: registerRole(def, { test: true })로 넣은 직업만 제거할 수 있다 */
+export function unregisterRole(id) {
+  if (!testRoleIds.has(id)) throw new Error(`[roles] 테스트로 등록한 직업만 제거할 수 있음: ${id}`);
+  registry.delete(id);
+  testRoleIds.delete(id);
 }
 
 export function getRole(id) {
@@ -86,9 +113,13 @@ export function serializeRole(role) {
     description: role.description,
     hasMissions: role.hasMissions,
     visionSetting: role.visionSetting,
+    // 클라가 능력 버튼을 자동으로 만드는 메타 (함수 제외). 판정은 서버가 다시 한다.
     abilities: role.abilities.map((a) => ({
-      id: a.id, name: a.name, key: a.key, description: a.description ?? '',
-      cooldown: a.cooldown, target: a.target, usableIn: a.usableIn, uses: a.uses ?? null,
+      id: a.id, name: a.name, label: a.name, key: a.key, description: a.description ?? '',
+      iconId: a.iconId ?? 'dot',
+      cooldown: a.cooldown, cooldownKey: typeof a.cooldown === 'string' ? a.cooldown : null,
+      target: a.target, range: a.range ?? null, targetHint: a.targetHint ?? 'any',
+      usableIn: a.usableIn, uses: a.uses ?? null,
     })),
   };
 }
@@ -135,11 +166,12 @@ export function assignRoles(players, settings, opts = {}) {
 
 /**
  * viewer가 target의 직업을 볼 수 있으면 공개 정보, 아니면 null.
- * 모든 상태 전송은 반드시 이 함수를 거친다.
- * 규칙: 본인 → 보임 / seesTeammates 직업은 같은 팀 → 보임 / 게임 종료(revealAll) → 전원 / 그 외 숨김
- * @param {{id:string, roleId?:string|null}} viewer
+ * 모든 상태 전송은 반드시 이 함수를 거친다(스냅샷·이름표·지도 어디서도 따로 분기하지 않는다).
+ * 규칙: 게임 종료(revealAll) → 전원 / 본인 → 보임 / 유령(viewer.alive === false)이고 settings.ghostSeesRoles → 전원
+ *       / seesTeammates 직업은 같은 팀 → 보임 / 그 외 숨김
+ * @param {{id:string, roleId?:string|null, alive?:boolean}} viewer
  * @param {{id:string, roleId?:string|null}} target
- * @param {{ revealAll?: boolean }} opts
+ * @param {{ revealAll?: boolean, settings?: object }} opts
  */
 export function getVisibleRoleInfo(viewer, target, opts = {}) {
   if (!target?.roleId) return null;
@@ -148,6 +180,7 @@ export function getVisibleRoleInfo(viewer, target, opts = {}) {
   if (opts.revealAll) return info;
   if (!viewer?.roleId) return null;
   if (viewer.id === target.id) return info;
+  if (viewer.alive === false && opts.settings?.ghostSeesRoles) return info;
   const vRole = getRole(viewer.roleId);
   if (vRole.seesTeammates && vRole.team === tRole.team) return info;
   return null;

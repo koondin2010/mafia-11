@@ -99,6 +99,7 @@ export class Lobby {
       [C2S.BACK_TO_LOBBY]: this.backToLobby,
       [C2S.DEBUG]: this.debug,
       [C2S.INPUT]: this.input,
+      [C2S.USE_ABILITY]: this.useAbility,
     };
   }
 
@@ -163,6 +164,9 @@ export class Lobby {
     const game = room.game;
     const revealAll = room.phase === PHASE.GAME_OVER;
     const viewerG = game?.getPlayer(viewerId) ?? null;
+    const opts = { revealAll, settings: game?.settings };
+    // 생사 정보는 유령(죽은 사람)과 게임 종료 화면에만 보낸다 — 살아있는 사람은 시체를 직접 봐야만 안다
+    const seesAlive = revealAll || viewerG?.alive === false;
     return {
       t: S2C.ROOM_STATE,
       code: room.code,
@@ -179,14 +183,18 @@ export class Lobby {
           ready: p.ready,
           isHost: p.id === room.hostId,
           inGame: !!gp,
-          role: gp ? getVisibleRoleInfo(viewerG, gp, { revealAll }) : null,
+          role: gp ? getVisibleRoleInfo(viewerG, gp, opts) : null,
+          alive: gp && seesAlive ? gp.alive : undefined,
         };
       }),
     };
   }
 
-  sendRoomState(room) {
-    for (const p of room.players.values()) p.client.send(this.buildRoomState(room, p.id));
+  sendRoomState(room, filter = null) {
+    for (const p of room.players.values()) {
+      if (filter && !filter(p)) continue;
+      p.client.send(this.buildRoomState(room, p.id));
+    }
   }
 
   broadcast(room, msg) {
@@ -357,6 +365,11 @@ export class Lobby {
     game.on('rolesAssigned', () => this.sendRoleReveals(room));
     game.on('private', ({ playerId, msg }) => room.players.get(playerId)?.client.send(msg));
     game.on('snapshot', ({ playerId, msg }) => room.players.get(playerId)?.client.send(msg));
+    game.on('death', ({ playerId }) => {
+      room.players.get(playerId)?.client.send({ t: S2C.YOU_DIED });
+      // 유령에게만 갱신(직업 공개·생사). 살아있는 사람에게 보내면 "방금 누가 죽었다"는 타이밍이 새어 나간다
+      this.sendRoomState(room, (p) => game.getPlayer(p.id)?.alive === false);
+    });
     game.on('phase', (ev) => {
       if (ev.phase === PHASE.LOBBY) {
         room.game = null;
@@ -373,7 +386,22 @@ export class Lobby {
         data: ev.data,
       });
       this.sendRoomState(room); // GAME_OVER면 여기서 revealAll로 전원 공개
+      if (ev.phase === PHASE.GAME_OVER) this.broadcast(room, this.buildGameOver(room, game, ev.data));
     });
+  }
+
+  /** 게임 종료: 승리 팀 + 전원 직업/생존 공개 (getVisibleRoleInfo의 revealAll 규칙) */
+  buildGameOver(room, game, data) {
+    return {
+      t: S2C.GAME_OVER,
+      winner: data?.winner ?? null,
+      reason: data?.reason ?? null,
+      reasonText: data?.reason ? WIN_REASON_LABEL[data.reason] ?? '' : '',
+      players: game.playerList().map((gp) => ({
+        id: gp.id, name: gp.name, color: gp.color, alive: gp.alive,
+        role: getVisibleRoleInfo(null, gp, { revealAll: true }),
+      })),
+    };
   }
 
   /** 각자에게 자기 직업 + (보이는 경우) 동료. getVisibleRoleInfo가 null이면 절대 포함하지 않는다. */
@@ -385,7 +413,7 @@ export class Lobby {
       const teammates = [];
       for (const target of game.players.values()) {
         if (target.id === viewer.id) continue;
-        const info = getVisibleRoleInfo(viewer, target);
+        const info = getVisibleRoleInfo(viewer, target, { settings: game.settings });
         if (info) teammates.push({ id: target.id, name: target.name, color: target.color, role: info });
       }
       conn.client.send({
@@ -401,6 +429,16 @@ export class Lobby {
     const room = this.roomOf(client);
     room?.game?.handleInput(client.id, msg);
     return true;
+  }
+
+  /** 능력 사용: 실패하면 에러 대신 요청자에게만 abilityDenied {id, reason} */
+  useAbility(client, msg) {
+    const room = this.roomOf(client);
+    const game = room?.game;
+    if (!game) return false;
+    const r = game.useAbility(client.id, msg);
+    if (!r.ok) client.send({ t: S2C.ABILITY_DENIED, id: msg.id, reason: r.reason });
+    return r.ok;
   }
 
   /** 게임 중엔 방장만(방 전체 복귀), 게임 종료 화면에선 누구나 */

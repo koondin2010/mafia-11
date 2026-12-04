@@ -36,8 +36,9 @@ function drawProp(g, p, ts, C) {
       break;
     }
     case 'crate': {
-      g.fillStyle = C.mapCrate; g.fillRect(x + inset, y + inset, w - inset * 2, h - inset * 2);
-      g.strokeStyle = C.mapCrateEdge; g.strokeRect(x + inset, y + inset, w - inset * 2, h - inset * 2);
+      const [fill, edge] = p.color === 'blue' ? [C.mapCrateBlue, C.mapCrateBlueEdge] : p.color === 'green' ? [C.mapCrateGreen, C.mapCrateGreenEdge] : [C.mapCrate, C.mapCrateEdge];
+      g.fillStyle = fill; g.fillRect(x + inset, y + inset, w - inset * 2, h - inset * 2);
+      g.strokeStyle = edge; g.strokeRect(x + inset, y + inset, w - inset * 2, h - inset * 2);
       g.beginPath(); g.moveTo(x + inset, y + inset); g.lineTo(x + w - inset, y + h - inset); g.moveTo(x + w - inset, y + inset); g.lineTo(x + inset, y + h - inset); g.stroke();
       break;
     }
@@ -58,11 +59,27 @@ function drawProp(g, p, ts, C) {
       }
       break;
     }
-    case 'tank': {
+    case 'tank': { // 배양/연료 탱크: 금속 테 + 색 있는 액체
       const r = Math.min(w, h) / 2 - 4;
       g.fillStyle = C.mapProp; g.strokeStyle = C.mapPropEdge;
       g.beginPath(); g.arc(x + w / 2, y + h / 2, r, 0, Math.PI * 2); g.fill(); g.stroke();
-      g.beginPath(); g.arc(x + w / 2, y + h / 2, r * 0.45, 0, Math.PI * 2); g.stroke();
+      g.fillStyle = C.mapLiquid; g.beginPath(); g.arc(x + w / 2, y + h / 2, r * 0.68, 0, Math.PI * 2); g.fill();
+      g.fillStyle = C.mapGlass; g.globalAlpha = 0.35; g.beginPath(); g.arc(x + w / 2 - r * 0.22, y + h / 2 - r * 0.22, r * 0.22, 0, Math.PI * 2); g.fill(); g.globalAlpha = 1;
+      break;
+    }
+    case 'plant': { // 화분
+      const cx = x + w / 2, cy = y + h / 2;
+      g.fillStyle = C.mapPot; g.fillRect(cx - ts * 0.26, cy + ts * 0.02, ts * 0.52, ts * 0.36);
+      g.fillStyle = C.mapPlant;
+      for (const [ox, oy, r] of [[-0.18, -0.08, 0.2], [0.16, -0.1, 0.19], [0, -0.26, 0.2]]) { g.beginPath(); g.arc(cx + ox * ts, cy + oy * ts, r * ts, 0, Math.PI * 2); g.fill(); }
+      g.fillStyle = C.mapPlantLight;
+      g.beginPath(); g.arc(cx - 0.04 * ts, cy - 0.2 * ts, 0.09 * ts, 0, Math.PI * 2); g.fill();
+      break;
+    }
+    case 'barrel': { // 드럼통
+      const cx = x + w / 2, cy = y + h / 2, r = Math.min(w, h) * 0.38;
+      g.fillStyle = C.mapBarrel; g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = C.mapBarrelBand; g.lineWidth = 2; g.beginPath(); g.arc(cx, cy, r * 0.62, 0, Math.PI * 2); g.stroke();
       break;
     }
     case 'reactor': {
@@ -120,8 +137,10 @@ function drawProp(g, p, ts, C) {
     }
     case 'planter': {
       g.fillStyle = C.mapPropDark; g.fillRect(x + inset, y + inset, w - inset * 2, h - inset * 2);
-      g.fillStyle = C.mapPlant;
-      for (let i = 0; i < p.w * 2; i++) for (let j = 0; j < p.h; j++) { g.beginPath(); g.arc(x + 10 + i * (ts / 2), y + ts / 2 + j * ts, 5, 0, Math.PI * 2); g.fill(); }
+      for (let i = 0; i < p.w * 2; i++) for (let j = 0; j < p.h; j++) {
+        g.fillStyle = (i + j) % 3 === 0 ? C.mapPlantLight : C.mapPlant;
+        g.beginPath(); g.arc(x + 10 + i * (ts / 2), y + ts / 2 + j * ts, 6.5, 0, Math.PI * 2); g.fill();
+      }
       break;
     }
     case 'window': {
@@ -192,7 +211,17 @@ function renderChunk(map, cx, cy, res) {
         g.fillStyle = C.void; g.fillRect(px, py, ts, ts);
         if (hash(x, y) % 29 === 0) { g.fillStyle = C.mapStar; g.fillRect(px + (hash(y, x) % ts), py + (hash(x + 7, y) % ts), 1.5, 1.5); }
       } else if (c === TILE_CODE.WALL) {
-        g.fillStyle = C.mapWall; g.fillRect(px, py, ts, ts);
+        // 바닥과 맞닿은 벽 = 어두운 벽, 그 외 = 선체 철판(패널 이음새)
+        let nearFloor = false;
+        for (let oy = -1; oy <= 1 && !nearFloor; oy++) for (let ox = -1; ox <= 1; ox++) if (isFloor(code(x + ox, y + oy))) { nearFloor = true; break; }
+        if (nearFloor) { g.fillStyle = C.mapWall; g.fillRect(px, py, ts, ts); }
+        else {
+          g.fillStyle = C.mapHull; g.fillRect(px, py, ts, ts);
+          g.fillStyle = C.mapHullSeam;
+          if (x % 4 === 0) g.fillRect(px, py, 1.5, ts);
+          if (y % 3 === 0) g.fillRect(px, py, ts, 1.5);
+          if (hash(x, y) % 37 === 0) { g.fillRect(px + ts / 2 - 2, py + ts / 2 - 2, 4, 4); } // 리벳
+        }
       } else {
         const inRoom = map.roomGrid[y * map.width + x] >= 0;
         const alt = (x + y) % 2 === 0;
@@ -211,6 +240,19 @@ function renderChunk(map, cx, cy, res) {
       if (isFloor(code(x, y - 1))) g.fillRect(px, py, ts, 2);
       if (isFloor(code(x - 1, y))) g.fillRect(px, py, 2, ts);
       if (isFloor(code(x + 1, y))) g.fillRect(px + ts - 2, py, 2, ts);
+    }
+  }
+
+  // 선체 외곽선(우주와 맞닿은 변)
+  g.fillStyle = C.mapHullEdge;
+  for (let y = ty0; y < ty1; y++) {
+    for (let x = tx0; x < tx1; x++) {
+      if (code(x, y) !== TILE_CODE.WALL) continue;
+      const px = x * ts, py = y * ts;
+      if (code(x, y + 1) === TILE_CODE.VOID) g.fillRect(px, py + ts - 3, ts, 3);
+      if (code(x, y - 1) === TILE_CODE.VOID) g.fillRect(px, py, ts, 3);
+      if (code(x - 1, y) === TILE_CODE.VOID) g.fillRect(px, py, 3, ts);
+      if (code(x + 1, y) === TILE_CODE.VOID) g.fillRect(px + ts - 3, py, 3, ts);
     }
   }
 

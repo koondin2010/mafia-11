@@ -49,15 +49,15 @@ function playingGame(settings = DEFAULT_SETTINGS) {
 }
 
 test('스냅샷: 반경 밖/벽 뒤 플레이어는 빠지고, 시야 안은 포함', () => {
-  const { game, clock, snaps } = playingGame({ ...DEFAULT_SETTINGS, visionCrew: 7, visionMafia: 7 });
+  const { game, clock, snaps } = playingGame({ ...DEFAULT_SETTINGS, visionCrew: 8, visionMafia: 8 });
   const [a, b, c, d, e, f] = game.playerList();
   const put = (p, tx, ty) => { p.x = (tx + 0.5) * TS; p.y = (ty + 0.5) * TS; };
-  put(a, 55, 34); // 허브 안
-  put(b, 57, 34); // 2타일 거리, 트여 있음
-  put(c, 66, 9); // 멀리 (반경 밖)
-  put(d, 46, 40); // 허브-보안실 복도 쪽 벽 너머? → 실제 LOS로 판정
-  put(e, 38, 40); // 보안실 안 (허브 벽 뒤, 반경 밖)
-  put(f, 55, 29); // 허브 위쪽 벽 바로 너머 (거리 5타일, 벽에 막힘)
+  put(a, 59, 29); // 허브 오른쪽 위
+  put(b, 57, 31); // 2~3타일 거리, 트여 있음
+  put(c, 15, 50); // 멀리 연료 저장고 (반경 밖)
+  put(d, 46, 40); // 허브-화물칸 복도 쪽 (판정만 확인)
+  put(e, 25, 32); // 보안실 안 (반경 밖)
+  put(f, 65, 25); // 통신 탑 통로 — 거리 7.2타일(반경 안)이지만 허브 벽에 막힘
   clock.advance(1000 / WORLD.TICK_HZ);
   const ids = snaps.get(a.id).others.map((o) => o.id);
   assert.ok(ids.includes(b.id), '가까운 b는 보여야 함');
@@ -88,7 +88,7 @@ test('스냅샷 누수 검사: 직업·시야 밖 좌표가 JSON에 문자열로
   const ps = game.playerList();
   // 한 명을 멀리 화물칸 구석으로 (정수가 아닌 특이한 좌표로 → 문자열 검색이 확실하도록)
   const far = ps[5];
-  far.x = 52.37 * TS; far.y = 73.61 * TS;
+  far.x = 15.37 * TS; far.y = 50.61 * TS;
   clients.forEach((c) => c.clear());
   clock.advance(1000 / WORLD.TICK_HZ * 3);
   const farX = String(Math.round(far.x * 10) / 10), farY = String(Math.round(far.y * 10) / 10);

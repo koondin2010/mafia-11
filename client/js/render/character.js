@@ -7,10 +7,18 @@ export function colorHex(colorId) {
   return COLORS.find((c) => c.id === colorId)?.hex ?? '#999999';
 }
 
-function shade(hex, amt) {
+function shade(hex, amt, alpha = 1) {
   const n = parseInt(hex.slice(1), 16);
   const c = (v) => Math.max(0, Math.min(255, Math.round(v + amt)));
+  if (alpha < 1) return `rgba(${c(n >> 16)}, ${c((n >> 8) & 255)}, ${c(n & 255)}, ${alpha})`;
   return `rgb(${c(n >> 16)}, ${c((n >> 8) & 255)}, ${c(n & 255)})`;
+}
+
+/** 어둡게 만든 #hex (쓰러진 자세용) */
+function darkerHex(hex, amt) {
+  const n = parseInt(hex.slice(1), 16);
+  const c = (v) => Math.max(0, Math.min(255, Math.round(v + amt))).toString(16).padStart(2, '0');
+  return `#${c(n >> 16)}${c((n >> 8) & 255)}${c(n & 255)}`;
 }
 
 /** size px 정사각형 캔버스를 만들어 캐릭터를 그린다. */
@@ -96,13 +104,81 @@ export function drawCharacter(g, cx, cy, r, hex, legStep = null) {
   g.fill();
 }
 
+/** 유령: 다리 대신 물결치며 흐려지는 아랫단. 몸통 윗부분·눈·안테나는 살아있을 때와 같다. */
+function drawGhostBody(g, cx, cy, r, hex, t) {
+  // 안테나
+  g.strokeStyle = shade(hex, -60);
+  g.lineWidth = Math.max(1, r * 0.12);
+  g.beginPath();
+  g.moveTo(cx + r * 0.2, cy - r * 0.85);
+  g.quadraticCurveTo(cx + r * 0.45, cy - r * 1.25, cx + r * 0.25, cy - r * 1.35);
+  g.stroke();
+  g.fillStyle = '#ffd84d';
+  g.beginPath();
+  g.arc(cx + r * 0.25, cy - r * 1.35, r * 0.16, 0, Math.PI * 2);
+  g.fill();
+
+  // 몸통: 윗부분은 같은 곡선, 아래는 물결 + 아래로 갈수록 투명
+  const bottom = cy + r * 1.25;
+  const grad = g.createLinearGradient(cx, cy - r, cx, bottom);
+  grad.addColorStop(0, shade(hex, 30));
+  grad.addColorStop(0.55, shade(hex, -10));
+  grad.addColorStop(1, shade(hex, -35, 0));
+  g.fillStyle = grad;
+  g.beginPath();
+  g.moveTo(cx, cy - r);
+  g.bezierCurveTo(cx + r * 0.75, cy - r, cx + r * 1.05, cy + r * 0.2, cx + r * 0.9, bottom - r * 0.2);
+  const waves = 4;
+  for (let i = 0; i < waves; i++) {
+    const x0 = cx + r * 0.9 - (i * 1.8 * r) / waves;
+    const x1 = cx + r * 0.9 - ((i + 1) * 1.8 * r) / waves;
+    const dip = Math.sin(t * 4 + i * 1.7) * r * 0.12;
+    g.quadraticCurveTo((x0 + x1) / 2, bottom + dip + (i % 2 ? -r * 0.18 : r * 0.05), x1, bottom - r * 0.2);
+  }
+  g.bezierCurveTo(cx - r * 1.05, cy + r * 0.2, cx - r * 0.75, cy - r, cx, cy - r);
+  g.fill();
+
+  // 외눈 (살아있을 때와 같음)
+  g.fillStyle = '#fff';
+  g.beginPath(); g.arc(cx, cy - r * 0.05, r * 0.38, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#141a33';
+  g.beginPath(); g.arc(cx + r * 0.08, cy - r * 0.02, r * 0.18, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#fff';
+  g.beginPath(); g.arc(cx + r * 0.14, cy - r * 0.1, r * 0.06, 0, Math.PI * 2); g.fill();
+}
+
 const STEP_RATE = 11; // 걷기 위상 속도(라디안/초) — 이동 속도에 맞춘 발걸음
+export const GHOST_ALPHA = 0.5;
 
 /**
  * 인게임용: 좌우 반전(facing -1 = 왼쪽) + 걷는 중 다리 교차 + 위아래 바운스.
  * @param {number} walkPhase 걷기 누적 시간(초). moving이 false면 서 있는 자세.
+ * @param {'alive'|'ghost'|'dead'} pose 기본 'alive'는 기존과 완전히 같다.
+ *   ghost: 반투명 + 물결 아랫단 + 둥실 떠다님 (walkPhase 대신 time 사용)
+ *   dead : 옆으로 쓰러짐 + 살짝 어둡게 + 얇은 외곽 그림자 (피 표현 없음)
+ * @param {number} time 초 단위 시각(유령 떠다님용)
  */
-export function drawCharacterPose(g, cx, cy, r, hex, facing = 1, moving = false, walkPhase = 0) {
+export function drawCharacterPose(g, cx, cy, r, hex, facing = 1, moving = false, walkPhase = 0, pose = 'alive', time = 0) {
+  if (pose === 'ghost') {
+    g.save();
+    g.globalAlpha *= GHOST_ALPHA;
+    g.translate(cx, cy + Math.sin(time * 2.4) * r * 0.18 - r * 0.15);
+    if (facing < 0) g.scale(-1, 1);
+    drawGhostBody(g, 0, 0, r, hex, time);
+    g.restore();
+    return;
+  }
+  if (pose === 'dead') {
+    g.save();
+    g.translate(cx, cy + r * 0.55);
+    // 얇은 외곽 그림자
+    g.fillStyle = shade(hex, -120, 0.35);
+    g.beginPath(); g.ellipse(0, r * 0.35, r * 1.55, r * 0.55, 0, 0, Math.PI * 2); g.fill();
+    g.rotate((facing < 0 ? -1 : 1) * Math.PI / 2); // 옆으로 쓰러짐
+    drawCharacter(g, 0, 0, r, darkerHex(hex, -40), null);
+    g.restore();
+    return;
+  }
   const step = moving ? walkPhase * STEP_RATE : null;
   const bounce = moving ? -Math.abs(Math.sin(step)) * r * 0.12 : 0; // 발을 디딜 때마다 한 번씩 튐
   g.save();

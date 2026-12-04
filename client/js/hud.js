@@ -34,7 +34,7 @@ export function setRoleBadge(role) {
 
 /** 터치 기기면 조이스틱/액션 버튼, 아니면 키 안내 */
 export function setTouchMode(on) {
-  show($('touch-actions'), on);
+  $('hud').classList.toggle('is-touch', on);
   show($('joystick-zone'), on);
   show($('key-hints'), !on);
 }

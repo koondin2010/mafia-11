@@ -2,7 +2,9 @@
 const KEYS = [
   'bg-0', 'bg-1', 'bg-2', 'line', 'line-strong', 'text-1', 'text-2', 'text-3', 'accent', 'accent-ink', 'mafia', 'crew', 'ok', 'warn', 'void',
   'map-floor-a', 'map-floor-b', 'map-hall-a', 'map-hall-b', 'map-wall', 'map-wall-edge', 'map-guide', 'map-prop', 'map-prop-edge',
-  'map-prop-dark', 'map-crate', 'map-crate-edge', 'map-glass', 'map-plant', 'map-label', 'map-star', 'fog', 'vignette', 'font',
+  'map-prop-dark', 'map-crate', 'map-crate-edge', 'map-glass', 'map-plant',
+  'map-hull', 'map-hull-seam', 'map-hull-edge', 'map-crate-blue', 'map-crate-blue-edge', 'map-crate-green', 'map-crate-green-edge',
+  'map-plant-light', 'map-pot', 'map-barrel', 'map-barrel-band', 'map-liquid', 'map-label', 'map-star', 'fog', 'vignette', 'font',
 ];
 let cache = null;
 
