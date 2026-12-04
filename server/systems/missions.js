@@ -115,6 +115,7 @@ export function startMission(game, playerId, { missionId } = {}) {
   if (p.missionStarts.length >= MISSION.START_PER_SEC) return { ok: false, reason: 'rate' };
   p.missionStarts.push(now);
   if (p.missionSession) return { ok: false, reason: 'busy' };
+  if (p.vent) return { ok: false, reason: 'vent' };
   const entry = p.missions?.find((e) => e.missionId === missionId);
   if (!entry) return { ok: false, reason: 'notAssigned' };
   const mission = getMission(missionId);
@@ -171,6 +172,7 @@ export function submitMission(game, playerId, { answer } = {}) {
   if (!entry.fake) {
     // 진짜 단계 완료만 진행도·훅·승패에 반영 (가짜는 목록만 체크)
     game.missionStats.done += 1;
+    if (missionDone) p.stats.missionsDone += 1; // 결과 화면 통계 (진짜 미션만, 미션 단위)
     callRoleHook(p.roleId, 'onMissionComplete', game.ctxFor(p, { missionId: entry.missionId, stepIndex: s.stepIndex, missionDone }));
     checkGameEnd(game);
   }

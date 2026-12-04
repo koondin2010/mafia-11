@@ -23,6 +23,10 @@ export const MESSAGE_SCHEMA = Object.freeze({
   [C2S.MISSION_START]: { missionId: 'string' },
   [C2S.MISSION_SUBMIT]: { answer: 'object' },
   [C2S.MISSION_CANCEL]: {},
+  [C2S.REPORT]: {},
+  [C2S.EMERGENCY]: {},
+  [C2S.VOTE]: { target: 'string' },
+  [C2S.VENT]: { action: 'string', 'ventId?': 'string' },
 });
 
 const MAX_STRING = 256;
@@ -61,6 +65,7 @@ export function parseMessage(raw) {
     if (!Number.isInteger(out.seq) || out.seq < 0 || out.seq > 2 ** 31) return null;
     if (Math.abs(out.dx) > 1.5 || Math.abs(out.dy) > 1.5) return null;
   }
+  if (out.t === C2S.VENT && !['enter', 'move', 'exit'].includes(out.action)) return null;
   return out;
 }
 

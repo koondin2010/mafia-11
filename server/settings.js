@@ -1,20 +1,8 @@
 // 방 설정 검증/보정. 스키마는 shared/constants.js의 SETTINGS_SCHEMA 하나뿐이다.
-import { SETTINGS_SCHEMA, DEFAULT_SETTINGS, AUTO_MAFIA_TABLE } from '../shared/constants.js';
+import { SETTINGS_SCHEMA, DEFAULT_SETTINGS, maxMafiaFor, resolveMafiaCount } from '../shared/constants.js';
 
-/** 인원 n명일 때 허용되는 최대 마피아 수 (항상 전체의 절반 미만) */
-export function maxMafiaFor(n) {
-  return Math.max(1, Math.floor((n - 1) / 2));
-}
-
-/** 실제 게임에 쓸 마피아 수. setting = 0이면 자동. */
-export function resolveMafiaCount(playerCount, setting = 0) {
-  let wanted = setting;
-  if (!wanted) {
-    const row = AUTO_MAFIA_TABLE.find((r) => playerCount <= r.upTo) ?? AUTO_MAFIA_TABLE.at(-1);
-    wanted = row.mafia;
-  }
-  return Math.min(Math.max(1, wanted), maxMafiaFor(playerCount));
-}
+// 마피아 수 계산은 클라(대기실 직업 탭의 '일반 시민 N명')도 쓰므로 shared에 있다
+export { maxMafiaFor, resolveMafiaCount };
 
 function sanitizeValue(schema, value) {
   switch (schema.type) {

@@ -3,6 +3,7 @@
 //   node tools/botClient.js --create --count 7 --aggressive   ← 봇 1이 방을 만들고 모두 준비되면 시작 (브라우저 없이 끝까지)
 //   node tools/botClient.js --create --count 7 --missions     ← 시민 봇이 미션을 전부 풀어 시민 미션 승리까지
 // --aggressive: 마피아 봇은 보이는 시민을 쫓아가 킬(Q)을 시도, 시민 봇은 그냥 배회.
+// --meetings:   보이는 시체를 신고하고, 회의에서는 무작위로 투표(가끔 건너뛰기)·가끔 채팅.
 // --missions:   시민 봇은 타일 BFS로 내 현재 단계 스테이션까지 걸어가 미션을 시작 → 받은 퍼즐을 풀어 제출(서버 최소 시간 지킴).
 //               마피아 봇은 가짜 미션 몇 개를 같은 방식으로 "하는 척"한다(서버는 목록만 체크).
 // 봇은 서버가 보내 주는 정보(스냅샷 시야, 자기 직업 메타, 자기 미션 목록·퍼즐)만 쓴다 — 실제 클라와 같은 조건.
@@ -16,6 +17,7 @@ const opt = (k, d) => { const i = argv.indexOf(`--${k}`); return i >= 0 && argv[
 const create = flag('create');
 const aggressive = flag('aggressive');
 const missionsMode = flag('missions');
+const meetingsMode = flag('meetings');
 const FAKE_LIMIT = 2; // 마피아 봇이 하는 척할 가짜 미션 수
 let room = (opt('room', '') ?? '').toUpperCase();
 const count = Math.min(14, Number(opt('count', 5)));
@@ -95,6 +97,19 @@ function startBot(i, { host = false, onRoom } = {}) {
     }
     return best;
   };
+  // 회의 모드 상태
+  let meetingPlayers = [], lastReport = 0, voteTimer = null;
+  const BOT_LINES = ['누구 봤어?', '나는 미션 하고 있었어', '잘 모르겠어', '건너뛰자', '수상한 사람 있어?'];
+  const planVote = (voteMs) => {
+    clearTimeout(voteTimer);
+    const wait = 300 + Math.random() * Math.max(300, Math.min(voteMs * 0.6, 3500));
+    voteTimer = setTimeout(() => {
+      if (!alive || phase !== PHASE.MEETING_VOTE) return;
+      const pool = meetingPlayers.filter((p) => p.alive && !(isMafiaBot() && teammates.has(p.id)));
+      const target = Math.random() < 0.3 || !pool.length ? 'skip' : pool[Math.floor(Math.random() * pool.length)].id;
+      send(C2S.VOTE, { target });
+    }, wait);
+  };
   const killAbility = () => role?.abilities?.find((a) => a.target === 'nearbyPlayer');
   const pick = () => {
     const a = Math.random() * Math.PI * 2;
@@ -122,7 +137,20 @@ function startBot(i, { host = false, onRoom } = {}) {
         teammates = new Set(m.teammates.map((t) => t.id));
         if (aggressive) console.log(`${name}: ${role.name}`);
         break;
-      case S2C.PHASE_CHANGE: phase = m.phase; if (missionsMode) loadMapData().catch((e) => console.log('맵 실패', e.message)); break;
+      case S2C.PHASE_CHANGE:
+        phase = m.phase;
+        if (missionsMode) loadMapData().catch((e) => console.log('맵 실패', e.message));
+        if (phase === PHASE.PLAYING && m.prev === PHASE.MEETING_RESULT) { path = null; inSession = false; } // 허브로 돌아옴
+        if (meetingsMode && phase === PHASE.MEETING_VOTE) planVote(m.endsAt ? m.endsAt - m.serverNow : 3000);
+        break;
+      case S2C.MEETING_START:
+        meetingPlayers = m.players;
+        inSession = false;
+        if (meetingsMode && alive && Math.random() < 0.4) setTimeout(() => send(C2S.CHAT, { text: BOT_LINES[Math.floor(Math.random() * BOT_LINES.length)] }), 300 + Math.random() * 1500);
+        break;
+      case S2C.MEETING_RESULT:
+        if (meetingsMode && i === 0) console.log(`회의 결과: ${m.ejectedId ? `추방 ${meetingPlayers.find((p) => p.id === m.ejectedId)?.name}` : `추방 없음(${m.reason})`}`);
+        break;
       case S2C.YOU_DIED: alive = false; inSession = false; path = null; console.log(`${name} 사망`); break;
       case S2C.MISSION_ASSIGNED:
       case S2C.MISSION_LIST_UPDATE:
@@ -159,6 +187,10 @@ function startBot(i, { host = false, onRoom } = {}) {
         // 벽에 막혀 제자리면 방향을 바꾼다
         if (last && Math.hypot(m.self.x - last.x, m.self.y - last.y) < 0.5 && (dir.dx || dir.dy)) stuck += 1; else stuck = 0;
         last = m.self; self = m.self; others = m.others;
+        // 보이는 시체 신고 (서버가 시야 안만 보낸 정당한 정보)
+        if (meetingsMode && alive && phase === PHASE.PLAYING && Date.now() - lastReport > 1000) {
+          if ((m.bodies ?? []).some((b) => Math.hypot(b.x - m.self.x, b.y - m.self.y) < TS * 2.2)) { lastReport = Date.now(); send(C2S.REPORT); }
+        }
         if (stuck > 4 && !(missionsMode && path)) { pick(); stuck = 0; detourUntil = Date.now() + 1200; }
         break;
       default:
@@ -220,7 +252,7 @@ if (create) {
   startBot(0, {
     host: true,
     onRoom: (code) => {
-      console.log(`방 ${code} 생성 — 봇 ${count}명 (${url})${aggressive ? ' · aggressive' : ''}${missionsMode ? ' · missions' : ''}`);
+      console.log(`방 ${code} 생성 — 봇 ${count}명 (${url})${aggressive ? ' · aggressive' : ''}${missionsMode ? ' · missions' : ''}${meetingsMode ? ' · meetings' : ''}`);
       for (let i = 1; i < count; i++) setTimeout(() => startBot(i), i * 120);
     },
   });

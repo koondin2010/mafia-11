@@ -9,6 +9,8 @@ import * as title from './screens/title.js';
 import * as room from './screens/room.js';
 import * as roleReveal from './screens/roleReveal.js';
 import * as game from './screens/game.js';
+import * as meeting from './screens/meeting.js';
+import { sfx } from './sound.js';
 
 document.title = GAME_NAME;
 
@@ -118,6 +120,7 @@ net.on(S2C.SETTINGS, (m) => {
 });
 
 net.on(S2C.CHAT_MSG, (m) => {
+  if (m.meeting) { meeting.onChat(ctx, m); return; } // 회의 채팅은 대기실 기록과 분리
   if (m.history) state.chat = [...m.messages];
   else state.chat.push(...m.messages);
   if (state.chat.length > 100) state.chat.splice(0, state.chat.length - 100);
@@ -142,13 +145,32 @@ const DENY_TEXT = {
   blocked: '벽에 가로막혀 있어요',
   range: '너무 멀어요',
   cancelled: '실패했어요',
+  noUses: '더 이상 쓸 수 없어요',
+  vent: '벤트 안에서는 할 수 없어요',
+  phase: '지금은 쓸 수 없어요',
 };
 net.on(S2C.ABILITY_DENIED, (m) => {
+  if (meeting.isOpen()) meeting.onAbilityDenied(ctx, m);
   const text = DENY_TEXT[m.reason];
-  if (text) toast(text);
+  if (text) { toast(text); sfx('deny'); }
 });
+net.on(S2C.ABILITY_RESULT, (m) => meeting.onAbilityResult(ctx, m));
 
-net.on(S2C.YOU_DIED, () => game.onDied?.(ctx));
+/* ───── 5단계: 신고 · 긴급 버튼 · 회의 · 벤트 ───── */
+const REPORT_DENY = { range: '시체가 너무 멀어요', blocked: '벽에 가로막혀 있어요', vent: '벤트 안에서는 신고할 수 없어요' };
+net.on(S2C.REPORT_DENIED, (m) => { const t = REPORT_DENY[m.reason]; if (t) { toast(t); sfx('deny'); } });
+net.on(S2C.EMERGENCY_DENIED, (m) => {
+  const t = m.reason === 'cooldown' ? `긴급 버튼은 ${Math.ceil((m.remainingMs ?? 0) / 1000)}초 뒤에 누를 수 있어요`
+    : m.reason === 'range' ? '긴급 버튼에 더 가까이 가야 해요'
+      : m.reason === 'vent' ? '벤트 안에서는 누를 수 없어요' : null;
+  if (t) { toast(t); sfx('deny'); }
+});
+net.on(S2C.VENT_DENIED, (m) => game.onVentDenied?.(ctx, m));
+net.on(S2C.MEETING_START, (m) => { state.clockOffset = m.serverNow - Date.now(); meeting.onStart(ctx, m); game.onMeetingStart?.(ctx, m); });
+net.on(S2C.VOTE_STATUS, (m) => meeting.onVoteStatus(ctx, m));
+net.on(S2C.MEETING_RESULT, (m) => meeting.onResult(ctx, m));
+
+net.on(S2C.YOU_DIED, (m) => game.onDied?.(ctx, m?.cause));
 
 /* ───── 미션 (판정은 서버, 여기는 표시) ───── */
 net.on(S2C.MISSION_ASSIGNED, (m) => { state.missions = m.list ?? []; game.onMissions?.(ctx); });
@@ -158,6 +180,8 @@ net.on(S2C.MISSION_RESULT, (m) => game.onMissionResult?.(ctx, m));
 
 net.on(S2C.GAME_OVER, (m) => {
   state.gameOver = m;
+  const myTeam = m.players?.find((p) => p.id === state.you)?.role?.team;
+  sfx(myTeam && myTeam === m.winner ? 'win' : 'lose');
   if (state.current === 'game') game.render?.(ctx);
 });
 
@@ -216,5 +240,6 @@ initOrientation();
 onLayoutChange(syncFullscreenIcons);
 initStars($('stars'));
 for (const s of Object.values(SCREENS)) s.init?.(ctx);
+meeting.init(ctx);
 route();
 net.connect();

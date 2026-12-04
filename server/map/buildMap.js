@@ -133,6 +133,16 @@ export function buildMap(layout, { maxPlayers = 15 } = {}) {
     }
   }
 
+  // 벤트: 비고체 오브젝트. links는 양방향(검증 ⑦)
+  const vents = [];
+  for (const v of layout.vents ?? []) {
+    const r = layout.rooms.find((rr) => rr.id === v.room);
+    if (!r) { problems.push(`벤트 ${v.id}: 없는 방 ${v.room}`); continue; }
+    const vent = { id: v.id, type: 'vent', x: r.rect.x + v.at[0] + 0.5, y: r.rect.y + v.at[1] + 0.5, roomId: r.id, links: [...v.links] };
+    vents.push(vent);
+    objects.push(vent);
+  }
+
   // 스폰: 긴급 버튼 둘레 원형
   const spawns = Array.from({ length: maxPlayers }, (_, i) => {
     const a = (i / maxPlayers) * Math.PI * 2 - Math.PI / 2;
@@ -143,7 +153,7 @@ export function buildMap(layout, { maxPlayers = 15 } = {}) {
     id: layout.id, name: layout.name, width: W, height: H, tileSize: WORLD.TILE,
     tiles, roomGrid, rooms,
     corridors: layout.corridors.map((c) => ({ ...c })),
-    props, objects, spawns,
+    props, objects, spawns, vents,
     hubRoomId: layout.hubRoomId,
     emergency: { ...layout.emergency },
     hull: hull ? hull.map((pt) => [...pt]) : null,
@@ -170,6 +180,7 @@ export function serializeMap(map) {
     objects: map.objects,
     // 미션 단계 지점(정적 맵 데이터 — 누구에게 배정됐는지는 없다)
     stations: map.objects.filter((o) => o.type === 'mission').map((o) => ({ stationId: o.stationId, missionId: o.missionId, stepIndex: o.stepIndex, type: o.stepType, x: o.x, y: o.y, roomId: o.roomId })),
+    vents: map.vents.map(({ id, x, y, roomId, links }) => ({ id, x, y, roomId, links })),
     emergency: map.emergency,
     hubRoomId: map.hubRoomId,
     hull: map.hull,

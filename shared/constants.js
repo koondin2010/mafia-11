@@ -22,6 +22,10 @@ export const C2S = Object.freeze({
   MISSION_START: 'missionStart', // { missionId } — 내 현재 단계 지점에서 미션 시작 (퍼즐은 서버가 만든다)
   MISSION_SUBMIT: 'missionSubmit', // { answer } — 진행 중인 세션에 답 제출
   MISSION_CANCEL: 'missionCancel', // {} — 진행 중인 세션 취소
+  REPORT: 'report', // {} — 근처 시체 신고 (긴급 쿨타임 무관)
+  EMERGENCY: 'emergency', // {} — 허브 긴급 버튼 (공용 쿨타임)
+  VOTE: 'vote', // { target: playerId | 'skip' } — 투표(한 번, 변경 불가)
+  VENT: 'vent', // { action: 'enter'|'move'|'exit', ventId? } — 벤트 (직업 canVent)
 });
 
 /** 서버 → 클라이언트 */
@@ -41,6 +45,14 @@ export const S2C = Object.freeze({
   MISSION_LIST_UPDATE: 'missionListUpdate', // { list } — 내 목록이 바뀜 (단계 완료 등)
   MISSION_PUZZLE: 'missionPuzzle', // { missionId, stepIndex, type, puzzle } — 공개 퍼즐 (정답 없음)
   MISSION_RESULT: 'missionResult', // { ok, reason?, closed? } — 시작 거부 / 제출 결과 / 세션 종료(closed)
+  EMERGENCY_DENIED: 'emergencyDenied', // { reason:'cooldown'|'range'|'phase'|'dead', remainingMs } — 요청자에게만
+  REPORT_DENIED: 'reportDenied', // { reason } — 요청자에게만
+  MEETING_START: 'meetingStart', // { kind, callerId, bodyRoomId?, bodyRoomName?, players[{id,name,color,alive,mate?}], discussMs, voteMs, canVote } — 수신자별
+  VOTE_STATUS: 'voteStatus', // { votedIds } — 누가 투표했는지만 (대상 비공개)
+  MEETING_RESULT: 'meetingResult', // { ejectedId, reason, tally{id|'skip':n}, voteMap?, ejectedRole?, roleHidden? }
+  VENT_STATE: 'ventState', // { ventId|null, links:[{id,x,y}] } — 본인에게만
+  VENT_DENIED: 'ventDenied', // { action, reason }
+  ABILITY_RESULT: 'abilityResult', // 직업 능력이 본인에게만 보내는 결과 (예: 조사 → { ability, targetId, team })
   ERROR: 'error',
 });
 
@@ -97,7 +109,8 @@ export const TEAMS = Object.freeze(Object.values(TEAM));
 export const TIMING = Object.freeze({
   ROLE_REVEAL_COUNTDOWN_MS: 3000, // "3, 2, 1" 카운트다운
   ROLE_REVEAL_SHOW_MS: 4000, // "당신은 ○○입니다" 노출 시간
-  MEETING_RESULT_MS: 6000, // 추방 결과 노출 시간
+  MEETING_RESULT_MS: 7000, // 추방 결과 노출 시간 (RESULT_SHOW_MS)
+  VOTE_EARLY_END_MS: 2000, // 산 사람 전원이 투표하면 이만큼 뒤 결과로
   HEARTBEAT_MS: 30000, // 죽은 연결 정리 주기
 });
 
@@ -138,6 +151,7 @@ export const WORLD = Object.freeze({
   SPAWN_RADIUS_TILES: 4.5, // 허브 긴급 버튼 둘레 스폰 반지름
   INTERACT_EMERGENCY_TILES: 3.4, // 긴급 버튼 상호작용 거리(중심 기준)
   INTERACT_MISSION_TILES: 1.5, // 미션 지점 상호작용 거리 (= MISSION.STATION_RANGE_TILES)
+  INTERACT_VENT_TILES: 1.3, // 벤트 상호작용 거리
   VIEW_HEIGHT_TILES: 18, // 화면 높이에 보이는 타일 수(카메라 줌)
 });
 
@@ -162,6 +176,17 @@ export const MISSION = Object.freeze({
 });
 
 export const MISSION_BAR_MODE = Object.freeze({ ALWAYS: 'always', MEETING: 'meeting', HIDDEN: 'hidden' });
+
+export const VENT = Object.freeze({
+  ACTION_GAP_MS: 350, // 벤트 동작(들어가기/이동/나오기) 사이 최소 간격
+  FX_MS: 500, // 벤트 열림 연출(스냅샷 ventFx) 표시 시간
+});
+
+/** 능력 phases 값 → 실제 페이즈 */
+export const ABILITY_PHASES = Object.freeze({
+  playing: [PHASE.PLAYING],
+  meeting: [PHASE.MEETING_DISCUSS, PHASE.MEETING_VOTE],
+});
 
 /** 시체 신고 가능 거리(타일, 중심 간) */
 export const REPORT_RANGE_TILES = 2.5;
@@ -242,9 +267,14 @@ export const SETTINGS_SCHEMA = Object.freeze({
     type: 'int', default: 15, min: 0, max: 60, step: 5, label: '긴급 회의 초기 쿨타임', unit: '초',
     hint: '게임 시작 직후',
   },
-  discussTime: { type: 'int', default: 45, min: 15, max: 180, step: 15, label: '토론 시간', unit: '초' },
+  discussTime: { type: 'int', default: 45, min: 0, max: 180, step: 15, label: '토론 시간', unit: '초', hint: '0 = 바로 투표' },
   voteTime: { type: 'int', default: 30, min: 15, max: 120, step: 15, label: '투표 시간', unit: '초' },
   revealRoleOnEject: { type: 'bool', default: false, label: '추방 시 직업 공개' },
+  showBodyRoom: { type: 'bool', default: true, label: '시체 발견 장소 표시', hint: '신고 회의 때 방 이름' },
+  anonymousVotes: { type: 'bool', default: false, label: '익명 투표', hint: '결과에 득표 수만' },
+  roleGoose: { type: 'int', default: 0, min: 0, max: 3, step: 1, label: '캐나다 거위', unit: '명', hint: '죽으면 죽인 사람이 즉시 신고' },
+  roleMechanic: { type: 'int', default: 0, min: 0, max: 3, step: 1, label: '기계공', unit: '명', hint: '벤트 사용' },
+  roleVigilante: { type: 'int', default: 0, min: 0, max: 3, step: 1, label: '자경단', unit: '명', hint: '게임당 킬 1번' },
   killInitialCooldown: {
     type: 'int', default: 15, min: 0, max: 60, step: 5, label: '첫 킬 대기', unit: '초',
     hint: '게임 시작 직후',
@@ -262,9 +292,17 @@ export const SETTINGS_SCHEMA = Object.freeze({
 /** 대기실 설정 패널의 그룹(탭) 구성 */
 export const SETTINGS_GROUPS = Object.freeze([
   { id: 'flow', label: '진행', keys: ['maxPlayers', 'missionsPerPlayer', 'missionBarMode', 'ghostSeesRoles'] },
-  { id: 'mafia', label: '마피아', keys: ['mafiaCount', 'killCooldown', 'killInitialCooldown', 'killRange', 'mafiaWinMode'] },
+  {
+    id: 'roles', label: '직업', keys: ['mafiaCount', 'roleGoose', 'roleMechanic', 'roleVigilante'],
+    // 탭 안 소제목. 시민팀 특수 직업을 채우고 남은 시민팀 자리는 일반 시민
+    sections: [
+      { label: '마피아팀', team: 'mafia', keys: ['mafiaCount'], note: ' ' },
+      { label: '시민팀', team: 'citizen', keys: ['roleGoose', 'roleMechanic', 'roleVigilante'], note: '나머지 자리는 일반 시민' },
+    ],
+  },
+  { id: 'mafia', label: '마피아', keys: ['killCooldown', 'killInitialCooldown', 'killRange', 'mafiaWinMode'] },
   { id: 'sight', label: '시야·속도', keys: ['moveSpeed', 'visionCrew', 'visionMafia'] },
-  { id: 'meeting', label: '회의', keys: ['emergencyCooldown', 'emergencyInitialCooldown', 'discussTime', 'voteTime', 'revealRoleOnEject'] },
+  { id: 'meeting', label: '회의', keys: ['emergencyCooldown', 'emergencyInitialCooldown', 'discussTime', 'voteTime', 'revealRoleOnEject', 'showBodyRoom', 'anonymousVotes'] },
 ]);
 
 export const DEFAULT_SETTINGS = Object.freeze(
@@ -348,8 +386,23 @@ export const ERR_MSG = Object.freeze({
 /** 디버그 패널 동작 (개발 모드 전용) */
 export const DEBUG_ACTION = Object.freeze({
   CALL_EMERGENCY: 'callEmergency', // 긴급 버튼 (쿨타임 검사함)
-  REPORT_BODY: 'reportBody', // 모의 시체 신고 (쿨타임 무시)
+  REPORT_BODY: 'reportBody', // 모의 시체 신고 (쿨타임 무시, 거리 무시)
   NEXT_PHASE: 'nextPhase', // 현재 페이즈 타이머를 즉시 만료
   WIN_MAFIA: 'winMafia',
   WIN_CITIZEN: 'winCitizen',
 });
+
+/** 인원 n명일 때 허용되는 최대 마피아 수 (항상 전체의 절반 미만) */
+export function maxMafiaFor(n) {
+  return Math.max(1, Math.floor((n - 1) / 2));
+}
+
+/** 실제 게임에 쓸 마피아 수. setting = 0이면 자동(AUTO_MAFIA_TABLE). 서버 배정과 대기실 표시가 같은 함수를 쓴다 */
+export function resolveMafiaCount(playerCount, setting = 0) {
+  let wanted = setting;
+  if (!wanted) {
+    const row = AUTO_MAFIA_TABLE.find((r) => playerCount <= r.upTo) ?? AUTO_MAFIA_TABLE.at(-1);
+    wanted = row.mafia;
+  }
+  return Math.min(Math.max(1, wanted), maxMafiaFor(playerCount));
+}

@@ -8,6 +8,10 @@ import { MAFIA_WIN_MODE } from '../../shared/constants.js';
  * 각 규칙: (input) => { winner, reason } | null
  */
 export const WIN_RULES = [
+  // 0) 마피아 팀이 전원 나감(퇴장) → 시민 승리 (사유만 다르다)
+  ({ aliveByCamp, totalByCamp }) =>
+    totalByCamp && (totalByCamp.mafia ?? 0) === 0 && (aliveByCamp.mafia ?? 0) === 0 ? { winner: 'citizen', reason: 'mafiaLeft' } : null,
+
   // 1) 마피아 전원 제거 → 시민 승리
   ({ aliveByCamp }) =>
     (aliveByCamp.mafia ?? 0) === 0 ? { winner: 'citizen', reason: 'allMafiaEliminated' } : null,
@@ -32,11 +36,12 @@ export const WIN_RULES = [
 ];
 
 export const WIN_REASON_LABEL = Object.freeze({
-  allMafiaEliminated: '마피아가 모두 제거되었습니다.',
-  missionsComplete: '시민이 모든 미션을 완료했습니다.',
-  citizensWipedOut: '시민이 모두 제거되었습니다.',
-  parity: '마피아 수가 시민 수와 같아졌습니다.',
-  debug: '디버그로 강제 종료되었습니다.',
+  allMafiaEliminated: '마피아를 모두 찾아냈어요',
+  missionsComplete: '모든 미션을 완료했어요',
+  citizensWipedOut: '시민이 전멸했어요',
+  parity: '마피아가 시민과 같은 수가 됐어요',
+  mafiaLeft: '마피아 전원이 나갔어요',
+  debug: '디버그로 강제 종료됐어요',
 });
 
 /**
@@ -49,6 +54,17 @@ export function checkWin(input) {
     if (r) return r;
   }
   return { winner: null, reason: null };
+}
+
+/** 플레이어 목록 → 진영별 전체 인원(생사 무관, 퇴장자는 목록에 없음) */
+export function countTotalByCamp(players, getRole) {
+  const out = { mafia: 0, citizen: 0 };
+  for (const p of players) {
+    if (!p.roleId) continue;
+    const camp = getRole(p.roleId).countsAs;
+    out[camp] = (out[camp] ?? 0) + 1;
+  }
+  return out;
 }
 
 /**

@@ -3,13 +3,15 @@
 // 메시지의 "모양"은 net.js가 이미 검증했고, 여기서는 값의 범위·권한·페이즈를 검증한다.
 import { randomInt } from 'node:crypto';
 import {
-  C2S, S2C, PHASE, ERR, ERR_MSG, LIMITS, COLOR_IDS, DEFAULT_SETTINGS, MEETING_CAUSE, DEBUG_ACTION,
+  C2S, S2C, PHASE, ERR, ERR_MSG, LIMITS, COLOR_IDS, DEFAULT_SETTINGS, MEETING_CAUSE, DEBUG_ACTION, TIMING,
 } from '../shared/constants.js';
 import { sanitizeSettings } from './settings.js';
 import { Game } from './game.js';
 import { getVisibleRoleInfo, getRole, serializeRole } from './roles/index.js';
 import { emergencyRemainingMs } from './emergency.js';
 import { WIN_REASON_LABEL } from './systems/winCheck.js';
+
+const MEETING_PHASES = new Set([PHASE.MEETING_DISCUSS, PHASE.MEETING_VOTE, PHASE.MEETING_RESULT]);
 
 /* ───────── 텍스트 정리 ───────── */
 
@@ -78,6 +80,7 @@ export class Lobby {
    */
   constructor(opts = {}) {
     this.dev = opts.dev ?? false;
+    this.timeScale = opts.timeScale ?? 1; // 개발용 시간 배속 (MAFIA_TIME_SCALE)
     this.clock = opts.clock ?? {};
     this.now = this.clock.now ?? Date.now;
     this.rand = opts.rand; // 직업 배정용(테스트 주입)
@@ -103,6 +106,10 @@ export class Lobby {
       [C2S.MISSION_START]: this.missionStart,
       [C2S.MISSION_SUBMIT]: this.missionSubmit,
       [C2S.MISSION_CANCEL]: this.missionCancel,
+      [C2S.REPORT]: this.report,
+      [C2S.EMERGENCY]: this.emergency,
+      [C2S.VOTE]: this.vote,
+      [C2S.VENT]: this.vent,
     };
   }
 
@@ -345,16 +352,36 @@ export class Lobby {
     return true;
   }
 
+  /**
+   * 채팅: 대기실 + 회의(토론·투표·결과) 중에만. 게임 플레이·종료 화면에선 불가.
+   *  - 회의 중 산 사람의 말 → 모두(산 사람 + 유령)
+   *  - 유령의 말 → 유령에게만 (서버에서 분리 — 산 사람에게는 아예 보내지 않는다)
+   * 회의 채팅은 대기실 기록(room.chat)에 남기지 않는다.
+   */
   chat(client, msg) {
-    const room = this.requireRoom(client, { phase: PHASE.LOBBY });
+    const room = this.requireRoom(client);
     if (!room) return false;
+    const inMeeting = MEETING_PHASES.has(room.phase);
+    if (room.phase !== PHASE.LOBBY && !inMeeting) return this.error(client, ERR.WRONG_PHASE, '지금은 채팅할 수 없어요.');
     const p = room.players.get(client.id);
     const text = cleanText(msg.text);
     if (len(text) < 1 || len(text) > LIMITS.CHAT_MAX) return this.error(client, ERR.CHAT_INVALID);
     const now = this.now();
     if (now - p.lastChatAt < LIMITS.CHAT_INTERVAL_MS) return this.error(client, ERR.CHAT_TOO_FAST);
     p.lastChatAt = now;
-    this.pushChat(room, { from: { id: p.id, name: p.name, color: p.color }, text });
+    const from = { id: p.id, name: p.name, color: p.color };
+    if (!inMeeting) {
+      this.pushChat(room, { from, text });
+      return true;
+    }
+    const game = room.game;
+    const speakerAlive = game.getPlayer(p.id)?.alive === true;
+    const out = { t: S2C.CHAT_MSG, meeting: true, messages: [{ id: ++room.chatSeq, at: now, from, text, channel: speakerAlive ? 'alive' : 'ghost' }] };
+    for (const rp of room.players.values()) {
+      const listenerAlive = game.getPlayer(rp.id)?.alive === true;
+      if (!speakerAlive && listenerAlive) continue; // 유령 말은 유령끼리만
+      rp.client.send(out);
+    }
     return true;
   }
 
@@ -379,6 +406,7 @@ export class Lobby {
       clock: this.clock,
       rand: this.rand,
       log: this.log,
+      timeScale: this.timeScale,
     });
     room.game = game;
     this.bindGame(room, game);
@@ -390,11 +418,14 @@ export class Lobby {
     game.on('rolesAssigned', () => this.sendRoleReveals(room));
     game.on('private', ({ playerId, msg }) => room.players.get(playerId)?.client.send(msg));
     game.on('snapshot', ({ playerId, msg }) => room.players.get(playerId)?.client.send(msg));
-    game.on('death', ({ playerId }) => {
-      room.players.get(playerId)?.client.send({ t: S2C.YOU_DIED });
+    game.on('death', ({ playerId, cause }) => {
+      room.players.get(playerId)?.client.send({ t: S2C.YOU_DIED, cause });
       // 유령에게만 갱신(직업 공개·생사). 살아있는 사람에게 보내면 "방금 누가 죽었다"는 타이밍이 새어 나간다
       this.sendRoomState(room, (p) => game.getPlayer(p.id)?.alive === false);
     });
+    game.on('meetingStart', () => this.sendMeetingStart(room, game));
+    game.on('voteStatus', ({ votedIds }) => this.broadcast(room, { t: S2C.VOTE_STATUS, votedIds }));
+    game.on('meetingResult', ({ result }) => this.broadcast(room, { t: S2C.MEETING_RESULT, ...result }));
     game.on('phase', (ev) => {
       if (ev.phase === PHASE.LOBBY) {
         room.game = null;
@@ -415,6 +446,42 @@ export class Lobby {
     });
   }
 
+  /**
+   * 회의 시작 — 수신자별로 보낸다. 직업 정보는 getVisibleRoleInfo를 거친 것만(동료 마피아 표시 등).
+   * 시체가 발견된 장소는 showBodyRoom이 켜져 있고 신고일 때만.
+   */
+  sendMeetingStart(room, game) {
+    const m = game.meeting;
+    if (!m) return;
+    const s = game.settings;
+    const bodyRoom = s.showBodyRoom && m.cause === MEETING_CAUSE.REPORT && m.bodyRoomId ? game.map.rooms.find((r) => r.id === m.bodyRoomId) : null;
+    const caller = game.getPlayer(m.callerId);
+    for (const viewer of game.players.values()) {
+      const conn = room.players.get(viewer.id);
+      if (!conn) continue;
+      const players = game.playerList().map((gp) => {
+        const o = { id: gp.id, name: gp.name, color: gp.color, alive: gp.alive };
+        const info = getVisibleRoleInfo(viewer, gp, { settings: s });
+        if (info) o.role = info;
+        return o;
+      });
+      conn.client.send({
+        t: S2C.MEETING_START,
+        kind: m.cause,
+        callerId: m.callerId,
+        callerName: caller?.name ?? '',
+        ...(bodyRoom ? { bodyRoomId: bodyRoom.id, bodyRoomName: bodyRoom.name } : {}),
+        players,
+        discussMs: Math.round(game.scaled(s.discussTime * 1000)),
+        voteMs: Math.round(game.scaled(s.voteTime * 1000)),
+        resultMs: Math.round(game.scaled(TIMING.MEETING_RESULT_MS)),
+        anonymousVotes: !!s.anonymousVotes,
+        canVote: viewer.alive,
+        serverNow: this.now(),
+      });
+    }
+  }
+
   /** 게임 종료: 승리 팀 + 전원 직업/생존 공개 (getVisibleRoleInfo의 revealAll 규칙) */
   buildGameOver(room, game, data) {
     return {
@@ -425,6 +492,7 @@ export class Lobby {
       players: game.playerList().map((gp) => ({
         id: gp.id, name: gp.name, color: gp.color, alive: gp.alive,
         role: getVisibleRoleInfo(null, gp, { revealAll: true }),
+        stats: { kills: gp.stats?.kills ?? 0, missionsDone: gp.stats?.missionsDone ?? 0 },
       })),
     };
   }
@@ -489,6 +557,43 @@ export class Lobby {
     const game = this.roomOf(client)?.game;
     if (!game) return false;
     return game.cancelMission(client.id);
+  }
+
+  /* ───── 회의 트리거 · 투표 · 벤트 (검증은 systems/meeting.js · vents.js) ───── */
+
+  report(client) {
+    const game = this.roomOf(client)?.game;
+    if (!game) return false;
+    const r = game.report(client.id);
+    if (!r.ok) client.send({ t: S2C.REPORT_DENIED, reason: r.reason });
+    return r.ok;
+  }
+
+  emergency(client) {
+    const game = this.roomOf(client)?.game;
+    if (!game) return false;
+    const r = game.emergencyButton(client.id);
+    if (!r.ok) {
+      const reason = r.reason === 'emergencyCooldown' ? 'cooldown' : r.reason;
+      client.send({ t: S2C.EMERGENCY_DENIED, reason, remainingMs: Math.round(r.remainingMs ?? emergencyRemainingMs(game, this.now())) });
+    }
+    return r.ok;
+  }
+
+  vote(client, msg) {
+    const game = this.roomOf(client)?.game;
+    if (!game) return false;
+    const r = game.vote(client.id, msg.target);
+    if (!r.ok) client.send({ t: S2C.VOTE_STATUS, denied: r.reason, votedIds: game.meeting ? [...game.meeting.votes.keys()] : [] });
+    return r.ok;
+  }
+
+  vent(client, msg) {
+    const game = this.roomOf(client)?.game;
+    if (!game) return false;
+    const r = game.vent(client.id, { action: msg.action, ventId: msg.ventId });
+    if (!r.ok) client.send({ t: S2C.VENT_DENIED, action: msg.action, reason: r.reason });
+    return r.ok;
   }
 
   /** 게임 중엔 방장만(방 전체 복귀), 게임 종료 화면에선 누구나 */

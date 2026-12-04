@@ -84,5 +84,5 @@ export function initHud({ onMapToggle, onLowSpec, onBack, onDebug }) {
 
   $('btn-back').addEventListener('click', onBack);
   $('btn-back-2').addEventListener('click', onBack);
-  for (const b of document.querySelectorAll('[data-debug]')) b.addEventListener('click', () => onDebug(b.dataset.debug));
+  for (const b of document.querySelectorAll('[data-debug]')) b.addEventListener('click', () => { show(menu, false); onDebug(b.dataset.debug); });
 }

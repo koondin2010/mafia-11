@@ -5,9 +5,9 @@ import { hasLineOfSight } from '/shared/physics.js';
 import { el } from './dom.js';
 import { iconSvg } from './icons.js';
 
-/** 클라가 버튼으로 다루는 능력: 가까운 플레이어 대상 */
+/** 클라가 HUD 버튼으로 다루는 능력: 플레이 중 · 가까운 플레이어 대상 (회의 중 능력은 회의 카드에) */
 export function buttonAbilities(role) {
-  return (role?.abilities ?? []).filter((a) => a.target === 'nearbyPlayer');
+  return (role?.abilities ?? []).filter((a) => a.target === 'nearbyPlayer' && (a.phases ?? ['playing']).includes('playing'));
 }
 
 /** #ability-bar 안에 버튼을 다시 만든다. 반환: id → button */

@@ -9,7 +9,7 @@ export function initAbilityCooldowns(game, now = game.now()) {
   for (const p of game.players.values()) {
     p.cooldowns = {};
     const role = game.getRoleOf(p);
-    for (const a of role?.abilities ?? []) p.cooldowns[a.id] = now + resolveSecondsMs(a.initialCooldown, game.settings);
+    for (const a of role?.abilities ?? []) p.cooldowns[a.id] = now + resolveSecondsMs(a.initialCooldown, game.settings) / game.timeScale;
   }
 }
 
@@ -22,13 +22,22 @@ export function resetAbilityCooldowns(game, { onlyAbility } = {}, now = game.now
     const role = game.getRoleOf(p);
     for (const a of role?.abilities ?? []) {
       if (onlyAbility && a.id !== onlyAbility) continue;
-      p.cooldowns[a.id] = now + resolveSecondsMs(a.cooldown, game.settings);
+      p.cooldowns[a.id] = now + resolveSecondsMs(a.cooldown, game.settings) / game.timeScale;
     }
   }
 }
 
 export function setCooldown(player, abilityId, ms, now) {
   player.cooldowns[abilityId] = now + ms;
+}
+
+/** 스냅샷용: 횟수 제한(uses)이 있는 능력의 남은 횟수 */
+export function usesLeft(game, player) {
+  const out = {};
+  for (const a of game.getRoleOf(player)?.abilities ?? []) {
+    if (a.uses !== null && a.uses !== undefined) out[a.id] = Math.max(0, a.uses - (player.abilityUses?.[a.id] ?? 0));
+  }
+  return out;
 }
 
 /** 스냅샷용: 남은 ms만 */
@@ -45,20 +54,23 @@ export function cooldownRemaining(player, now) {
 export function useAbility(game, playerId, { id, targetId }) {
   const now = game.now();
   const player = game.getPlayer(playerId);
-  if (game.phase !== PHASE.PLAYING) return { ok: false, reason: 'phase' };
   if (!player) return { ok: false, reason: 'noPlayer' };
-  if (!player.alive) return { ok: false, reason: 'dead' };
   const role = game.getRoleOf(player);
   const ability = role?.abilities.find((a) => a.id === id);
   if (!ability) return { ok: false, reason: 'noAbility' };
+  // 페이즈: 능력의 phases('playing' | 'meeting') → usableIn
   if (!ability.usableIn.includes(game.phase)) return { ok: false, reason: 'phase' };
+  if (!player.alive) return { ok: false, reason: 'dead' };
+  if (player.vent) return { ok: false, reason: 'vent' };
   if ((player.cooldowns[id] ?? 0) > now) return { ok: false, reason: 'cooldown' };
+  if (ability.uses !== null && ability.uses !== undefined && (player.abilityUses[id] ?? 0) >= ability.uses) return { ok: false, reason: 'noUses' };
   const ctx = game.ctxFor(player, { ability });
 
   let target = null;
-  if (ability.target === 'nearbyPlayer' || ability.target === 'player') {
+  if (ability.target === 'nearbyPlayer' || ability.target === 'player' || ability.target === 'anyAlivePlayer') {
     target = typeof targetId === 'string' ? game.getPlayer(targetId) : null;
     if (!target || !target.alive || !target.connected) return { ok: false, reason: 'noTarget' };
+    if (target.vent && game.phase === PHASE.PLAYING) return { ok: false, reason: 'noTarget' }; // 벤트 안은 보이지도 닿지도 않는다
     if (target.id === player.id) return { ok: false, reason: 'self' };
     if (ability.canTarget && !ability.canTarget(ctx, target)) return { ok: false, reason: 'invalidTarget' };
     if (ability.target === 'nearbyPlayer') {
@@ -71,7 +83,8 @@ export function useAbility(game, playerId, { id, targetId }) {
 
   const result = ability.use(ctx, target, ability);
   // use가 쿨타임을 직접 다루지 않았으면 기본 쿨타임을 건다
-  if (!result?.cooldownHandled) setCooldown(player, id, resolveSecondsMs(ability.cooldown, game.settings), now);
+  if (!result?.cooldownHandled) setCooldown(player, id, resolveSecondsMs(ability.cooldown, game.settings) / game.timeScale, now);
   if (result && result.ok === false) return { ok: false, reason: result.reason ?? 'cancelled' };
+  player.abilityUses[id] = (player.abilityUses[id] ?? 0) + 1; // 성공한 사용만 센다
   return { ok: true };
 }

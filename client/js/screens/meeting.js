@@ -1,0 +1,352 @@
+// 회의 화면 — 게임 화면 위에 덮는 오버레이. 서버가 보낸 것만 보여 준다(판정은 전부 서버).
+//   meetingStart → 배너("시체 발견" / "긴급 회의", 2초 미만) → 카드 + 채팅 + 페이즈/타이머
+//   DISCUSS: 대화만 · VOTE: 카드 선택 → 투표(변경 불가) 또는 건너뛰기 · voteStatus: 누가 투표했는지만
+//   meetingResult → 카드에 표 칩 → 추방 연출 + 문구 → PLAYING으로 돌아가면 페이드아웃
+// 회의 중 능력(phases에 'meeting'이 있는 anyAlivePlayer 능력)은 직업 메타로 카드에 버튼을 자동으로 붙인다.
+import { C2S, PHASE, LIMITS } from '/shared/constants.js';
+import { $, el, show } from '../dom.js';
+import { iconSvg } from '../icons.js';
+import { characterCanvas, colorHex } from '../render/character.js';
+import { sfx } from '../sound.js';
+
+const BANNER_MS = 1700;
+const CHIPS_MS = 2600; // 결과: 표 칩을 먼저 보여 주고, 그 뒤 추방 연출
+const REASON_TEXT = {
+  tie: '동점이라 아무도 추방되지 않았어요',
+  skip: '건너뛰기가 많아 아무도 추방되지 않았어요',
+  none: '아무도 투표하지 않았어요',
+};
+const TEAM_LABEL = { mafia: '마피아', citizen: '시민' };
+
+let ctx = null;
+let m = null; // 현재 회의 상태
+let bannerTimer = 0, resultTimer = 0, closeTimer = 0, raf = 0;
+
+const inMeeting = (phase) => phase === PHASE.MEETING_DISCUSS || phase === PHASE.MEETING_VOTE || phase === PHASE.MEETING_RESULT;
+
+/* ───── 공개 API (main.js / game.js가 부른다) ───── */
+
+export function init(c) {
+  ctx = c;
+  $('meeting-chat-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const input = $('meeting-chat-input');
+    const text = input.value.trim();
+    if (!text) return;
+    if (ctx.send(C2S.CHAT, { text: text.slice(0, LIMITS.CHAT_MAX) })) input.value = '';
+  });
+  $('vote-skip').addEventListener('click', () => select('skip'));
+  $('vote-confirm').addEventListener('click', confirmVote);
+  // 회의 중 키 입력이 게임 이동으로 새지 않도록 (input 포커스 시)
+  $('meeting-overlay').addEventListener('keydown', (e) => e.stopPropagation());
+}
+
+export function onStart(c, msg) {
+  ctx = c;
+  clearTimeout(bannerTimer); clearTimeout(resultTimer); clearTimeout(closeTimer);
+  const meIn = msg.players.find((p) => p.id === c.state.you);
+  m = {
+    ...msg,
+    voted: new Set(),
+    selected: null,
+    myVote: null,
+    result: null,
+    usedAbilities: new Set(),
+    abilityUses: { ...(c.state.selfUses ?? {}) },
+    meAlive: !!meIn?.alive,
+    // meetingStart는 phaseChange보다 먼저 도착한다. 회의 페이즈를 한 번 본 뒤에만 "회의 끝"으로 닫는다
+    sawPhase: inMeeting(c.state.phase),
+  };
+  const ov = $('meeting-overlay');
+  ov.classList.remove('is-closing');
+  show(ov, true);
+  show($('meeting-result'), false);
+  $('meeting-chat-list').replaceChildren();
+  $('meeting-chat-input').value = '';
+  $('meeting-chat-input').placeholder = m.meAlive ? '메시지 (모두에게)' : '유령끼리만 보이는 메시지';
+  // 배너
+  const report = msg.kind === 'report';
+  const banner = $('meeting-banner');
+  banner.className = `meeting-banner ${report ? 'is-report' : 'is-emergency'}`;
+  banner.replaceChildren(
+    el('span', { class: 'mb-icon' }),
+    el('p', { class: 'mb-title' }, report ? '시체 발견' : '긴급 회의'),
+    el('p', { class: 'mb-sub' }, `${msg.callerName || '누군가'}님이 ${report ? '신고했어요' : '회의를 소집했어요'}`),
+  );
+  banner.querySelector('.mb-icon').innerHTML = iconSvg(report ? 'report' : 'alarm');
+  show(banner, true);
+  $('meeting-panel').classList.add('is-waiting');
+  sfx(report ? 'report' : 'alarm');
+  bannerTimer = setTimeout(() => {
+    show(banner, false);
+    $('meeting-panel').classList.remove('is-waiting');
+  }, BANNER_MS);
+  $('meeting-title').textContent = report ? '시체 발견 회의' : '긴급 회의';
+  const where = msg.bodyRoomName ? ` · 발견 장소: ${msg.bodyRoomName}` : '';
+  $('meeting-where').textContent = `소집: ${msg.callerName || '-'}${where}`;
+  renderCards();
+  sync(c);
+  cancelAnimationFrame(raf);
+  raf = requestAnimationFrame(tickTimer);
+}
+
+export function onVoteStatus(_c, msg) {
+  if (!m) return;
+  const before = m.voted.size;
+  m.voted = new Set(msg.votedIds ?? []);
+  if (msg.denied) {
+    if (msg.denied === 'already') ctx.toast('이미 투표했어요');
+    else if (msg.denied !== 'phase') ctx.toast('투표할 수 없어요');
+    if (!m.voted.has(ctx.state.you)) m.myVote = null;
+  }
+  if (m.voted.size > before && !msg.denied) sfx('voteIn');
+  renderCards();
+}
+
+export function onResult(_c, msg) {
+  if (!m) return;
+  m.result = msg;
+  m.selected = null;
+  renderCards();
+  renderFoot();
+  clearTimeout(resultTimer);
+  const chipsMs = Math.min(CHIPS_MS, (m.resultMs ?? 7000) * 0.4);
+  resultTimer = setTimeout(showEject, chipsMs);
+}
+
+export function onChat(_c, msg) {
+  if (!m) return;
+  const list = $('meeting-chat-list');
+  for (const x of msg.messages) {
+    const mine = x.from?.id === ctx.state.you;
+    const item = el('li', { class: `mc-item${x.channel === 'ghost' ? ' is-ghost' : ''}${mine ? ' is-mine' : ''}` },
+      el('span', { class: 'mc-dot', style: { background: colorHex(x.from?.color) } }),
+      el('b', { class: 'mc-name' }, x.from?.name ?? ''),
+      x.channel === 'ghost' ? el('span', { class: 'mc-tag' }, '유령') : null,
+      el('span', { class: 'mc-text' }, x.text)); // textContent → 이스케이프
+    list.append(item);
+    if (!mine) sfx('chat');
+  }
+  while (list.children.length > 80) list.firstChild.remove();
+  list.scrollTop = list.scrollHeight;
+}
+
+/** 회의 중 능력 결과(본인에게만). 직업 ID 대신 결과 필드로 표시한다 */
+export function onAbilityResult(_c, msg) {
+  const target = m?.players.find((p) => p.id === msg.targetId);
+  if (msg.team) ctx.toast(`${target?.name ?? '대상'}: ${TEAM_LABEL[msg.team] ?? msg.team} 팀이에요`);
+}
+
+/** 능력 거부(회의 중 능력) */
+export function onAbilityDenied(_c, msg) {
+  if (!m) return false;
+  if (m.usedAbilities.has(msg.id)) m.usedAbilities.delete(msg.id);
+  renderCards();
+  return true;
+}
+
+/** 페이즈 변화마다 game.render가 부른다 */
+export function sync(c) {
+  ctx = c;
+  const phase = c.state.phase;
+  const ov = $('meeting-overlay');
+  if (!inMeeting(phase)) {
+    if (m && !m.sawPhase) return; // 아직 회의 페이즈 전환을 받기 전
+    if (!ov.classList.contains('hidden') && !ov.classList.contains('is-closing')) close(phase !== PHASE.PLAYING);
+    return;
+  }
+  if (!m) return;
+  m.sawPhase = true;
+  $('meeting-panel').dataset.phase = phase;
+  renderCards();
+  renderFoot();
+}
+
+/** 즉시/페이드로 닫기 */
+export function close(immediate = true) {
+  const ov = $('meeting-overlay');
+  clearTimeout(bannerTimer); clearTimeout(resultTimer); clearTimeout(closeTimer);
+  cancelAnimationFrame(raf);
+  if (immediate) { show(ov, false); ov.classList.remove('is-closing'); m = null; return; }
+  ov.classList.add('is-closing');
+  closeTimer = setTimeout(() => { show(ov, false); ov.classList.remove('is-closing'); }, 360);
+  m = null;
+}
+
+export const isOpen = () => !!m;
+
+/* ───── 투표 ───── */
+
+function canVoteNow() {
+  return m && m.canVote && m.meAlive && ctx.state.phase === PHASE.MEETING_VOTE && !m.myVote && !m.result;
+}
+
+function select(target) {
+  if (!canVoteNow()) return;
+  m.selected = m.selected === target ? null : target;
+  sfx('click');
+  renderCards();
+  renderFoot();
+}
+
+function confirmVote() {
+  if (!canVoteNow() || !m.selected) return;
+  if (!ctx.send(C2S.VOTE, { target: m.selected })) return;
+  m.myVote = m.selected;
+  m.selected = null;
+  sfx('vote');
+  renderCards();
+  renderFoot();
+}
+
+function useMeetingAbility(a, targetId) {
+  if (!m || m.usedAbilities.has(a.id)) return;
+  m.usedAbilities.add(a.id);
+  ctx.send(C2S.USE_ABILITY, { id: a.id, targetId });
+  sfx('click');
+  renderCards();
+}
+
+function meetingAbilities() {
+  return (ctx.state.role?.abilities ?? []).filter((a) => a.target === 'anyAlivePlayer' && (a.phases ?? []).includes('meeting'));
+}
+
+/* ───── 그리기 ───── */
+
+function renderCards() {
+  if (!m) return;
+  const you = ctx.state.you;
+  const phase = ctx.state.phase;
+  const voting = canVoteNow();
+  const r = m.result;
+  // 결과: 대상별 투표자(voteMap이 있으면 색 칩, 익명이면 개수만)
+  const votersOf = new Map();
+  if (r?.voteMap) for (const [voter, target] of Object.entries(r.voteMap)) {
+    if (!votersOf.has(target)) votersOf.set(target, []);
+    votersOf.get(target).push(voter);
+  }
+  const colorOf = (id) => m.players.find((p) => p.id === id)?.color;
+  const chips = (target) => {
+    if (!r) return null;
+    const n = target === 'skip' ? r.skip : r.tally?.[target] ?? 0;
+    if (!n) return null;
+    const ids = votersOf.get(target);
+    if (ids) return el('div', { class: 'vote-chips' }, ids.map((id) => el('span', { class: 'vote-chip', style: { background: colorHex(colorOf(id)) }, title: m.players.find((p) => p.id === id)?.name ?? '' })));
+    return el('div', { class: 'vote-chips' }, el('span', { class: 'vote-count num' }, `${n}표`));
+  };
+  const abilities = m.meAlive && phase !== PHASE.MEETING_RESULT ? meetingAbilities() : [];
+
+  const cards = m.players.map((p, i) => {
+    const isYou = p.id === you;
+    const mafia = p.role?.team === 'mafia';
+    const cls = ['meeting-card'];
+    if (!p.alive) cls.push('is-dead');
+    if (isYou) cls.push('is-you');
+    if (m.selected === p.id) cls.push('is-selected');
+    if (m.myVote === p.id) cls.push('is-my-vote');
+    if (r?.ejectedId === p.id) cls.push('is-ejected');
+    if (voting && p.alive) cls.push('is-pickable');
+    const badges = el('div', { class: 'mcard-badges' });
+    if (m.voted.has(p.id) && !r) badges.append(el('span', { class: 'mcard-voted', 'aria-label': '투표함' }));
+    if (p.id === m.callerId) badges.append(el('span', { class: 'mcard-caller', title: '소집자' }));
+    for (const b of badges.children) b.innerHTML = iconSvg(b.classList.contains('mcard-voted') ? 'check' : (m.kind === 'report' ? 'report' : 'alarm'));
+    const abilityBtns = p.alive && !isYou ? abilities.map((a) => {
+      const left = a.uses === null || a.uses === undefined ? Infinity : (m.abilityUses?.[a.id] ?? a.uses);
+      const used = m.usedAbilities.has(a.id) || left <= 0;
+      return el('button', {
+        type: 'button', class: 'btn btn-secondary btn-sm mcard-ability', disabled: used,
+        onclick: (e) => { e.stopPropagation(); useMeetingAbility(a, p.id); },
+      }, a.label);
+    }) : [];
+    const card = el('button', {
+      type: 'button', class: cls.join(' '), disabled: !(voting && p.alive),
+      style: { animationDelay: `${Math.min(i, 12) * 30}ms` },
+      'aria-label': `${p.name}${p.alive ? '' : ' (사망)'}`,
+      onclick: () => select(p.id),
+    },
+    el('div', { class: 'mcard-avatar' }, characterCanvas(p.color, 40), p.alive ? null : el('span', { class: 'mcard-x', 'aria-hidden': 'true' })),
+    el('div', { class: 'mcard-text' },
+      el('span', { class: 'mcard-name', style: mafia ? { color: 'var(--mafia)' } : {} }, p.name, isYou ? el('small', {}, ' (나)') : null),
+      el('span', { class: 'mcard-sub' }, !p.alive ? '사망' : p.role && !isYou ? p.role.name : isYou && p.role ? p.role.name : '')),
+    badges,
+    chips(p.id));
+    if (abilityBtns.length) return el('div', { class: 'mcard-wrap' }, card, el('div', { class: 'mcard-actions' }, abilityBtns));
+    return card;
+  });
+  $('meeting-cards').replaceChildren(...cards);
+  // 건너뛰기 칩
+  const skipBox = $('meeting-skip-chips');
+  skipBox.replaceChildren(...(r ? [chips('skip') ?? el('span', { class: 'hint' }, '없음')].filter(Boolean) : []));
+  show($('meeting-skip-row'), !!r);
+}
+
+function renderFoot() {
+  if (!m) return;
+  const phase = ctx.state.phase;
+  const hint = $('meeting-hint');
+  const skip = $('vote-skip'), conf = $('vote-confirm');
+  const voting = canVoteNow();
+  show(skip, voting); show(conf, voting);
+  skip.classList.toggle('is-on', m.selected === 'skip');
+  conf.disabled = !m.selected;
+  conf.textContent = m.selected === 'skip' ? '건너뛰기로 투표' : m.selected ? `${m.players.find((p) => p.id === m.selected)?.name ?? ''}에게 투표` : '투표';
+  let text = '';
+  if (!m.meAlive) text = '유령은 투표할 수 없어요 · 유령끼리만 대화할 수 있어요';
+  else if (m.result) text = '';
+  else if (phase === PHASE.MEETING_DISCUSS) text = '토론 시간이에요. 곧 투표가 시작됩니다';
+  else if (m.myVote) text = m.myVote === 'skip' ? '건너뛰기에 투표했어요' : `${m.players.find((p) => p.id === m.myVote)?.name ?? ''}에게 투표했어요`;
+  else if (phase === PHASE.MEETING_VOTE) text = m.selected ? '확정하면 바꿀 수 없어요' : '의심되는 사람을 고르거나 건너뛰세요';
+  hint.textContent = text;
+  const label = { [PHASE.MEETING_DISCUSS]: '토론', [PHASE.MEETING_VOTE]: '투표', [PHASE.MEETING_RESULT]: '결과' }[phase] ?? '';
+  $('meeting-phase').textContent = label;
+}
+
+function tickTimer() {
+  if (!m) return;
+  raf = requestAnimationFrame(tickTimer);
+  const { phase, phaseInfo } = ctx.state;
+  const total = phase === PHASE.MEETING_DISCUSS ? m.discussMs : phase === PHASE.MEETING_VOTE ? m.voteMs : m.resultMs;
+  const left = phaseInfo?.endsAt ? Math.max(0, phaseInfo.endsAt - ctx.serverNow()) : 0;
+  const sec = String(Math.ceil(left / 1000));
+  const t = $('meeting-timer');
+  if (t.textContent !== sec) {
+    t.textContent = sec;
+    if (phase === PHASE.MEETING_VOTE && left > 0 && left <= 5000 && !m.myVote && m.meAlive) sfx('tick');
+  }
+  $('meeting-timebar').style.width = `${total ? Math.min(100, (left / total) * 100) : 0}%`;
+  $('meeting-panel').classList.toggle('is-urgent', phase === PHASE.MEETING_VOTE && left <= 5000);
+}
+
+/* ───── 추방 연출 ───── */
+
+function showEject() {
+  if (!m?.result) return;
+  const r = m.result;
+  const box = $('meeting-result');
+  const ejected = r.ejectedId ? m.players.find((p) => p.id === r.ejectedId) : null;
+  const stage = $('eject-stage');
+  stage.replaceChildren();
+  if (ejected) stage.append(el('div', { class: 'eject-body' }, characterCanvas(ejected.color, 72)));
+  const title = $('eject-title'), sub = $('eject-sub');
+  if (ejected) {
+    title.textContent = `${ejected.name} 추방`;
+    if (r.ejectedRole) {
+      const mafia = r.ejectedRole.team === 'mafia';
+      sub.textContent = mafia ? '마피아였습니다' : '시민이었습니다';
+      sub.style.color = mafia ? 'var(--mafia)' : 'var(--crew)';
+    } else {
+      sub.textContent = '직업은 공개되지 않아요';
+      sub.style.color = 'var(--text-2)';
+    }
+    sfx('eject');
+  } else {
+    title.textContent = '아무도 추방되지 않았어요';
+    sub.textContent = REASON_TEXT[r.reason] ?? '';
+    sub.style.color = 'var(--text-2)';
+    sfx('noEject');
+  }
+  box.classList.toggle('has-body', !!ejected);
+  show(box, false);
+  void box.offsetWidth;
+  show(box, true);
+}

@@ -4,7 +4,10 @@
 //   'rolesAssigned' { }                (직업 배정 직후. 개별 전송은 lobby가 getVisibleRoleInfo로 필터)
 //   'ended'         { }                (LOBBY로 복귀 → 방이 Game을 정리)
 //   'snapshot'      { playerId, msg }  (PLAYING 중 20Hz, 수신자별로 시야 필터 적용)
-//   'death'         { playerId }       (사망 → lobby가 본인에게만 youDied, 유령들에게 상태 갱신)
+//   'death'         { playerId, cause } (사망 → lobby가 본인에게만 youDied, 유령들에게 상태 갱신)
+//   'meetingStart'  { }                (회의 시작 → lobby가 수신자별 meetingStart 전송)
+//   'voteStatus'    { votedIds }       (누가 투표했는지만)
+//   'meetingResult' { result }         (집계·추방 결과 — 공개 규칙 적용 후)
 import { EventEmitter } from 'node:events';
 import { PHASE, PHASE_TRANSITIONS, TIMING, MEETING_CAUSE, WORLD, DEFAULT_MAP_ID, S2C } from '../shared/constants.js';
 import { makeGrid } from '../shared/physics.js';
@@ -14,9 +17,11 @@ import { canSee, visionRadiusTiles } from './systems/vision.js';
 import { PhaseTimer } from './phaseTimer.js';
 import { assignRoles, getRole, callRoleHook } from './roles/index.js';
 import { initEmergency, onMeetingEnded, canCallEmergency, canReportBody, emergencyRemainingMs } from './emergency.js';
-import { checkWin, countAliveByCamp } from './systems/winCheck.js';
-import { initAbilityCooldowns, useAbility, cooldownRemaining } from './systems/abilities.js';
-import { performKill } from './systems/kill.js';
+import { checkWin, countAliveByCamp, countTotalByCamp } from './systems/winCheck.js';
+import { initAbilityCooldowns, useAbility, cooldownRemaining, resetAbilityCooldowns, usesLeft } from './systems/abilities.js';
+import { performKill, clearBodies } from './systems/kill.js';
+import { reportBody, callEmergency, beginMeeting, castVote, checkAllVoted, resolveMeeting, publicResult } from './systems/meeting.js';
+import { ventAction, exitAllVents, pruneVentFx } from './systems/vents.js';
 import { checkGameEnd } from './systems/gameEnd.js';
 import {
   assignMissions, startMission, submitMission, cancelMissionSession, tickMissionSessions,
@@ -34,8 +39,9 @@ export class Game extends EventEmitter {
    * @param {Function} [opts.rand]      직업 배정용 rand(n)
    * @param {object} [opts.log]         { info, warn }
    * @param {object} [opts.map]         런타임 맵 (기본: 우주선)
+   * @param {number} [opts.timeScale]   개발용 시간 배속(MAFIA_TIME_SCALE): 페이즈 타이머·쿨타임을 나눈다
    */
-  constructor({ players, settings, clock = {}, rand, log = console, map }) {
+  constructor({ players, settings, clock = {}, rand, log = console, map, timeScale = 1 }) {
     super();
     this.settings = Object.freeze({ ...settings });
     this.clock = { now: clock.now ?? Date.now };
@@ -49,6 +55,8 @@ export class Game extends EventEmitter {
     this.lastTickAt = 0;
     this.rand = rand;
     this.log = log;
+    this.timeScale = timeScale > 0 ? timeScale : 1;
+    this.pendingActions = []; // afterAction으로 예약된 일 (한 동작이 끝난 뒤 실행)
 
     /** @type {Map<string, {id,name,color,roleId,alive,connected,state:object}>} */
     this.players = new Map(
@@ -57,6 +65,9 @@ export class Game extends EventEmitter {
           id: p.id, name: p.name, color: p.color, roleId: null, alive: true, ghost: false, connected: true, state: {},
           cooldowns: {}, // { abilityId: readyAt(ms) } — 서버만 안다
           missions: [], missionSession: null, missionStarts: [], // 미션 (systems/missions.js)
+          abilityUses: {}, // { abilityId: 사용 횟수 } — 능력 uses 제한
+          vent: null, ventAt: -Infinity, // 벤트 안이면 벤트 id (systems/vents.js)
+          stats: { kills: 0, missionsDone: 0 }, // 결과 화면 통계
           x: 0, y: 0, facing: 1, roomId: null, // 이동 상태 (px)
         };
         initMovementState(pl);
@@ -65,7 +76,8 @@ export class Game extends EventEmitter {
     );
     this.phase = PHASE.LOBBY;
     this.emergency = null; // { readyAt }
-    this.meeting = null; // { cause, callerId, bodyId, startedAt, votes }
+    this.meeting = null; // { cause, callerId, bodyId, bodyRoomId, startedAt, votes: Map, earlyEnd, outcome } (systems/meeting.js)
+    this.ventFx = []; // 벤트 열림 연출 [{x,y,at}]
     this.round = 0;
     /** @type {Array<{id,playerId,color,x,y,roomId}>} 시체 (스냅샷엔 시야 안의 것만, 색·좌표만) */
     this.bodies = [];
@@ -97,6 +109,24 @@ export class Game extends EventEmitter {
   /** 직업 훅에 넘길 컨텍스트 */
   ctxFor(player, extra = {}) {
     return { game: this, player, now: this.now(), sendPrivate: (msg) => this.emit('private', { playerId: player.id, msg }), ...extra };
+  }
+
+  /** 한 동작(능력 사용 등)이 다 끝난 뒤 실행할 일을 예약한다. 훅 안에서 페이즈를 바꾸고 싶을 때 쓴다 */
+  afterAction(fn) {
+    this.pendingActions.push(fn);
+  }
+
+  flushActions() {
+    while (this.pendingActions.length) {
+      const fn = this.pendingActions.shift();
+      if (this.disposed) { this.pendingActions.length = 0; return; }
+      try { fn(); } catch (e) { this.log.error?.('[game] 예약 동작 오류', e); }
+    }
+  }
+
+  /** ms(실제 시간) → 배속 적용 */
+  scaled(ms) {
+    return ms / this.timeScale;
   }
 
   /** 모든 플레이어에게 직업 훅 호출 (직업 ID로 분기하지 않는다) */
@@ -147,7 +177,7 @@ export class Game extends EventEmitter {
       for (const [pid, roleId] of assignment) this.players.get(pid).roleId = roleId;
       this.callHookAll('onAssigned');
       this.emit('rolesAssigned', {});
-      this.timer.start(TIMING.ROLE_REVEAL_COUNTDOWN_MS + TIMING.ROLE_REVEAL_SHOW_MS, () => this.transition(PHASE.PLAYING));
+      this.timer.start(this.scaled(TIMING.ROLE_REVEAL_COUNTDOWN_MS + TIMING.ROLE_REVEAL_SHOW_MS), () => this.transition(PHASE.PLAYING));
       return { countdownMs: TIMING.ROLE_REVEAL_COUNTDOWN_MS, showMs: TIMING.ROLE_REVEAL_SHOW_MS };
     },
 
@@ -158,10 +188,13 @@ export class Game extends EventEmitter {
         initAbilityCooldowns(this, now); // 킬은 killInitialCooldown부터
         assignMissions(this); // 진짜/가짜 목록 배정 + 각자에게 missionAssigned
       } else if (prev === PHASE.MEETING_RESULT) {
-        onMeetingEnded(this, now); // 원인(신고/긴급) 무관
-        // TODO(5단계): resetAbilityCooldowns(this, { onlyAbility: 'kill' }); clearBodies(this);
+        onMeetingEnded(this, now); // 긴급 공용 쿨타임 시작 — 원인(신고/긴급) 무관
+        resetAbilityCooldowns(this, { onlyAbility: 'kill' }, now); // 킬 쿨타임은 일반 쿨타임(killCooldown)으로 재시작
+        clearBodies(this);
       }
       this.meeting = null;
+      exitAllVents(this);
+      this.ventFx = [];
       this.round += 1;
       placeAtSpawns(this); // 라운드 시작마다 허브 긴급 버튼 둘레에 원형 배치
       this.callHookAll('onRoundStart', { round: this.round });
@@ -170,32 +203,27 @@ export class Game extends EventEmitter {
     },
 
     [PHASE.MEETING_DISCUSS](prev, data) {
-      this.meeting = {
-        cause: data.cause,
-        callerId: data.callerId ?? null,
-        bodyId: data.bodyId ?? null,
-        startedAt: this.now(),
-        votes: new Map(),
-      };
-      this.callHookAll('onMeetingStart', { meeting: this.meeting });
-      // TODO(5단계): cancelAllMissionSessions(this); snapshotProgressForMeeting(this);
-      // TODO(5단계): 회의 UI용 생존자/사망자 목록
-      this.timer.start(this.settings.discussTime * SEC, () => this.transition(PHASE.MEETING_VOTE));
+      // 시작 처리(이동·미션·벤트 정지, 진행도 고정, onMeetingStart)는 systems/meeting.js
+      beginMeeting(this, data);
+      this.emit('meetingStart', {});
+      // discussTime = 0이면 callMeeting이 곧바로 VOTE로 넘긴다
+      if (this.settings.discussTime > 0) this.timer.start(this.scaled(this.settings.discussTime * SEC), () => this.transition(PHASE.MEETING_VOTE));
       return { cause: this.meeting.cause, callerId: this.meeting.callerId };
     },
 
     [PHASE.MEETING_VOTE]() {
-      // TODO(5단계): 투표 접수 (castVote)
-      this.timer.start(this.settings.voteTime * SEC, () => this.transition(PHASE.MEETING_RESULT));
+      this.timer.start(this.scaled(this.settings.voteTime * SEC), () => this.transition(PHASE.MEETING_RESULT));
+      // 이미 투표할 사람이 없으면(전원 끊김 등) 바로 조기 종료 판정
+      checkAllVoted(this);
       return { cause: this.meeting?.cause };
     },
 
     [PHASE.MEETING_RESULT]() {
-      const outcome = this.resolveVotes();
-      this.callHookAll('onVoteResolved', { outcome });
-      this.timer.start(TIMING.MEETING_RESULT_MS, () => this.afterMeeting());
-      // 추방자 직업 공개 여부는 settings.revealRoleOnEject에 따라 lobby가 결정 (5단계)
-      return { ejectedId: outcome.ejectedId, tie: outcome.tie };
+      const r = resolveMeeting(this);
+      const result = publicResult(this, r);
+      this.emit('meetingResult', { result });
+      this.timer.start(this.scaled(TIMING.MEETING_RESULT_MS), () => this.afterMeeting());
+      return { ejectedId: result.ejectedId, reason: result.reason };
     },
 
     [PHASE.GAME_OVER](prev, data) {
@@ -212,34 +240,58 @@ export class Game extends EventEmitter {
   /* ───────── 회의 ───────── */
 
   /**
-   * 회의 소집. 긴급 버튼은 공용 쿨타임 검사, 시체 신고는 쿨타임 무시.
+   * 회의 소집(검증이 끝난 뒤의 공통 진입점). 긴급 버튼은 공용 쿨타임 검사, 시체 신고는 쿨타임 무시.
+   * 거리·시체·벤트 검증은 systems/meeting.js의 reportBody/callEmergency가 한다(디버그는 바로 이걸 부른다).
+   * 서버는 단일 스레드라 먼저 처리된 요청이 회의를 열고, 다음 요청은 페이즈가 달라 거부된다.
    * @returns {{ ok: boolean, reason?: string }}
    */
   callMeeting(cause, callerId, extra = {}) {
     const now = this.now();
+    if (this.phase !== PHASE.PLAYING) return { ok: false, reason: 'phase' };
     if (cause === MEETING_CAUSE.EMERGENCY) {
       if (!canCallEmergency(this, now)) return { ok: false, reason: 'emergencyCooldown', remainingMs: emergencyRemainingMs(this, now) };
     } else if (cause === MEETING_CAUSE.REPORT) {
-      if (!canReportBody(this)) return { ok: false, reason: 'wrongPhase' };
-      // TODO(3단계): 시체 존재/거리 검사
+      if (!canReportBody(this)) return { ok: false, reason: 'phase' };
     } else {
       return { ok: false, reason: 'badCause' };
     }
     const caller = this.getPlayer(callerId);
     if (!caller || !caller.alive) return { ok: false, reason: 'notAlive' };
     this.transition(PHASE.MEETING_DISCUSS, { cause, callerId, bodyId: extra.bodyId });
+    if (this.phase === PHASE.MEETING_DISCUSS && this.settings.discussTime === 0) this.transition(PHASE.MEETING_VOTE);
     return { ok: true };
   }
 
-  /** TODO(5단계): 실제 투표 집계 */
-  resolveVotes() {
-    return { ejectedId: null, tie: false, counts: {} };
+  /** C→S report */
+  report(playerId) {
+    return reportBody(this, playerId);
   }
 
+  /** C→S emergency */
+  emergencyButton(playerId) {
+    return callEmergency(this, playerId);
+  }
+
+  /** 직업 훅용: 검증 없이 신고 회의를 연다 (캐나다 거위 — 죽인 사람이 즉시 신고) */
+  forceReport(callerId, bodyId) {
+    if (this.phase !== PHASE.PLAYING) return { ok: false, reason: 'phase' };
+    return this.callMeeting(MEETING_CAUSE.REPORT, callerId, { bodyId });
+  }
+
+  /** C→S vote */
+  vote(playerId, target) {
+    return castVote(this, playerId, target);
+  }
+
+  /** C→S vent */
+  vent(playerId, msg) {
+    return ventAction(this, playerId, msg);
+  }
+
+  /** 결과를 보여 준 뒤: 승패가 났으면 GAME_OVER, 아니면 PLAYING 복귀(시체 정리·허브·쿨타임은 PLAYING 진입에서) */
   afterMeeting() {
-    const win = this.evaluateWin();
-    if (win.winner) this.transition(PHASE.GAME_OVER, win);
-    else this.transition(PHASE.PLAYING);
+    if (this.phase !== PHASE.MEETING_RESULT) return;
+    if (!checkGameEnd(this)) this.transition(PHASE.PLAYING);
   }
 
   /** 시민(진짜 미션) 단계 진행도 */
@@ -250,6 +302,7 @@ export class Game extends EventEmitter {
   evaluateWin() {
     return checkWin({
       aliveByCamp: countAliveByCamp(this.playerList(), getRole),
+      totalByCamp: countTotalByCamp(this.playerList(), getRole),
       missionProgress: this.missionProgress(),
       settings: this.settings,
     });
@@ -273,7 +326,9 @@ export class Game extends EventEmitter {
 
   /** useAbility 메시지 → 검증·실행 (systems/abilities.js) */
   useAbility(playerId, msg) {
-    return useAbility(this, playerId, msg);
+    const r = useAbility(this, playerId, msg);
+    this.flushActions(); // 훅이 예약한 일(예: 캐나다 거위 신고)은 킬 처리가 다 끝난 뒤
+    return r;
   }
 
   /* ───────── 미션 ───────── */
@@ -326,6 +381,7 @@ export class Game extends EventEmitter {
     this.lastTickAt = now;
     stepMovement(this, dt, now);
     tickMissionSessions(this, now);
+    pruneVentFx(this, now);
     this.tickNo += 1;
     this.lastTickNow = now;
     for (const p of this.players.values()) {
@@ -349,9 +405,10 @@ export class Game extends EventEmitter {
     const others = [];
     for (const p of this.players.values()) {
       if (p.id === viewer.id || !p.connected) continue;
-      if (!ghostView && (!p.alive || !canSee(this.grid, viewer, p, radius))) continue;
+      if (!ghostView && (!p.alive || p.vent || !canSee(this.grid, viewer, p, radius))) continue;
       const o = { id: p.id, x: r1(p.x), y: r1(p.y), facing: p.facing, moving: p.moving };
       if (!p.alive) o.ghost = true; // 유령 수신자에게만 도달한다
+      if (p.vent) o.inVent = true; // 벤트 안 — 유령 수신자에게만 도달한다
       if (p.missionSession) o.busy = true; // "작업 중" — 진짜/가짜 구분 없음
       others.push(o);
     }
@@ -363,16 +420,25 @@ export class Game extends EventEmitter {
       if (now - (b.createdAt ?? -Infinity) < KILL_FX_MS) out.fresh = true;
       bodies.push(out);
     }
+    const ventFx = [];
+    for (const f of this.ventFx) {
+      if (ghostView || canSee(this.grid, viewer, f, radius)) ventFx.push({ x: r1(f.x), y: r1(f.y), age: Math.round(now - f.at) });
+    }
     const snap = {
       t: S2C.SNAPSHOT,
       tick: this.tickNo,
       st: Math.round(this.lastTickNow ?? now), // 서버 시각(ms) — 클라 보간 시간축
       ack: viewer.lastSeq,
       phase: this.phase,
-      self: { x: r1(viewer.x), y: r1(viewer.y), roomId: viewer.roomId, alive: viewer.alive, cooldowns: cooldownRemaining(viewer, now) },
+      self: {
+        x: r1(viewer.x), y: r1(viewer.y), roomId: viewer.roomId, alive: viewer.alive,
+        cooldowns: cooldownRemaining(viewer, now), uses: usesLeft(this, viewer), vent: viewer.vent,
+      },
       others,
       bodies,
+      emergencyRemainingMs: Math.round(emergencyRemainingMs(this, now)), // 공용 정보(누출 아님)
     };
+    if (ventFx.length) snap.ventFx = ventFx;
     const progress = progressForSnapshot(this); // missionBarMode에 따라 (숨김이면 없음)
     if (progress) snap.progress = progress;
     return snap;
@@ -387,7 +453,8 @@ export class Game extends EventEmitter {
     removePlayerMissions(this, p); // 미완료 진짜 단계만 total에서 뺀다
     this.players.delete(id);
     // TODO(6단계): 재접속 유예
-    checkGameEnd(this);
+    if (checkGameEnd(this)) return;
+    checkAllVoted(this); // 회의 중이면: 남은 산 사람이 다 투표했는지 (끊긴 사람 때문에 멈추지 않게)
   }
 
   dispose() {
@@ -400,5 +467,9 @@ export class Game extends EventEmitter {
     this.removeAllListeners('ended');
     this.removeAllListeners('snapshot');
     this.removeAllListeners('death');
+    this.removeAllListeners('meetingStart');
+    this.removeAllListeners('voteStatus');
+    this.removeAllListeners('meetingResult');
+    this.pendingActions.length = 0;
   }
 }

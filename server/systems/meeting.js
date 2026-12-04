@@ -1,0 +1,160 @@
+// 회의 — 트리거(신고·긴급 버튼) 검증, 시작/종료 처리, 투표 접수, 결과(추방) 처리.
+// 상태머신 전환 자체는 game.js(전환표)가 하고, 여기는 각 단계에서 할 일을 담는다.
+//
+//   PLAYING ──report/emergency──▶ MEETING_DISCUSS ──discussTime──▶ MEETING_VOTE ──voteTime(전원 투표 시 2초)──▶
+//   MEETING_RESULT ──RESULT_SHOW_MS──▶ checkGameEnd ? GAME_OVER : PLAYING(시체 정리·허브 복귀·킬 쿨타임·긴급 쿨타임)
+//
+// 직업 ID로 분기하지 않는다: 투표 가중치는 직업 voteWeight, 이벤트는 훅(onMeetingStart/onVoteCast/onVoteResolved).
+import { PHASE, WORLD, MEETING_CAUSE, REPORT_RANGE_TILES, TIMING } from '../../shared/constants.js';
+import { hasLineOfSight } from '../../shared/physics.js';
+import { callRoleHook } from '../roles/index.js';
+import { canCallEmergency, emergencyRemainingMs } from '../emergency.js';
+import { cancelAllMissionSessions, snapshotProgressForMeeting } from './missions.js';
+import { exitAllVents } from './vents.js';
+import { killPlayer } from './kill.js';
+import { tallyVotes } from './vote.js';
+
+/* ───────── 트리거 ───────── */
+
+/** 시체 신고: PLAYING · 생존 · 벤트 밖 · 2.5타일 안 · 벽 너머 불가. 긴급 쿨타임과 무관 */
+export function reportBody(game, playerId) {
+  const p = game.getPlayer(playerId);
+  if (!p || !p.connected) return { ok: false, reason: 'noPlayer' };
+  if (game.phase !== PHASE.PLAYING) return { ok: false, reason: 'phase' };
+  if (!p.alive) return { ok: false, reason: 'dead' };
+  if (p.vent) return { ok: false, reason: 'vent' };
+  const range = REPORT_RANGE_TILES * WORLD.TILE;
+  let best = null, bd = Infinity, blocked = false;
+  for (const b of game.bodies) {
+    const d = Math.hypot(b.x - p.x, b.y - p.y);
+    if (d > range || d >= bd) continue;
+    if (!hasLineOfSight(game.grid, p.x, p.y, b.x, b.y)) { blocked = true; continue; }
+    best = b; bd = d;
+  }
+  if (!best) return { ok: false, reason: blocked ? 'blocked' : 'range' };
+  return game.callMeeting(MEETING_CAUSE.REPORT, playerId, { bodyId: best.id });
+}
+
+/** 긴급 버튼: PLAYING · 생존 · 버튼 반경 안 · 공용 쿨타임 */
+export function callEmergency(game, playerId) {
+  const now = game.now();
+  const p = game.getPlayer(playerId);
+  if (!p || !p.connected) return { ok: false, reason: 'noPlayer' };
+  if (game.phase !== PHASE.PLAYING) return { ok: false, reason: 'phase' };
+  if (!p.alive) return { ok: false, reason: 'dead' };
+  if (p.vent) return { ok: false, reason: 'vent' };
+  const e = game.map.emergency;
+  if (Math.hypot(e.x * WORLD.TILE - p.x, e.y * WORLD.TILE - p.y) > WORLD.INTERACT_EMERGENCY_TILES * WORLD.TILE) return { ok: false, reason: 'range' };
+  if (!canCallEmergency(game, now)) return { ok: false, reason: 'cooldown', remainingMs: emergencyRemainingMs(game, now) };
+  return game.callMeeting(MEETING_CAUSE.EMERGENCY, playerId);
+}
+
+/* ───────── 시작 (MEETING_DISCUSS 진입, 한 틱 안에서) ───────── */
+
+export function beginMeeting(game, { cause, callerId = null, bodyId = null } = {}) {
+  const body = bodyId ? game.bodies.find((b) => b.id === bodyId) : null;
+  game.meeting = {
+    cause,
+    callerId,
+    bodyId,
+    bodyRoomId: body?.roomId ?? null,
+    bodyPlayerId: body?.playerId ?? null,
+    startedAt: game.now(),
+    votes: new Map(),
+    earlyEnd: false,
+    outcome: null,
+  };
+  // 1) 이동·미션·벤트 정지 (입력은 PLAYING이 아니면 서버가 무시한다)
+  for (const p of game.players.values()) {
+    p.inputQueue.length = 0;
+    p.lastSeq = p.lastQueuedSeq;
+    p.moveBudget = 0;
+    p.moving = false;
+  }
+  exitAllVents(game);
+  // 2) 미니게임 강제 종료 + 진행도 고정(missionBarMode='meeting')
+  cancelAllMissionSessions(game, 'meeting');
+  snapshotProgressForMeeting(game);
+  // 3) 훅
+  game.callHookAll('onMeetingStart', { meeting: game.meeting });
+  return game.meeting;
+}
+
+/* ───────── 투표 ───────── */
+
+export const voteTargetOk = (game, target) => target === 'skip' || !!game.getPlayer(target)?.alive;
+
+/** @returns {{ ok: boolean, reason?: string }} */
+export function castVote(game, voterId, target) {
+  const m = game.meeting;
+  if (game.phase !== PHASE.MEETING_VOTE || !m) return { ok: false, reason: 'phase' };
+  const voter = game.getPlayer(voterId);
+  if (!voter || !voter.connected) return { ok: false, reason: 'noPlayer' };
+  if (!voter.alive) return { ok: false, reason: 'dead' };
+  if (m.votes.has(voterId)) return { ok: false, reason: 'already' }; // 한 번 투표하면 변경 불가
+  if (typeof target !== 'string' || !voteTargetOk(game, target)) return { ok: false, reason: 'badTarget' };
+  m.votes.set(voterId, target);
+  callRoleHook(voter.roleId, 'onVoteCast', game.ctxFor(voter, { target }));
+  game.emit('voteStatus', { votedIds: [...m.votes.keys()] });
+  checkAllVoted(game);
+  return { ok: true };
+}
+
+/** 산 사람(연결 중) 전원이 투표했으면 VOTE_EARLY_END_MS 뒤 결과로 (한 번만) */
+export function checkAllVoted(game) {
+  const m = game.meeting;
+  if (game.phase !== PHASE.MEETING_VOTE || !m || m.earlyEnd) return false;
+  const voters = [...game.players.values()].filter((p) => p.alive && p.connected);
+  if (!voters.every((p) => m.votes.has(p.id))) return false;
+  m.earlyEnd = true;
+  const left = game.timer.endsAt ? game.timer.endsAt - game.now() : Infinity;
+  const wait = Math.min(left, TIMING.VOTE_EARLY_END_MS / game.timeScale);
+  game.timer.start(Math.max(0, wait), () => game.transition(PHASE.MEETING_RESULT));
+  return true;
+}
+
+/* ───────── 결과 (MEETING_RESULT 진입) ───────── */
+
+/** 집계 → 추방(유령 전환, 시체 없음) → onVoteResolved. 승패 판정은 결과를 보여 준 뒤(afterMeeting) */
+export function resolveMeeting(game) {
+  const m = game.meeting;
+  const alive = [...game.players.values()].filter((p) => p.alive);
+  const weights = Object.fromEntries(alive.map((p) => [p.id, game.getRoleOf(p)?.voteWeight ?? 1]));
+  const outcome = tallyVotes({ votes: m?.votes ?? new Map(), weights, aliveIds: alive.map((p) => p.id) });
+  let ejected = null;
+  if (outcome.ejectedId) {
+    ejected = game.getPlayer(outcome.ejectedId);
+    if (ejected) {
+      killPlayer(game, ejected, { createBody: false, cause: 'eject' });
+      callRoleHook(ejected.roleId, 'onDeath', game.ctxFor(ejected, { killer: null, cause: 'eject' }));
+    }
+  }
+  if (m) m.outcome = outcome;
+  game.callHookAll('onVoteResolved', { outcome: Object.freeze({ ...outcome }) });
+  return { outcome, ejected };
+}
+
+/**
+ * 모두에게 보낼 결과. 진행 중에는 아무것도 공개하지 않고, 여기서만 공개한다.
+ *  - anonymousVotes: 누가 누구에게 투표했는지(voteMap) 제거, 득표 수만
+ *  - revealRoleOnEject: 추방자의 팀/직업 이름 공개 (아니면 roleHidden)
+ */
+export function publicResult(game, { outcome, ejected }) {
+  const s = game.settings;
+  const out = {
+    ejectedId: outcome.ejectedId,
+    reason: outcome.reason,
+    tally: { ...outcome.tally },
+    skip: outcome.skip,
+  };
+  if (!s.anonymousVotes) out.voteMap = { ...outcome.voteMap };
+  if (ejected) {
+    if (s.revealRoleOnEject) {
+      const role = game.getRoleOf(ejected);
+      out.ejectedRole = { name: role.name, team: role.team };
+    } else {
+      out.roleHidden = true;
+    }
+  }
+  return out;
+}

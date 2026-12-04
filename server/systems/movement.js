@@ -34,8 +34,8 @@ export function stepMovement(game, dt, now = 0) {
   const { grid, map } = game;
   for (const p of game.players.values()) {
     if (!p.connected) continue; // 유령(alive=false)도 움직인다 — 벽 무시
-    if (p.missionSession) {
-      // 미션 중엔 정지: 들어온 입력은 버리고 ack만 (클라는 서버 위치로 맞춘다)
+    if (p.missionSession || p.vent) {
+      // 미션 중·벤트 안에선 정지: 들어온 입력은 버리고 ack만 (클라는 서버 위치로 맞춘다)
       if (p.inputQueue.length) { p.lastSeq = p.inputQueue[p.inputQueue.length - 1].seq; p.inputQueue.length = 0; }
       p.moveBudget = 0;
       p.moving = false;

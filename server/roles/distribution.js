@@ -11,14 +11,19 @@ export const DISTRIBUTION_TABLE = Object.freeze({
 
 /**
  * 진영별 자리 수 → 직업 ID 목록
- * @param {{ playerCount:number, slots: Record<string, number> }} p
+ *  counts: 방 설정으로 정한 진영별 특수 직업 인원 { citizen: [{ roleId, count }] } — 먼저 채운다(자리가 모자라면 앞에서부터).
+ *  그다음 구성표의 special(minPlayers), 남은 자리는 filler.
+ * @param {{ playerCount:number, slots: Record<string, number>, counts?: Record<string, {roleId:string,count:number}[]> }} p
  */
-export function buildRoleList({ playerCount, slots }, table = DISTRIBUTION_TABLE) {
+export function buildRoleList({ playerCount, slots, counts = {} }, table = DISTRIBUTION_TABLE) {
   const list = [];
   for (const [camp, count] of Object.entries(slots)) {
     const conf = table[camp];
     if (!conf) throw new Error(`구성표에 없는 진영: ${camp}`);
     const camps = [];
+    for (const { roleId, count: c } of counts[camp] ?? []) {
+      for (let i = 0; i < c && camps.length < count; i++) camps.push(roleId);
+    }
     for (const s of conf.special) {
       if (camps.length >= count) break;
       if (playerCount >= (s.minPlayers ?? 0)) camps.push(s.roleId);

@@ -9,8 +9,9 @@ import { checkGameEnd } from './gameEnd.js';
 import { cancelMissionSession } from './missions.js';
 
 /** 사망 처리(원인 무관): 유령 전환 + 시체. 킬 외에 나중에 추방 등에서도 쓸 수 있다 */
-export function killPlayer(game, victim, { createBody = true } = {}) {
+export function killPlayer(game, victim, { createBody = true, cause = 'kill' } = {}) {
   cancelMissionSession(game, victim, 'died'); // 진행 중이던 미션은 취소 (유령이 되어 다시 할 수 있다)
+  victim.vent = null;
   victim.alive = false;
   victim.ghost = true;
   victim.moving = false;
@@ -20,11 +21,11 @@ export function killPlayer(game, victim, { createBody = true } = {}) {
     body = { id: `b${++game.bodySeq}`, playerId: victim.id, color: victim.color, x: victim.x, y: victim.y, roomId: victim.roomId, createdAt: game.now() };
     game.bodies.push(body);
   }
-  game.emit('death', { playerId: victim.id });
+  game.emit('death', { playerId: victim.id, cause });
   return body;
 }
 
-/** 회의 후 시체 정리 (5단계에서 사용) */
+/** 회의 후 시체 정리 (PLAYING 복귀 시) */
 export function clearBodies(game) {
   game.bodies.length = 0;
 }
@@ -47,10 +48,11 @@ export function performKill(game, killer, victim, ability) {
     killer.y = body.y;
     killer.roomId = body.roomId;
   }
-  // ⑤ 쿨타임
-  setCooldown(killer, ability.id, resolveSecondsMs(ability.cooldown, game.settings), now);
-  // ⑥ 훅
-  callRoleHook(victim.roleId, 'onDeath', game.ctxFor(victim, { killer, cause: 'kill' }));
+  // ⑤ 쿨타임 + 통계
+  setCooldown(killer, ability.id, resolveSecondsMs(ability.cooldown, game.settings) / game.timeScale, now);
+  killer.stats.kills += 1;
+  // ⑥ 훅 (onDeath의 body: 캐나다 거위처럼 "내 시체"가 필요한 직업용)
+  callRoleHook(victim.roleId, 'onDeath', game.ctxFor(victim, { killer, cause: 'kill', body }));
   callRoleHook(killer.roleId, 'onKill', game.ctxFor(killer, { victim }));
   // ⑦ 승패
   checkGameEnd(game);

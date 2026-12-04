@@ -35,7 +35,9 @@ app.get('/api/map/:id', (req, res) => {
   res.json(map);
 });
 
-const lobby = new Lobby({ dev: DEV });
+// 개발 전용 시간 배속(테스트·soak용): MAFIA_TIME_SCALE=10 이면 회의·쿨타임이 10배 빠르다. 운영에선 무시
+const TIME_SCALE = DEV ? Math.min(100, Math.max(1, Number(process.env.MAFIA_TIME_SCALE) || 1)) : 1;
+const lobby = new Lobby({ dev: DEV, timeScale: TIME_SCALE });
 app.get('/api/rooms', (_req, res) => {
   res.set('Cache-Control', 'no-store');
   res.json({ rooms: lobby.listOpenRooms() });
@@ -46,6 +48,6 @@ const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 8 * 1024 });
 attachNet(wss, lobby);
 
 server.listen(PORT, () => {
-  console.log(`[${GAME_NAME}] http://localhost:${PORT}  (${DEV ? '개발' : '운영'} 모드)`);
+  console.log(`[${GAME_NAME}] http://localhost:${PORT}  (${DEV ? '개발' : '운영'} 모드${TIME_SCALE !== 1 ? `, 시간 ×${TIME_SCALE}` : ''})`);
   console.log(`[${GAME_NAME}] 직업 ${listRoles().map((r) => r.name).join(', ')} | 우주선 장소 ${LOCATIONS.length}곳, 미션 ${MISSIONS.length}개 | 맵 ${listMapIds().join(', ')}`);
 });

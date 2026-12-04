@@ -10,13 +10,13 @@ const SEC = 1000;
 
 /** 게임이 PLAYING에 처음 들어갈 때 */
 export function initEmergency(game, now) {
-  game.emergency = { readyAt: now + game.settings.emergencyInitialCooldown * SEC };
+  game.emergency = { readyAt: now + (game.settings.emergencyInitialCooldown * SEC) / (game.timeScale ?? 1) };
   return game.emergency;
 }
 
 /** 회의가 끝나고 PLAYING으로 복귀할 때 (원인 무관) */
 export function onMeetingEnded(game, now) {
-  game.emergency = { readyAt: now + game.settings.emergencyCooldown * SEC };
+  game.emergency = { readyAt: now + (game.settings.emergencyCooldown * SEC) / (game.timeScale ?? 1) };
   return game.emergency;
 }
 

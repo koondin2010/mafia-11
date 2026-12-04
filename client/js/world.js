@@ -55,6 +55,12 @@ export function createWorld(map) {
     splatSeen: new Set(),
     cooldowns: {}, // abilityId → 남은 ms (스냅샷 수신 시각 기준)
     cooldownAt: 0, // cooldowns를 받은 로컬 시각
+    vent: null, // 내가 들어가 있는 벤트 id (서버 self.vent)
+    uses: {}, // 횟수 제한 능력의 남은 횟수 (서버 self.uses)
+    emergencyMs: 0, // 긴급 버튼 공용 쿨타임 남은 ms (emergencyAt 기준)
+    emergencyAt: 0,
+    ventFx: [], // 시야 안 벤트 열림 연출 [{x,y,at(로컬)}]
+    ventFxSeen: new Set(),
     progress: null, // 미션 진행도 {done,total} — 설정(missionBarMode)이 hidden이면 null
   };
 }
@@ -114,6 +120,19 @@ export function applySnapshot(world, snap, now, moveSpeed) {
   world.cooldowns = snap.self.cooldowns ?? {};
   world.cooldownAt = now;
   world.progress = snap.progress ?? null;
+  const prevVent = world.vent;
+  world.vent = snap.self.vent ?? null;
+  if (world.vent !== prevVent) world.history.length = 0; // 벤트 출입·이동: 서버가 위치를 옮긴다 → 예측 버림
+  world.uses = snap.self.uses ?? {};
+  world.emergencyMs = snap.emergencyRemainingMs ?? 0;
+  world.emergencyAt = now;
+  for (const f of snap.ventFx ?? []) {
+    const key = `${f.x},${f.y},${Math.round((st - f.age) / 100)}`;
+    if (world.ventFxSeen.has(key)) continue;
+    world.ventFxSeen.add(key);
+    world.ventFx.push({ x: f.x, y: f.y, at: now - f.age, fresh: true });
+  }
+  if (world.ventFxSeen.size > 200) world.ventFxSeen.clear();
 
   // ── 내 캐릭터: 서버 위치에서 ack 이후 입력을 다시 적용 (같은 STEP으로 계산하므로 보통 오차 0) ──
   const p = { x: snap.self.x, y: snap.self.y };
@@ -147,6 +166,7 @@ function applyOthers(world, snap) {
     if (!e) { e = { buf: [], x: o.x, y: o.y, facing: o.facing, moving: o.moving, walk: 0 }; world.others.set(o.id, e); }
     e.ghost = !!o.ghost;
     e.busy = !!o.busy; // 미션 중(진짜/가짜 구분 없음)
+    e.inVent = !!o.inVent; // 벤트 안 (유령 시점에만 온다)
     const last = e.buf[e.buf.length - 1];
     if (last && Math.hypot(last.x - o.x, last.y - o.y) > SNAP_DIST) e.buf.length = 0; // 순간이동 → 보간 없이
     e.buf.push({ t: st, x: o.x, y: o.y, facing: o.facing, moving: o.moving });

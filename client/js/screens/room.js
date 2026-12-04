@@ -1,5 +1,5 @@
 // 대기실: 좌측 참가자/색상/준비, 우측 상단 설정(그룹 탭), 우측 하단 채팅.
-import { C2S, COLORS, LIMITS, SETTINGS_SCHEMA, SETTINGS_GROUPS } from '/shared/constants.js';
+import { C2S, COLORS, LIMITS, SETTINGS_SCHEMA, SETTINGS_GROUPS, resolveMafiaCount } from '/shared/constants.js';
 import { themeSummary } from '/shared/theme.js';
 import { $, el, show } from '../dom.js';
 import { characterCanvas, colorHex } from '../render/character.js';
@@ -65,16 +65,41 @@ function buildSettings(ctx) {
       type: 'button', class: 'tab', role: 'tab', 'data-group': group.id,
       onclick: () => { activeGroup = group.id; renderSettings(ctx.state); },
     }, group.label));
-    for (const key of group.keys) {
-      const s = SETTINGS_SCHEMA[key];
-      const control = buildControl(ctx, key, s);
-      const row = el('div', { class: 'setting-row', 'data-group': group.id },
-        el('div', { class: 'setting-label' }, s.label, s.hint ? el('small', {}, s.hint) : null),
-        control.node);
-      form.append(row);
-      rows[key] = { row, render: control.render };
+    // sections가 있으면 소제목(팀) 아래에 묶는다 (예: 직업 탭 — 마피아팀 / 시민팀)
+    const sections = group.sections ?? [{ keys: group.keys }];
+    for (const sec of sections) {
+      if (sec.label) {
+        const head = el('div', { class: `setting-section is-${sec.team ?? 'none'}`, 'data-group': group.id },
+          el('span', {}, sec.label),
+          sec.note ? el('small', { class: 'setting-section-note', 'data-team': sec.team }, sec.note) : null);
+        form.append(head);
+        sectionHeads.push(head);
+      }
+      for (const key of sec.keys) {
+        const s = SETTINGS_SCHEMA[key];
+        const control = buildControl(ctx, key, s);
+        const row = el('div', { class: 'setting-row', 'data-group': group.id },
+          el('div', { class: 'setting-label' }, s.label, s.hint ? el('small', {}, s.hint) : null),
+          control.node);
+        form.append(row);
+        rows[key] = { row, render: control.render };
+      }
     }
   }
+}
+
+const sectionHeads = [];
+
+/** 직업 탭: 현재 인원 기준 마피아 수 · 특수 직업 · 일반 시민 수 안내 */
+function roleSummary(state) {
+  const n = state.room?.players.length ?? 0;
+  const st = state.settings ?? {};
+  const mafia = resolveMafiaCount(Math.max(n, 3), st.mafiaCount ?? 0);
+  const citizenSlots = Math.max(0, Math.max(n, 3) - mafia);
+  const special = (st.roleGoose ?? 0) + (st.roleMechanic ?? 0) + (st.roleVigilante ?? 0);
+  const plain = Math.max(0, citizenSlots - special);
+  const over = special > citizenSlots;
+  return { n, mafia, citizenSlots, plain, over };
 }
 
 function renderSettings(state) {
@@ -84,6 +109,20 @@ function renderSettings(state) {
   for (const [key, { row, render }] of Object.entries(rows)) {
     show(row, row.dataset.group === activeGroup);
     if (state.settings?.[key] !== undefined) render(state.settings[key], editable);
+  }
+  const sum = roleSummary(state);
+  for (const head of sectionHeads) {
+    show(head, head.dataset.group === activeGroup);
+    const note = head.querySelector('.setting-section-note');
+    if (!note) continue;
+    if (note.dataset.team === 'citizen') {
+      note.textContent = sum.over
+        ? `시민팀 자리 ${sum.citizenSlots}개보다 많아요 · 앞에서부터 채워요`
+        : `지금 ${sum.n}명 기준 · 일반 시민 ${sum.plain}명`;
+      note.classList.toggle('is-warn', sum.over);
+    } else if (note.dataset.team === 'mafia') {
+      note.textContent = `지금 ${sum.n}명 기준 · 마피아 ${sum.mafia}명`;
+    }
   }
 }
 

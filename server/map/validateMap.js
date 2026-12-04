@@ -1,6 +1,6 @@
 // 맵 검증 — 부팅 시 + `npm run validate-map`.
 // ① 허브에서 모든 방/미션 지점/스폰 도달 ② 스폰·오브젝트가 벽 위가 아님 ③ 허브 정중앙
-// ④ 통로 폭 최소 3타일 ⑤ 장소 15곳 전부 존재 ⑥ 미션 단계 지점(단계마다 1개·방 안·도달·방마다 1개 이상) (+ 이동 시간 통계)
+// ④ 통로 폭 최소 3타일 ⑤ 장소 15곳 전부 존재 ⑥ 미션 단계 지점(단계마다 1개·방 안·도달·방마다 1개 이상) ⑦ 벤트 연결(양방향)·위치 (+ 이동 시간 통계)
 import { WORLD } from '../../shared/constants.js';
 import { LOCATIONS, allSteps } from '../../shared/theme.js';
 import { T } from './buildMap.js';
@@ -80,6 +80,19 @@ export function validateMap(map) {
     if (Math.hypot(st[i].x - st[j].x, st[i].y - st[j].y) < 2.5) errors.push(`⑥ 지점 ${st[i].stationId}·${st[j].stationId} 간격이 2.5타일 미만`);
   }
 
+  // ⑦ 벤트: 연결 대상이 존재 · 양방향 · 자기 자신 아님 · 최소 1개 연결 · 미션 지점과 2타일 이상 떨어짐
+  const vents = map.vents ?? [];
+  const ventIds = new Set(vents.map((v) => v.id));
+  for (const v of vents) {
+    if (!v.links.length) errors.push(`⑦ 벤트 ${v.id}: 연결 없음`);
+    for (const l of v.links) {
+      if (l === v.id) errors.push(`⑦ 벤트 ${v.id}: 자기 자신과 연결`);
+      else if (!ventIds.has(l)) errors.push(`⑦ 벤트 ${v.id}: 없는 벤트 ${l}에 연결`);
+      else if (!vents.find((o) => o.id === l).links.includes(v.id)) errors.push(`⑦ 벤트 ${v.id}→${l} 연결이 한쪽 방향만 있음`);
+    }
+    for (const o of st) if (Math.hypot(o.x - v.x, o.y - v.y) < 2) errors.push(`⑦ 벤트 ${v.id}가 미션 지점 ${o.stationId}와 2타일 미만`);
+  }
+
   // ③ 허브 정중앙
   const hub = map.rooms.find((r) => r.id === map.hubRoomId);
   if (!hub) errors.push('③ 허브 없음');
@@ -110,7 +123,7 @@ export function validateMap(map) {
   }
   for (const o of map.objects) {
     if (o.type === 'emergency') continue;
-    if (!seen[Math.floor(o.x) + Math.floor(o.y) * W]) errors.push(`① 미션 지점 ${o.id}에 갈 수 없음`);
+    if (!seen[Math.floor(o.x) + Math.floor(o.y) * W]) errors.push(`① ${o.type === 'vent' ? '벤트' : '미션 지점'} ${o.id}에 갈 수 없음`);
   }
   for (const s of map.spawns) if (!seen[Math.floor(s.x) + Math.floor(s.y) * W]) errors.push(`① 스폰 (${s.x},${s.y})에 갈 수 없음`);
 

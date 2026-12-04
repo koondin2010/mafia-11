@@ -59,6 +59,8 @@
   --map-barrel: #B5523E;
   --map-barrel-band: #D9A441;
   --map-liquid: #4FB3A9;
+  --map-vent: #2A2D31; /* 벤트 철망 */
+  --map-vent-edge: #8A9098;
   --map-label: rgba(232, 230, 225, 0.38);
   --map-star: rgba(232, 230, 225, 0.35);
   --fog: rgba(5, 7, 10, 0.94);

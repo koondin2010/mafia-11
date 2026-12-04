@@ -18,6 +18,8 @@
 //  - rooms[].stations: 미션 단계 지점 { "<missionId>:<stepIndex>": [x, y] } (방 기준 상대 타일).
 //      theme.js의 모든 미션 단계마다 정확히 하나, 그 단계의 roomId 방 안에 있어야 한다. 지점은 밟고 지나갈 수 있다(막지 않음)
 //  - corridors: 복도 직사각형(절대 좌표). 방과 겹치게 그어 연결한다. 폭은 최소 3
+//  - vents: 벤트 { id, room, at: [x, y](방 기준 상대 타일), links: [연결된 벤트 id] }. 연결은 양방향으로 적는다(검증 ⑦).
+//      벤트는 직업 속성 canVent가 true인 직업(마피아·기계공)만 쓴다. 밟고 지나갈 수 있다
 //  - 고친 뒤 `npm run validate-map` 으로 검증 (도달 가능성, 벽 위 오브젝트, 통로 폭, 선체 밖 바닥 등)
 
 export default {
@@ -207,6 +209,25 @@ export default {
   ],
 
   // 복도 (절대 좌표). 넓음 = 4~5, 좁음 = 3. 일부러 길이·폭·꺾임을 고르지 않게 했다.
+  // 벤트 네트워크 5개: 왼쪽(반응로·보안실·엔진룸) · 위(전력실·식당·통신실) · 오른쪽(라운지·함교·무기고)
+  //                    아래(연료·산소·화물칸) · 가운데(허브·의무실)
+  vents: [
+    { id: 'v_reactor', room: 'reactor', at: [2, 5], links: ['v_security', 'v_engine'] },
+    { id: 'v_security', room: 'security', at: [2, 6], links: ['v_reactor', 'v_engine'] },
+    { id: 'v_engine', room: 'engine', at: [5, 8], links: ['v_reactor', 'v_security'] },
+    { id: 'v_power', room: 'power', at: [3, 9], links: ['v_galley', 'v_comms'] },
+    { id: 'v_galley', room: 'galley', at: [9, 10], links: ['v_power', 'v_comms'] },
+    { id: 'v_comms', room: 'comms', at: [5, 8], links: ['v_power', 'v_galley'] },
+    { id: 'v_lounge', room: 'lounge', at: [7, 1], links: ['v_bridge', 'v_armory'] },
+    { id: 'v_bridge', room: 'bridge', at: [4, 7], links: ['v_lounge', 'v_armory'] },
+    { id: 'v_armory', room: 'armory', at: [9, 5], links: ['v_lounge', 'v_bridge'] },
+    { id: 'v_fuel', room: 'fuel', at: [5, 6], links: ['v_oxygen', 'v_cargo'] },
+    { id: 'v_oxygen', room: 'oxygen', at: [8, 4], links: ['v_fuel', 'v_cargo'] },
+    { id: 'v_cargo', room: 'cargo', at: [3, 6], links: ['v_fuel', 'v_oxygen'] },
+    { id: 'v_hub', room: 'hub', at: [4, 7], links: ['v_medbay'] },
+    { id: 'v_medbay', room: 'medbay', at: [9, 4], links: ['v_hub'] },
+  ],
+
   corridors: [
     // 허브 직결
     { id: 'hub-galley', x: 48, y: 18, w: 4, h: 7 },

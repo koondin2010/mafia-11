@@ -1,27 +1,34 @@
 // 직업 레지스트리.
 // 새 직업 추가 = 파일 1개 + 아래 ROLE_DEFS에 한 줄. 시스템 코드는 수정하지 않는다.
 import { randomInt } from 'node:crypto';
-import { TEAMS, PHASE } from '../../shared/constants.js';
+import { TEAMS, PHASE, ABILITY_PHASES, SETTINGS_SCHEMA } from '../../shared/constants.js';
 import { resolveMafiaCount } from '../settings.js';
 import { buildRoleList, DISTRIBUTION_TABLE } from './distribution.js';
 import mafia from './mafia.js';
 import citizen from './citizen.js';
+import goose from './goose.js';
+import mechanic from './mechanic.js';
+import vigilante from './vigilante.js';
 
 /** ▼ 등록된 직업 목록 — 새 직업은 여기에 추가 */
-const ROLE_DEFS = [mafia, citizen];
+const ROLE_DEFS = [mafia, citizen, goose, mechanic, vigilante];
 
 /**
  * 훅 이름. 반환값은 onKillAttempt만 의미가 있다({ cancel: true, reason }이면 킬 취소). 나머지 훅의 반환값은 무시한다.
  *  - onKillAttempt(ctx: { killer, victim })  피해자 직업에서 호출
  *  - onDeath(ctx: { killer, cause })          피해자 직업에서 호출
  *  - onKill(ctx: { victim })                  킬러 직업에서 호출
+ *  - onMeetingStart(ctx: { meeting })         전원(회의 시작 직후)
+ *  - onVoteCast(ctx: { target })              투표한 사람 직업에서 (target = playerId | 'skip')
+ *  - onVoteResolved(ctx: { outcome })         전원(집계 직후, 읽기 전용)
  */
 export const HOOK_NAMES = Object.freeze([
   'onAssigned', 'onKillAttempt', 'onDeath', 'onKill', 'onMeetingStart',
   'onVoteCast', 'onVoteResolved', 'onMissionComplete', 'onRoundStart',
 ]);
 const TARGET_HINTS = ['any', 'notTeammates'];
-const TARGET_TYPES = ['nearbyPlayer', 'player', 'self', 'none'];
+const TARGET_TYPES = ['nearbyPlayer', 'player', 'anyAlivePlayer', 'self', 'none'];
+const PHASE_KEYS = Object.keys(ABILITY_PHASES); // 'playing' | 'meeting'
 const VISION_SETTINGS = ['visionCrew', 'visionMafia'];
 const PHASES = Object.values(PHASE);
 
@@ -44,6 +51,9 @@ export function validateRoleDef(def) {
   need(def.fakeMissions === undefined || typeof def.fakeMissions === 'boolean', 'fakeMissions는 boolean(선택, 기본 = !hasMissions)');
   need(typeof def.seesTeammates === 'boolean', 'seesTeammates(boolean) 필요');
   need(VISION_SETTINGS.includes(def.visionSetting), `visionSetting은 ${VISION_SETTINGS.join('|')} 중 하나`);
+  need(def.voteWeight === undefined || (typeof def.voteWeight === 'number' && def.voteWeight >= 0 && def.voteWeight <= 10), 'voteWeight는 0~10 숫자(선택, 기본 1)');
+  need(def.canVent === undefined || typeof def.canVent === 'boolean', 'canVent는 boolean(선택, 기본 false)');
+  need(def.countSetting === undefined || (typeof def.countSetting === 'string' && SETTINGS_SCHEMA[def.countSetting]?.type === 'int'), 'countSetting은 int 설정 키(선택)');
   need(Array.isArray(def.abilities), 'abilities(배열) 필요');
   for (const [i, a] of (def.abilities ?? []).entries()) {
     const at = `abilities[${i}]`;
@@ -52,7 +62,9 @@ export function validateRoleDef(def) {
     need(a && typeof a.key === 'string' && a.key.length === 1, `${at}.key(한 글자) 필요`);
     need(a && (a.cooldown === null || typeof a.cooldown === 'string' || typeof a.cooldown === 'number'), `${at}.cooldown은 설정키|숫자|null`);
     need(a && TARGET_TYPES.includes(a.target), `${at}.target은 ${TARGET_TYPES.join('|')}`);
-    need(a && Array.isArray(a.usableIn) && a.usableIn.every((p) => PHASES.includes(p)), `${at}.usableIn(페이즈 배열) 필요`);
+    need(a && (a.phases === undefined || (Array.isArray(a.phases) && a.phases.length && a.phases.every((p) => PHASE_KEYS.includes(p)))), `${at}.phases는 ${PHASE_KEYS.join('|')} 배열(선택, 기본 ['playing'])`);
+    need(a && (a.usableIn === undefined || (Array.isArray(a.usableIn) && a.usableIn.every((p) => PHASES.includes(p)))), `${at}.usableIn은 페이즈 배열(선택 — 보통 phases로 충분)`);
+    need(a && (a.uses === undefined || a.uses === null || (Number.isInteger(a.uses) && a.uses > 0)), `${at}.uses는 양의 정수|null`);
     need(a && typeof a.canUse === 'function', `${at}.canUse(함수) 필요`);
     need(!a || a.canTarget === undefined || typeof a.canTarget === 'function', `${at}.canTarget은 함수(선택)`);
     need(!a || a.range === undefined || a.range === null || typeof a.range === 'string' || typeof a.range === 'number', `${at}.range는 설정키|타일수|null`);
@@ -79,7 +91,17 @@ const testRoleIds = new Set();
 export function registerRole(def, { test = false } = {}) {
   validateRoleDef(def);
   if (registry.has(def.id)) throw new Error(`[roles] 중복된 직업 id: ${def.id}`);
-  registry.set(def.id, Object.freeze({ hooks: {}, ...def, fakeMissions: def.fakeMissions ?? !def.hasMissions }));
+  // 기본값 채우기: phases → 실제 페이즈 목록(usableIn), voteWeight, canVent
+  const abilities = def.abilities.map((a) => {
+    const phases = a.phases ?? ['playing'];
+    return Object.freeze({ ...a, phases, usableIn: a.usableIn ?? phases.flatMap((k) => ABILITY_PHASES[k]), uses: a.uses ?? null });
+  });
+  registry.set(def.id, Object.freeze({
+    hooks: {}, ...def, abilities,
+    fakeMissions: def.fakeMissions ?? !def.hasMissions,
+    voteWeight: def.voteWeight ?? 1,
+    canVent: def.canVent ?? false,
+  }));
   if (test) testRoleIds.add(def.id);
 }
 
@@ -114,13 +136,14 @@ export function serializeRole(role) {
     description: role.description,
     hasMissions: role.hasMissions,
     visionSetting: role.visionSetting,
+    canVent: role.canVent,
     // 클라가 능력 버튼을 자동으로 만드는 메타 (함수 제외). 판정은 서버가 다시 한다.
     abilities: role.abilities.map((a) => ({
       id: a.id, name: a.name, label: a.name, key: a.key, description: a.description ?? '',
       iconId: a.iconId ?? 'dot',
       cooldown: a.cooldown, cooldownKey: typeof a.cooldown === 'string' ? a.cooldown : null,
       target: a.target, range: a.range ?? null, targetHint: a.targetHint ?? 'any',
-      usableIn: a.usableIn, uses: a.uses ?? null,
+      usableIn: a.usableIn, phases: a.phases, uses: a.uses ?? null,
     })),
   };
 }
@@ -154,13 +177,27 @@ export function assignRoles(players, settings, opts = {}) {
   const n = players.length;
   const mafiaCount = resolveMafiaCount(n, settings.mafiaCount);
   const roleIds = buildRoleList(
-    { playerCount: n, slots: { mafia: mafiaCount, citizen: n - mafiaCount } },
+    { playerCount: n, slots: { mafia: mafiaCount, citizen: n - mafiaCount }, counts: roleCountsFromSettings(settings) },
     opts.table ?? DISTRIBUTION_TABLE,
   );
   for (const id of roleIds) getRole(id); // 구성표에 미등록 직업이 있으면 여기서 에러
   shuffle(roleIds, rand);
   const order = shuffle(players.map((p) => p.id), rand);
   return new Map(order.map((pid, i) => [pid, roleIds[i]]));
+}
+
+/**
+ * 방 설정의 직업별 인원(직업 정의의 countSetting) → { team: [{ roleId, count }] }.
+ * 직업 ID로 분기하지 않는다: countSetting 속성이 있는 직업만 본다(등록 순서 = 우선순위).
+ */
+export function roleCountsFromSettings(settings) {
+  const out = {};
+  for (const r of registry.values()) {
+    if (!r.countSetting) continue;
+    const count = settings?.[r.countSetting] ?? 0;
+    if (count > 0) (out[r.team] ??= []).push({ roleId: r.id, count });
+  }
+  return out;
 }
 
 /* ───────── 정보 노출 ───────── */

@@ -1,6 +1,6 @@
 // 마피아 — 쿨타임마다 근처 승무원을 제거한다.
 // 킬 판정(쿨타임·사거리·벽·대상 조건)은 시스템(systems/abilities.js)이 이 정의의 속성만 보고 한다.
-import { PHASE, TEAM } from '../../shared/constants.js';
+import { TEAM } from '../../shared/constants.js';
 
 export default {
   id: 'mafia',
@@ -13,6 +13,8 @@ export default {
   fakeMissions: true, // 가짜 미션 목록(진행도에 영향 없음, 겉모습은 진짜와 같음)
   seesTeammates: true,
   visionSetting: 'visionMafia', // 시야 반경 설정 키 (서버 시야 필터·클라 시야 마스크가 사용)
+  canVent: true, // 벤트 사용 (systems/vents.js가 이 속성만 본다)
+  voteWeight: 1, // 투표 가중치 (systems/vote.js가 이 속성만 본다)
 
   abilities: [
     {
@@ -26,7 +28,7 @@ export default {
       range: 'killRange', // 설정 키(short|normal|long → RANGE_PRESETS) 또는 타일 수
       target: 'nearbyPlayer',
       targetHint: 'notTeammates', // 클라 하이라이트용 설명. 실제 판정은 canTarget
-      usableIn: [PHASE.PLAYING],
+      phases: ['playing'], // 'playing' | 'meeting' — 어느 페이즈에 쓸 수 있는지
       uses: null, // null = 무제한
       /** 같은 팀은 대상이 될 수 없다 */
       canTarget(ctx, target) {

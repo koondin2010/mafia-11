@@ -398,3 +398,121 @@ kbd { font-family: inherit; font-size: 0.9em; font-weight: var(--fw-semi); color
   .title-form { padding: var(--s4); gap: var(--s2); }
   .field-error { min-height: 1.1em; }
 }
+
+/* ── 5단계: 회의 ── */
+.meeting-overlay { position: absolute; inset: 0; z-index: 9; display: grid; place-items: center; background: var(--scrim); padding: calc(var(--s3) + var(--safe-t)) calc(var(--s3) + var(--safe-r)) calc(var(--s3) + var(--safe-b)) calc(var(--s3) + var(--safe-l)); animation: fade var(--t-base); }
+.meeting-overlay.is-closing { animation: meeting-out 360ms ease-out forwards; }
+@keyframes meeting-out { to { opacity: 0; } }
+.meeting-banner { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s2); background: var(--bg-0); animation: banner 1.7s ease-out forwards; pointer-events: none; }
+.meeting-banner .mb-icon { width: calc(var(--u) * 9); min-width: 48px; aspect-ratio: 1; color: var(--accent); }
+.meeting-banner .mb-icon svg { width: 100%; height: 100%; }
+.meeting-banner.is-report .mb-icon, .meeting-banner.is-report .mb-title { color: var(--mafia); }
+.mb-title { font-size: var(--fs-44); font-weight: var(--fw-bold); color: var(--accent); letter-spacing: 0.02em; animation: banner-pop 420ms ease-out; }
+.mb-sub { font-size: var(--fs-16); color: var(--text-2); }
+@keyframes banner { 0% { opacity: 0; } 12% { opacity: 1; } 80% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes banner-pop { from { transform: scale(1.18); opacity: 0; } to { transform: none; opacity: 1; } }
+.meeting-panel { position: relative; width: min(100%, calc(var(--u) * 160)); height: 100%; max-height: calc(var(--u) * 92); display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: var(--s3); padding: var(--s4); transition: opacity var(--t-base); }
+.meeting-panel.is-waiting { opacity: 0; }
+.meeting-head { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; column-gap: var(--s3); row-gap: var(--s2); }
+.meeting-head h2 { font-size: var(--fs-20); }
+.meeting-head .hint { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.meeting-phase { padding: var(--s1) var(--s3); border-radius: var(--radius-sm); background: var(--accent-soft); color: var(--accent); font-size: var(--fs-14); font-weight: var(--fw-semi); }
+.meeting-timer { min-width: 2.4em; text-align: right; font-size: var(--fs-28); font-weight: var(--fw-bold); }
+.meeting-panel.is-urgent .meeting-timer { color: var(--mafia); }
+.meeting-timebar { grid-column: 1 / -1; height: 4px; background: var(--bg-2); border-radius: 2px; overflow: hidden; }
+.meeting-timebar-fill { height: 100%; width: 100%; background: var(--accent); }
+.meeting-panel.is-urgent .meeting-timebar-fill { background: var(--mafia); }
+.meeting-body { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: var(--s4); min-height: 0; }
+.meeting-left { display: flex; flex-direction: column; gap: var(--s2); min-height: 0; overflow-y: auto; }
+.meeting-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(150px, calc(var(--u) * 22)), 1fr)); gap: var(--s2); align-content: start; }
+.mcard-wrap { display: flex; flex-direction: column; gap: 2px; }
+.meeting-card { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: auto auto; align-items: center; column-gap: var(--s2); padding: var(--s2); min-height: 56px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg-2); color: var(--text-1); font: inherit; text-align: left; animation: enter var(--t-base) both; transition: border-color var(--t-fast), background var(--t-fast); }
+.meeting-card:disabled { cursor: default; }
+.meeting-card.is-pickable { cursor: pointer; }
+.meeting-card.is-pickable:hover { border-color: var(--line-strong); background: var(--bg-1); }
+.meeting-card.is-selected { border-color: var(--accent); background: var(--accent-soft); }
+.meeting-card.is-my-vote { border-color: var(--accent); }
+.meeting-card.is-you { box-shadow: inset 3px 0 0 var(--accent); }
+.meeting-card.is-dead { opacity: 0.45; }
+.meeting-card.is-ejected { border-color: var(--mafia); background: var(--mafia-soft); }
+.mcard-avatar { position: relative; grid-row: 1 / 3; grid-column: 1; width: 40px; height: 40px; align-self: center; }
+.mcard-x { position: absolute; inset: 4px; }
+.mcard-x::before, .mcard-x::after { content: ''; position: absolute; left: 50%; top: 0; bottom: 0; width: 3px; margin-left: -1.5px; background: var(--mafia); border-radius: 2px; transform: rotate(45deg); }
+.mcard-x::after { transform: rotate(-45deg); }
+.mcard-text { display: flex; flex-direction: column; min-width: 0; grid-row: 1; grid-column: 2; }
+.mcard-name { font-size: var(--fs-14); font-weight: var(--fw-semi); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mcard-name small { color: var(--text-3); font-weight: var(--fw-regular); }
+.mcard-sub { font-size: var(--fs-12); color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mcard-badges { display: flex; gap: 2px; grid-row: 1; grid-column: 3; }
+.mcard-badges > span { width: 20px; height: 20px; display: grid; place-items: center; border-radius: 50%; }
+.mcard-badges svg { width: 14px; height: 14px; }
+.mcard-voted { background: var(--ok); color: var(--bg-0); animation: banner-pop 220ms ease-out; }
+.mcard-caller { color: var(--accent); }
+.vote-chips { grid-column: 2 / 4; grid-row: 2; display: flex; flex-wrap: wrap; gap: 3px; margin-top: var(--s1); }
+.vote-chip { width: 14px; height: 14px; border-radius: 50%; border: 1px solid var(--bg-0); animation: banner-pop 260ms ease-out both; }
+.vote-count { font-size: var(--fs-12); color: var(--accent); font-weight: var(--fw-semi); }
+.mcard-actions { display: flex; gap: var(--s1); }
+.mcard-ability { flex: 1; }
+.meeting-skip-row { display: flex; align-items: center; gap: var(--s3); padding: var(--s2); border-top: 1px solid var(--line); }
+.meeting-skip-row .vote-chips { margin: 0; }
+.meeting-chat { display: flex; flex-direction: column; gap: var(--s2); min-height: 0; border-left: 1px solid var(--line); padding-left: var(--s4); }
+.meeting-chat-list { list-style: none; margin: 0; padding: 0; flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--s1); font-size: var(--fs-14); }
+.mc-item { display: block; line-height: 1.4; overflow-wrap: anywhere; }
+.mc-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: var(--s1); vertical-align: middle; }
+.mc-name { margin-right: var(--s1); font-weight: var(--fw-semi); }
+.mc-tag { margin-right: var(--s1); padding: 0 4px; border-radius: 3px; background: var(--bg-2); color: var(--text-3); font-size: var(--fs-12); }
+.mc-item.is-ghost { color: var(--text-3); font-style: italic; }
+.mc-item.is-mine .mc-name { color: var(--accent); }
+.meeting-chat-form { display: flex; gap: var(--s1); }
+.meeting-chat-form .input { flex: 1; min-width: 0; height: var(--control-h-sm); }
+.meeting-foot { display: flex; align-items: center; gap: var(--s2); }
+.meeting-hint { flex: 1; color: var(--text-2); font-size: var(--fs-14); }
+.meeting-result { position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s3); background: radial-gradient(1px 1px at 12% 22%, var(--map-star), transparent), radial-gradient(1px 1px at 68% 14%, var(--map-star), transparent), radial-gradient(1.5px 1.5px at 84% 64%, var(--map-star), transparent), radial-gradient(1px 1px at 32% 78%, var(--map-star), transparent), radial-gradient(1px 1px at 48% 40%, var(--map-star), transparent), radial-gradient(1.5px 1.5px at 22% 56%, var(--map-star), transparent), radial-gradient(1px 1px at 92% 30%, var(--map-star), transparent), var(--void); overflow: hidden; animation: fade 420ms ease-out; }
+.eject-stage { position: relative; width: 100%; height: calc(var(--u) * 22); min-height: 96px; }
+.eject-body { position: absolute; top: 50%; left: 0; animation: eject-fly 3.2s cubic-bezier(.3,.1,.5,1) forwards; }
+@keyframes eject-fly { from { transform: translate(-90px, -50%) rotate(0deg); } to { transform: translate(calc(100vw + 90px), -50%) rotate(720deg); } }
+.eject-title { font-size: var(--fs-44); font-weight: var(--fw-bold); opacity: 0; animation: enter 420ms ease-out 0.9s forwards; text-align: center; padding: 0 var(--s4); }
+.eject-sub { font-size: var(--fs-28); font-weight: var(--fw-semi); opacity: 0; animation: enter 420ms ease-out 1.5s forwards; }
+.meeting-result:not(.has-body) .eject-title { animation-delay: 0.2s; }
+.meeting-result:not(.has-body) .eject-sub { animation-delay: 0.6s; }
+@media (max-height: 520px), (max-width: 700px) {
+  .meeting-panel { padding: var(--s3); gap: var(--s2); max-height: none; }
+  .meeting-body { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: var(--s3); }
+  .meeting-chat { padding-left: var(--s3); }
+  .meeting-cards { grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: var(--s1); }
+  .meeting-card { min-height: 44px; padding: var(--s1) var(--s2); }
+  .mcard-avatar { width: 32px; height: 32px; }
+  .mcard-avatar canvas { width: 32px !important; height: 32px !important; }
+  .meeting-head .hint { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .eject-body { animation-duration: 0.01s; } .meeting-card { animation: none; } }
+
+/* ── 5단계: 게임 결과 ── */
+.gameover-panel { position: relative; overflow: hidden; width: min(100%, 560px); padding-top: calc(var(--s4) + 6px); animation: slide-up 320ms ease-out; }
+@keyframes slide-up { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.gameover-band { position: absolute; left: 0; right: 0; top: 0; height: 6px; background: var(--line-strong); }
+.gameover-band.is-mafia { background: var(--mafia); }
+.gameover-band.is-citizen { background: var(--crew); }
+.gameover-reason { color: var(--text-2); font-size: var(--fs-16); }
+.gameover-scroll { max-height: calc(var(--u) * 50); overflow-y: auto; }
+.gameover-table td.num, .gameover-table th.num { text-align: right; }
+.gameover-table .is-winner td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+
+/* ── 5단계: 긴급 버튼 쿨타임 · 벤트 ── */
+.hud-emergency { display: flex; align-items: center; gap: var(--s2); color: var(--text-2); font-size: var(--fs-12); }
+.hud-emergency .icon { width: 14px; height: 14px; color: var(--accent); }
+.hud-emergency.is-ready { color: var(--text-1); }
+.act-btn .uses { position: absolute; top: 2px; left: 4px; font-size: 10px; color: var(--accent); font-weight: var(--fw-bold); }
+.vent-arrows { position: absolute; inset: 0; pointer-events: none; z-index: 4; }
+.vent-arrow { position: absolute; width: 52px; height: 52px; margin: -26px 0 0 -26px; display: grid; place-items: center; border: 1px solid var(--accent); border-radius: 50%; background: var(--hud-bar); color: var(--accent); cursor: pointer; pointer-events: auto; transition: background var(--t-fast); animation: banner-pop 220ms ease-out; }
+.vent-arrow:hover, .vent-arrow:focus-visible { background: var(--accent); color: var(--accent-ink); outline: none; }
+.vent-arrow svg { width: 26px; height: 26px; }
+.vent-arrow small { position: absolute; top: 100%; margin-top: 2px; white-space: nowrap; font-size: var(--fs-12); color: var(--text-1); background: var(--hud-bar); padding: 0 4px; border-radius: 3px; }
+
+/* ── 5단계: 설정 직업 탭 소제목 ── */
+.setting-section { display: flex; align-items: baseline; gap: var(--s3); padding: var(--s2) 0 var(--s1); margin-top: var(--s2); border-bottom: 1px solid var(--line); font-size: var(--fs-14); font-weight: var(--fw-bold); }
+.setting-section:first-child { margin-top: 0; }
+.setting-section.is-mafia { color: var(--mafia); }
+.setting-section.is-citizen { color: var(--crew); }
+.setting-section-note { color: var(--text-3); font-weight: var(--fw-regular); font-size: var(--fs-12); }
+.setting-section-note.is-warn { color: var(--warn); }
