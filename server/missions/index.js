@@ -1,0 +1,21 @@
+// 미니게임 타입 레지스트리 — 새 타입 = types/<id>.js 파일 1개 + 아래 한 줄 + shared/theme.js MINIGAME_TYPES 한 줄.
+// 타입 인터페이스:
+//   generate(params, rand) → { publicPuzzle, secret }   rand(n) → 0..n-1. secret은 절대 클라로 보내지 않는다
+//   check(secret, answer) → boolean                    정답 여부
+//   minMs(params) → number                             최소 소요 시간(ms)
+//   verify(secret, answer, elapsedMs, params) → boolean  check && elapsedMs ≥ minMs
+import hold from './types/hold.js';
+import wires from './types/wires.js';
+import code from './types/code.js';
+
+const TYPES = new Map([hold, wires, code].map((t) => [t.id, t]));
+
+export function getMissionType(id) {
+  const t = TYPES.get(id);
+  if (!t) throw new Error(`[missions] 등록되지 않은 미션 타입: ${id}`);
+  return t;
+}
+
+export function listMissionTypes() {
+  return [...TYPES.keys()];
+}

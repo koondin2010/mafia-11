@@ -9,7 +9,8 @@ export default {
   countsAs: TEAM.MAFIA,
   description: '승무원 사이에 숨어든 침입자. 들키지 않게 승무원을 하나씩 제거하세요.',
   color: '#e74c3c',
-  hasMissions: false, // 가짜 미션 목록을 보여준다(4단계)
+  hasMissions: false, // 진짜 미션 없음 (진행도에 기여하지 않는다)
+  fakeMissions: true, // 가짜 미션 목록(진행도에 영향 없음, 겉모습은 진짜와 같음)
   seesTeammates: true,
   visionSetting: 'visionMafia', // 시야 반경 설정 키 (서버 시야 필터·클라 시야 마스크가 사용)
 

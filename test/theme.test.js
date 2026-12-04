@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { LOCATIONS, MISSIONS, MINIGAME_TYPES, EMERGENCY_LOCATION_ID, missionsAt, themeSummary } from '../shared/theme.js';
+import { LOCATIONS, MISSIONS, MINIGAME_TYPES, EMERGENCY_LOCATION_ID, missionsAt, themeSummary, allSteps } from '../shared/theme.js';
 
 test('우주선 장소 15곳, 중앙 허브 포함, id 중복 없음', () => {
   assert.equal(LOCATIONS.length, 15);
@@ -8,13 +8,26 @@ test('우주선 장소 15곳, 중앙 허브 포함, id 중복 없음', () => {
   assert.ok(LOCATIONS.some((l) => l.id === EMERGENCY_LOCATION_ID && l.id === 'hub'));
 });
 
-test('미션 12개 이상, 장소/유형 참조가 올바르고 장소당 1~3개', () => {
-  assert.ok(MISSIONS.length >= 12 && MISSIONS.length <= 20);
+test('미션: 단계 구조 · 장소/유형/params 범위 · 장소당 1~3개 · 단계 합계 25 이상', () => {
+  assert.ok(MISSIONS.length >= 12 && MISSIONS.length <= 26);
   assert.equal(new Set(MISSIONS.map((m) => m.id)).size, MISSIONS.length);
   for (const m of MISSIONS) {
-    assert.ok(LOCATIONS.some((l) => l.id === m.locationId), m.id);
-    assert.ok(MINIGAME_TYPES[m.type], m.id);
+    assert.ok(m.name && m.desc && m.steps.length >= 1, m.id);
+    for (const s of m.steps) {
+      assert.ok(LOCATIONS.some((l) => l.id === s.roomId), `${m.id}: ${s.roomId}`);
+      assert.ok(MINIGAME_TYPES[s.type], m.id);
+      if (s.type === 'hold') assert.ok(s.params.durationMs >= 4000 && s.params.durationMs <= 8000, m.id);
+      if (s.type === 'wires') assert.ok(s.params.count >= 4 && s.params.count <= 5, m.id);
+      if (s.type === 'code') {
+        assert.ok(s.params.length >= 4 && s.params.length <= 5, m.id);
+        assert.ok(s.params.hideAfterMs === null || (s.params.hideAfterMs >= 3000 && s.params.hideAfterMs <= 4000), m.id);
+      }
+    }
   }
+  const multi = MISSIONS.filter((m) => m.steps.length >= 2);
+  assert.ok(multi.length >= 3);
+  for (const m of multi) assert.equal(new Set(m.steps.map((s) => s.roomId)).size, m.steps.length, `${m.id}: 단계마다 다른 방`);
+  assert.ok(allSteps().length >= 25);
   for (const l of LOCATIONS) {
     const n = missionsAt(l.id).length;
     assert.ok(n >= 1 && n <= 3, `${l.id}: ${n}`);

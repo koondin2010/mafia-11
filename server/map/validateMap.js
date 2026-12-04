@@ -1,8 +1,8 @@
 // 맵 검증 — 부팅 시 + `npm run validate-map`.
 // ① 허브에서 모든 방/미션 지점/스폰 도달 ② 스폰·오브젝트가 벽 위가 아님 ③ 허브 정중앙
-// ④ 통로 폭 최소 3타일 ⑤ 장소 15곳 전부 존재 (+ 미션 배치, 이동 시간 통계)
+// ④ 통로 폭 최소 3타일 ⑤ 장소 15곳 전부 존재 ⑥ 미션 단계 지점(단계마다 1개·방 안·도달·방마다 1개 이상) (+ 이동 시간 통계)
 import { WORLD } from '../../shared/constants.js';
-import { LOCATIONS, MISSIONS } from '../../shared/theme.js';
+import { LOCATIONS, allSteps } from '../../shared/theme.js';
 import { T } from './buildMap.js';
 
 const MIN_PASSAGE = 3;
@@ -68,7 +68,17 @@ export function validateMap(map) {
   const ids = new Set(map.rooms.map((r) => r.id));
   for (const loc of LOCATIONS) if (!ids.has(loc.id)) errors.push(`⑤ 장소 누락: ${loc.name}(${loc.id})`);
   if (map.rooms.length !== LOCATIONS.length) errors.push(`⑤ 방 개수 ${map.rooms.length} ≠ 장소 ${LOCATIONS.length}`);
-  for (const m of MISSIONS) if (!map.objects.some((o) => o.missionId === m.id)) errors.push(`미션 지점 누락: ${m.id}`);
+  // ⑥ 미션 단계 지점: 모든 단계에 정확히 하나, 지정한 방 안(②에서 확인), 도달 가능(①), 방마다 최소 1개
+  for (const st of allSteps()) {
+    const n = map.objects.filter((o) => o.stationId === st.stationId).length;
+    if (n !== 1) errors.push(`⑥ 미션 단계 지점 ${st.stationId}: ${n}개 (정확히 1개여야 함)`);
+  }
+  for (const r of map.rooms) if (!map.objects.some((o) => o.type === 'mission' && o.roomId === r.id)) errors.push(`⑥ ${r.name}에 미션 지점이 없음`);
+  // 같은 방의 지점끼리 너무 붙으면 상호작용이 헷갈린다
+  const st = map.objects.filter((o) => o.type === 'mission');
+  for (let i = 0; i < st.length; i++) for (let j = i + 1; j < st.length; j++) {
+    if (Math.hypot(st[i].x - st[j].x, st[i].y - st[j].y) < 2.5) errors.push(`⑥ 지점 ${st[i].stationId}·${st[j].stationId} 간격이 2.5타일 미만`);
+  }
 
   // ③ 허브 정중앙
   const hub = map.rooms.find((r) => r.id === map.hubRoomId);

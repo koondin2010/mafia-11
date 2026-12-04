@@ -41,6 +41,7 @@ export function validateRoleDef(def) {
   need(typeof def.description === 'string', 'description 필요');
   need(typeof def.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(def.color), 'color(#rrggbb) 필요');
   need(typeof def.hasMissions === 'boolean', 'hasMissions(boolean) 필요');
+  need(def.fakeMissions === undefined || typeof def.fakeMissions === 'boolean', 'fakeMissions는 boolean(선택, 기본 = !hasMissions)');
   need(typeof def.seesTeammates === 'boolean', 'seesTeammates(boolean) 필요');
   need(VISION_SETTINGS.includes(def.visionSetting), `visionSetting은 ${VISION_SETTINGS.join('|')} 중 하나`);
   need(Array.isArray(def.abilities), 'abilities(배열) 필요');
@@ -78,7 +79,7 @@ const testRoleIds = new Set();
 export function registerRole(def, { test = false } = {}) {
   validateRoleDef(def);
   if (registry.has(def.id)) throw new Error(`[roles] 중복된 직업 id: ${def.id}`);
-  registry.set(def.id, Object.freeze({ hooks: {}, ...def }));
+  registry.set(def.id, Object.freeze({ hooks: {}, ...def, fakeMissions: def.fakeMissions ?? !def.hasMissions }));
   if (test) testRoleIds.add(def.id);
 }
 

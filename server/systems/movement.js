@@ -34,6 +34,13 @@ export function stepMovement(game, dt, now = 0) {
   const { grid, map } = game;
   for (const p of game.players.values()) {
     if (!p.connected) continue; // 유령(alive=false)도 움직인다 — 벽 무시
+    if (p.missionSession) {
+      // 미션 중엔 정지: 들어온 입력은 버리고 ack만 (클라는 서버 위치로 맞춘다)
+      if (p.inputQueue.length) { p.lastSeq = p.inputQueue[p.inputQueue.length - 1].seq; p.inputQueue.length = 0; }
+      p.moveBudget = 0;
+      p.moving = false;
+      continue;
+    }
     p.moveBudget = Math.min(WORLD.MOVE_BUDGET_MAX, p.moveBudget + dt);
     const q = p.inputQueue;
     while (q.length && p.moveBudget >= INPUT_STEP - 1e-6) {
@@ -52,13 +59,44 @@ export function stepMovement(game, dt, now = 0) {
 }
 
 /** 스폰 지점에 원형 배치 (대기 중인 입력은 버린다; seq 기록은 유지) */
+/**
+ * 긴급 테이블 둘레에 인원수만큼 고르게 배치한다(사람이 적어도 한쪽에 몰리지 않게).
+ * 막힌 자리면 반지름을 조금씩 넓히고, 끝내 안 되면 검증된 map.spawns를 쓴다.
+ */
+export function spawnPoints(map, grid, n) {
+  const e = map.emergency;
+  const r0 = WORLD.SPAWN_RADIUS_TILES;
+  const pts = [];
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2 - Math.PI / 2;
+    let pt = null;
+    for (let r = r0; r <= r0 + 2 && !pt; r += 0.5) {
+      const x = (e.x + Math.cos(a) * r) * WORLD.TILE, y = (e.y + Math.sin(a) * r) * WORLD.TILE;
+      if (circleFree(grid, x, y, WORLD.PLAYER_RADIUS + 2)) pt = { x, y };
+    }
+    if (!pt) { const s = map.spawns[i % map.spawns.length]; pt = { x: s.x * WORLD.TILE, y: s.y * WORLD.TILE }; }
+    pts.push(pt);
+  }
+  return pts;
+}
+
+function circleFree(grid, x, y, r) {
+  const ts = grid.ts;
+  for (let ty = Math.floor((y - r) / ts); ty <= Math.floor((y + r) / ts); ty++) {
+    for (let tx = Math.floor((x - r) / ts); tx <= Math.floor((x + r) / ts); tx++) {
+      if (tx < 0 || ty < 0 || tx >= grid.width || ty >= grid.height || grid.solid[ty * grid.width + tx]) return false;
+    }
+  }
+  return true;
+}
+
 export function placeAtSpawns(game) {
-  let i = 0;
-  for (const p of game.players.values()) {
-    const s = game.map.spawns[i % game.map.spawns.length];
-    i += 1;
-    p.x = s.x * WORLD.TILE;
-    p.y = s.y * WORLD.TILE;
+  const list = [...game.players.values()];
+  const pts = spawnPoints(game.map, game.grid, list.length);
+  list.forEach((p, i) => {
+    const s = { x: pts[i].x / WORLD.TILE, y: pts[i].y / WORLD.TILE };
+    p.x = pts[i].x;
+    p.y = pts[i].y;
     p.inputQueue.length = 0;
     p.lastSeq = p.lastQueuedSeq; // 버린 입력까지 처리된 것으로 ack → 클라가 재적용하지 않음
     p.moveBudget = 0;
@@ -66,5 +104,5 @@ export function placeAtSpawns(game) {
     p.lastMovedAt = -Infinity;
     p.facing = s.x < game.map.emergency.x ? 1 : -1;
     p.roomId = roomIdAt(game.map, Math.floor(s.x), Math.floor(s.y));
-  }
+  });
 }

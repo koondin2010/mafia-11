@@ -33,6 +33,7 @@ const state = {
   phase: null,
   phaseInfo: null, // 마지막 phaseChange
   gameOver: null, // 마지막 gameOver {winner, reason, reasonText, players}
+  missions: [], // 내 미션 목록 (missionAssigned / missionListUpdate). 진짜/가짜 구분 정보는 오지 않는다
   clockOffset: 0, // serverNow - Date.now()
   current: null, // 현재 화면 이름
 };
@@ -106,7 +107,7 @@ net.on(S2C.ROOM_STATE, (m) => {
   state.you = m.you;
   state.settings = m.settings;
   state.phase = m.phase;
-  if (m.phase === PHASE.LOBBY) { state.role = null; state.teammates = []; state.gameOver = null; }
+  if (m.phase === PHASE.LOBBY) { state.role = null; state.teammates = []; state.gameOver = null; state.missions = []; }
   route();
 });
 
@@ -149,6 +150,12 @@ net.on(S2C.ABILITY_DENIED, (m) => {
 
 net.on(S2C.YOU_DIED, () => game.onDied?.(ctx));
 
+/* ───── 미션 (판정은 서버, 여기는 표시) ───── */
+net.on(S2C.MISSION_ASSIGNED, (m) => { state.missions = m.list ?? []; game.onMissions?.(ctx); });
+net.on(S2C.MISSION_LIST_UPDATE, (m) => { state.missions = m.list ?? []; game.onMissions?.(ctx); });
+net.on(S2C.MISSION_PUZZLE, (m) => game.onMissionPuzzle?.(ctx, m));
+net.on(S2C.MISSION_RESULT, (m) => game.onMissionResult?.(ctx, m));
+
 net.on(S2C.GAME_OVER, (m) => {
   state.gameOver = m;
   if (state.current === 'game') game.render?.(ctx);
@@ -160,6 +167,7 @@ net.on(S2C.LEFT_ROOM, () => {
   state.role = null;
   state.chat = [];
   state.gameOver = null;
+  state.missions = [];
   route();
 });
 

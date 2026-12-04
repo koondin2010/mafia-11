@@ -51,8 +51,11 @@ export function createWorld(map) {
     clockOffset: null, // (로컬 시각 - 서버 시각) 추정값
     alive: true, // 서버 self.alive — false면 유령(벽 무시 이동)
     bodies: [], // 이번 스냅샷에 보이는 시체 [{id,color,x,y}]
+    splats: [], // 킬 튀김 연출 [{id,x,y,at}] (서버가 fresh로 표시한 시체 → 한 번만)
+    splatSeen: new Set(),
     cooldowns: {}, // abilityId → 남은 ms (스냅샷 수신 시각 기준)
     cooldownAt: 0, // cooldowns를 받은 로컬 시각
+    progress: null, // 미션 진행도 {done,total} — 설정(missionBarMode)이 hidden이면 null
   };
 }
 
@@ -103,8 +106,14 @@ export function applySnapshot(world, snap, now, moveSpeed) {
   if (snap.self.alive === false && world.alive) world.history.length = 0; // 사망 순간: 예측 버리고 서버 위치로
   world.alive = snap.self.alive !== false;
   world.bodies = snap.bodies ?? [];
+  for (const b of world.bodies) {
+    if (!b.fresh || world.splatSeen.has(b.id)) continue;
+    world.splatSeen.add(b.id);
+    world.splats.push({ id: b.id, x: b.x, y: b.y, at: now });
+  }
   world.cooldowns = snap.self.cooldowns ?? {};
   world.cooldownAt = now;
+  world.progress = snap.progress ?? null;
 
   // ── 내 캐릭터: 서버 위치에서 ack 이후 입력을 다시 적용 (같은 STEP으로 계산하므로 보통 오차 0) ──
   const p = { x: snap.self.x, y: snap.self.y };
@@ -137,6 +146,7 @@ function applyOthers(world, snap) {
     let e = world.others.get(o.id);
     if (!e) { e = { buf: [], x: o.x, y: o.y, facing: o.facing, moving: o.moving, walk: 0 }; world.others.set(o.id, e); }
     e.ghost = !!o.ghost;
+    e.busy = !!o.busy; // 미션 중(진짜/가짜 구분 없음)
     const last = e.buf[e.buf.length - 1];
     if (last && Math.hypot(last.x - o.x, last.y - o.y) > SNAP_DIST) e.buf.length = 0; // 순간이동 → 보간 없이
     e.buf.push({ t: st, x: o.x, y: o.y, facing: o.facing, moving: o.moving });
@@ -181,4 +191,7 @@ export function resetPrediction(world) {
   world.lastTick = -1;
   world.clockOffset = null;
   world.bodies = [];
+  world.splats = [];
+  world.splatSeen.clear();
+  world.progress = null;
 }

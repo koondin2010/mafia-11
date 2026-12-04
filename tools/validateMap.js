@@ -9,7 +9,7 @@ for (const layout of [shipLayout]) {
   const map = buildMap(layout, { maxPlayers: SETTINGS_SCHEMA.maxPlayers.max });
   const r = validateMap(map);
   console.log(`\n[${layout.id}] ${layout.width}×${layout.height} 타일 · 방 ${map.rooms.length} · 복도 ${map.corridors.length} · 오브젝트 ${map.objects.length} · 스폰 ${map.spawns.length}`);
-  if (r.ok) console.log('  ✓ 검증 통과 (도달 가능성 / 벽 위 오브젝트 / 허브 중앙 / 통로 폭 / 장소 15곳)');
+  if (r.ok) console.log('  ✓ 검증 통과 (도달 가능성 / 벽 위 오브젝트 / 허브 중앙 / 통로 폭 / 장소 15곳 / 미션 단계 지점)');
   else { failed = true; console.log('  ✗ 검증 실패'); r.errors.forEach((e) => console.log(`    - ${e}`)); }
   console.log('  허브에서 각 방 중심까지 (기본 속도):');
   for (const t of [...r.stats.travel].sort((a, b) => b.seconds - a.seconds)) {

@@ -28,7 +28,8 @@ export default {
   countsAs: TEAM.CITIZEN,
   description: '회의 중 한 번, 한 사람이 마피아 팀인지 조사할 수 있습니다.',
   color: '#3498db',
-  hasMissions: true,
+  hasMissions: true, // 진짜 미션 수행 (진행도에 반영)
+  fakeMissions: false, // true면 가짜 목록 (hasMissions가 false일 때의 기본값)
   seesTeammates: false,
   visionSetting: 'visionCrew', // 시야 반경 설정 키 (서버 시야 필터·클라 시야 마스크가 사용)
 

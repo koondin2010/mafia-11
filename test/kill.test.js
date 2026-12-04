@@ -155,7 +155,10 @@ test('스냅샷: 살아있는 사람에겐 유령이 없고, 유령은 전원·�
   assert.equal(snaps.get(c3.id).bodies.length, 0);
   assert.equal(ghost.bodies.length, 1);
   assert.equal(live.bodies.length, 1, '가까운 c2에게는 시체가 보임');
-  assert.deepEqual(Object.keys(live.bodies[0]).sort(), ['color', 'id', 'x', 'y'], '시체에는 색·좌표만');
+  assert.deepEqual(Object.keys(live.bodies[0]).filter((k) => k !== 'fresh').sort(), ['color', 'id', 'x', 'y'], '시체에는 색·좌표(+방금 생김 표시)만');
+  assert.equal(live.bodies[0].fresh, true, '킬 직후에는 fresh');
+  clock.advance(1000); tick(clock);
+  assert.equal(snaps.get(c2.id).bodies[0].fresh, undefined, '시간이 지나면 fresh 없음');
 });
 
 test('스냅샷: 시체는 벽 뒤면 안 보인다', () => {
@@ -203,6 +206,10 @@ test('유령 이동: 벽을 통과하고 맵 경계 밖으로는 못 나간다',
 
 /* ───────── 정보 노출 ───────── */
 
+test('ghostSeesRoles 기본값은 OFF', () => {
+  assert.equal(DEFAULT_SETTINGS.ghostSeesRoles, false);
+});
+
 test('getVisibleRoleInfo: 유령 + ghostSeesRoles면 전원 공개, OFF면 기존 규칙', () => {
   const ghost = { id: 'g', roleId: 'citizen', alive: false };
   const mafia = { id: 'm', roleId: 'mafia', alive: true };
@@ -214,6 +221,8 @@ test('getVisibleRoleInfo: 유령 + ghostSeesRoles면 전원 공개, OFF면 기�
 test('로비: youDied는 피해자에게만, 직업이 담긴 갱신은 유령에게만, 살아있는 시민 JSON엔 남의 직업 없음', () => {
   const clock = fakeClock();
   const { lobby, clients, host, room } = setupRoom(Lobby, 6, { clock, rand: seededRand(5) });
+  lobby.handle(host, { t: 'setSettings', settings: { ghostSeesRoles: true } });
+  for (const c of clients.slice(1)) lobby.handle(c, { t: 'setReady', ready: true });
   lobby.handle(host, { t: 'startGame' });
   clock.advance(START);
   const game = room.game;
@@ -231,7 +240,7 @@ test('로비: youDied는 피해자에게만, 직업이 담긴 갱신은 유령�
   assert.equal(lc.all('youDied').length, 0);
   assert.equal(lc.all('roomState').length, 0, '살아있는 사람에게 킬 시점 갱신을 보내면 안 됨');
   const ghostState = cc.last('roomState');
-  assert.equal(ghostState.players.find((p) => p.id === m.id).role?.id, 'mafia', '유령은 직업을 본다(기본 ON)');
+  assert.equal(ghostState.players.find((p) => p.id === m.id).role?.id, 'mafia', '유령은 직업을 본다(ghostSeesRoles ON)');
   clock.advance(1000);
   const json = JSON.stringify(lc.msgs);
   assert.equal(json.includes('"mafia"'), false);

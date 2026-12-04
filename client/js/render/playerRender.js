@@ -29,9 +29,53 @@ export function drawPlayer(g, x, y, colorId, facing, moving, walk, name, opts = 
   }
 }
 
-/** 시체: 쓰러진 자세. 이름·직업 없이 색만 (서버도 색만 보낸다) */
-export function drawBody(g, x, y, colorId) {
+const seeded = (id, i) => {
+  let h = 2166136261;
+  for (const ch of `${id}:${i}`) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  return ((h >>> 0) % 1000) / 1000;
+};
+
+/** 시체 밑 초록 얼룩 (시체 id로 모양 고정) */
+function drawStain(g, x, y, id, C) {
+  g.fillStyle = C.splatDark;
+  g.globalAlpha = 0.75;
+  g.beginPath(); g.ellipse(x, y + 4, BODY_R * 1.45, BODY_R * 0.62, 0, 0, Math.PI * 2); g.fill();
+  g.fillStyle = C.splat;
+  for (let i = 0; i < 5; i++) {
+    const a = seeded(id, i) * Math.PI * 2, d = BODY_R * (1.2 + seeded(id, i + 9) * 0.9);
+    g.beginPath(); g.arc(x + Math.cos(a) * d, y + 4 + Math.sin(a) * d * 0.45, 1.5 + seeded(id, i + 20) * 2.5, 0, Math.PI * 2); g.fill();
+  }
+  g.globalAlpha = 1;
+}
+
+/** 시체: 쓰러진 자세 + 눈 감음 + 초록 얼룩. 이름·직업 없이 색만 (서버도 색만 보낸다) */
+export function drawBody(g, x, y, colorId, id = '') {
+  drawStain(g, x, y, id, colors());
   drawCharacterPose(g, x, y - 4, BODY_R, colorHex(colorId), 1, false, 0, 'dead');
+}
+
+export const SPLAT_MS = 650;
+
+/** 킬 순간의 초록 튀김: 방울이 사방으로 튀었다가 떨어지며 사라진다 (0.65초) */
+export function drawSplat(g, s, now) {
+  const C = colors();
+  const k = Math.min(1, (now - s.at) / SPLAT_MS);
+  const ease = 1 - (1 - k) ** 3;
+  g.save();
+  g.globalAlpha = 1 - k * k;
+  for (let i = 0; i < 14; i++) {
+    const a = seeded(s.id, i) * Math.PI * 2;
+    const dist = BODY_R * (1.2 + seeded(s.id, i + 30) * 2.6) * ease;
+    const fall = BODY_R * 1.2 * k * k; // 살짝 아래로 떨어짐
+    const r = (2 + seeded(s.id, i + 60) * 3.5) * (1 - k * 0.5);
+    g.fillStyle = i % 3 ? C.splat : C.splatDark;
+    g.beginPath(); g.arc(s.x + Math.cos(a) * dist, s.y - 6 + Math.sin(a) * dist * 0.7 + fall, r, 0, Math.PI * 2); g.fill();
+  }
+  // 중심 터짐
+  g.fillStyle = C.splat;
+  g.globalAlpha = Math.max(0, 0.8 - k * 1.6);
+  g.beginPath(); g.arc(s.x, s.y - 6, BODY_R * (0.6 + ease * 0.9), 0, Math.PI * 2); g.fill();
+  g.restore();
 }
 
 /** 킬 대상 하이라이트: 발밑의 --mafia 링 */

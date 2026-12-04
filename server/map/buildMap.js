@@ -1,7 +1,7 @@
 // 레이아웃 데이터 → 런타임 맵(타일 그리드, 방 룩업, 오브젝트, 스폰).
 // 모든 좌표는 타일 단위(소수 가능). 물리 계산은 px(= 타일 × TILE)로 변환해서 쓴다.
 import { WORLD } from '../../shared/constants.js';
-import { LOCATIONS, MISSIONS } from '../../shared/theme.js';
+import { LOCATIONS, allSteps } from '../../shared/theme.js';
 
 export const T = Object.freeze({ VOID: 0, WALL: 1, ROOM: 2, HALL: 3, PROP: 4 });
 
@@ -119,15 +119,18 @@ export function buildMap(layout, { maxPlayers = 15 } = {}) {
 
   // 오브젝트: 긴급 버튼 + 미션 지점
   const objects = [{ id: 'emergency', type: 'emergency', x: layout.emergency.x, y: layout.emergency.y, roomId: layout.hubRoomId }];
+  // 미션 단계 지점: stationId = "<missionId>:<stepIndex>"
+  const steps = new Map(allSteps().map((st) => [st.stationId, st]));
   for (const r of layout.rooms) {
-    const list = MISSIONS.filter((m) => m.locationId === r.id);
-    const spots = r.missionSpots ?? [];
-    if (list.length > spots.length) problems.push(`${r.id}: 미션 ${list.length}개인데 missionSpots ${spots.length}개`);
-    list.forEach((m, i) => {
-      const s = spots[i];
-      if (!s) return;
-      objects.push({ id: `mission:${m.id}`, type: 'mission', missionId: m.id, x: r.rect.x + s[0] + 0.5, y: r.rect.y + s[1] + 0.5, roomId: r.id });
-    });
+    for (const [stationId, [sx, sy]] of Object.entries(r.stations ?? {})) {
+      const st = steps.get(stationId);
+      if (!st) { problems.push(`${r.id}: theme.js에 없는 미션 단계 지점 ${stationId}`); continue; }
+      if (st.roomId !== r.id) problems.push(`${stationId}: ${st.roomId} 단계인데 ${r.id}에 배치됨`);
+      objects.push({
+        id: `station:${stationId}`, type: 'mission', stationId, missionId: st.missionId, stepIndex: st.stepIndex, stepType: st.type,
+        x: r.rect.x + sx + 0.5, y: r.rect.y + sy + 0.5, roomId: r.id,
+      });
+    }
   }
 
   // 스폰: 긴급 버튼 둘레 원형
@@ -165,6 +168,8 @@ export function serializeMap(map) {
     corridors: map.corridors,
     props: map.props,
     objects: map.objects,
+    // 미션 단계 지점(정적 맵 데이터 — 누구에게 배정됐는지는 없다)
+    stations: map.objects.filter((o) => o.type === 'mission').map((o) => ({ stationId: o.stationId, missionId: o.missionId, stepIndex: o.stepIndex, type: o.stepType, x: o.x, y: o.y, roomId: o.roomId })),
     emergency: map.emergency,
     hubRoomId: map.hubRoomId,
     hull: map.hull,

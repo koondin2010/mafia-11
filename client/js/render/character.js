@@ -58,8 +58,8 @@ function drawLegs(g, cx, cy, r, hex, step) {
   }
 }
 
-/** (cx, cy) 몸통 중심, r 반지름 기준으로 그린다. legStep: 걷기 위상(null = 서 있음) */
-export function drawCharacter(g, cx, cy, r, hex, legStep = null) {
+/** (cx, cy) 몸통 중심, r 반지름 기준으로 그린다. legStep: 걷기 위상(null = 서 있음). eyeClosed: 쓰러진 자세 전용 */
+export function drawCharacter(g, cx, cy, r, hex, legStep = null, eyeClosed = false) {
   drawLegs(g, cx, cy, r, hex, legStep);
 
   // 안테나
@@ -88,6 +88,18 @@ export function drawCharacter(g, cx, cy, r, hex, legStep = null) {
   g.strokeStyle = shade(hex, -80);
   g.lineWidth = Math.max(1, r * 0.08);
   g.stroke();
+
+  if (eyeClosed) {
+    // 감은 눈: 눈꺼풀(몸통보다 살짝 어둡게) + 아래로 휜 속눈썹 선
+    g.fillStyle = shade(hex, -18);
+    g.beginPath(); g.arc(cx, cy - r * 0.05, r * 0.38, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = '#141a33';
+    g.lineWidth = Math.max(1, r * 0.1);
+    g.lineCap = 'round';
+    g.beginPath(); g.arc(cx, cy - r * 0.12, r * 0.26, Math.PI * 0.15, Math.PI * 0.85); g.stroke();
+    g.lineCap = 'butt';
+    return;
+  }
 
   // 외눈
   g.fillStyle = '#fff';
@@ -155,7 +167,7 @@ export const GHOST_ALPHA = 0.5;
  * @param {number} walkPhase 걷기 누적 시간(초). moving이 false면 서 있는 자세.
  * @param {'alive'|'ghost'|'dead'} pose 기본 'alive'는 기존과 완전히 같다.
  *   ghost: 반투명 + 물결 아랫단 + 둥실 떠다님 (walkPhase 대신 time 사용)
- *   dead : 옆으로 쓰러짐 + 살짝 어둡게 + 얇은 외곽 그림자 (피 표현 없음)
+ *   dead : 옆으로 쓰러짐 + 살짝 어둡게 + 눈 감음 + 얇은 외곽 그림자
  * @param {number} time 초 단위 시각(유령 떠다님용)
  */
 export function drawCharacterPose(g, cx, cy, r, hex, facing = 1, moving = false, walkPhase = 0, pose = 'alive', time = 0) {
@@ -175,7 +187,7 @@ export function drawCharacterPose(g, cx, cy, r, hex, facing = 1, moving = false,
     g.fillStyle = shade(hex, -120, 0.35);
     g.beginPath(); g.ellipse(0, r * 0.35, r * 1.55, r * 0.55, 0, 0, Math.PI * 2); g.fill();
     g.rotate((facing < 0 ? -1 : 1) * Math.PI / 2); // 옆으로 쓰러짐
-    drawCharacter(g, 0, 0, r, darkerHex(hex, -40), null);
+    drawCharacter(g, 0, 0, r, darkerHex(hex, -40), null, true);
     g.restore();
     return;
   }

@@ -1,14 +1,18 @@
 // 게임 화면 — PLAYING 기반: 맵 · 이동(예측/보정/보간) · 시야 마스크 · 미니맵/전체 지도 · HUD
 // + 3단계: 능력 버튼(킬) · 대상 링 · 시체 · 유령 화면 · 사망 연출 · 결과 화면.
-// 미션 지점·긴급 버튼·신고는 "아직 사용할 수 없어요" 안내만(4·5단계).
+// + 4단계: 미션 스테이션(내 기준 상태) · 미션 목록 · 미니게임 모달 · 진행 바 · 지도 마커 · 미션 중 아이콘.
+// 긴급 버튼·신고는 "아직 사용할 수 없어요" 안내만(5단계).
 import { C2S, PHASE, PHASE_LABEL, WORLD, DEFAULT_MAP_ID, REPORT_RANGE_TILES } from '/shared/constants.js';
+import { hasLineOfSight } from '/shared/physics.js';
 import { $, el, show } from '../dom.js';
+import { iconSvg, ICON_PATHS } from '../icons.js';
+import { createMissionModal } from '../missionModal.js';
 import { canvasDpr, getPref } from '../prefs.js';
 import { isTouch, onLayoutChange } from '../orientation.js';
 import { loadMap, createWorld, predict, applySnapshot, sampleOthers, resetPrediction, roomAt, cooldownLeft } from '../world.js';
 import { createCamera, fitCamera, updateCamera, applyCamera } from '../render/camera.js';
-import { createMapRenderer } from '../render/mapRender.js';
-import { drawPlayer, drawBody, drawTargetRing } from '../render/playerRender.js';
+import { createMapRenderer, drawStation } from '../render/mapRender.js';
+import { drawPlayer, drawBody, drawTargetRing, drawSplat, SPLAT_MS } from '../render/playerRender.js';
 import { colors } from '../render/palette.js';
 import { buildAbilityButtons, buttonAbilities, pickTarget, paintAbilityButton } from '../abilities.js';
 import { createFog, createVignette } from '../render/fog.js';
@@ -36,6 +40,14 @@ const abilityTargets = new Map(); // abilityId → 현재 대상 { id, x, y } | 
 const cooldownTotals = new Map(); // abilityId → 이번 쿨타임의 전체 길이(ms, 게이지용)
 let nearBody = null;
 const GHOST_TINT_ALPHA = 0.25;
+let modal = null;
+let stationById = new Map(); // stationId → 맵 스테이션 {stationId, missionId, stepIndex, type, x, y, roomId}
+let stationStatus = new Map(); // stationId → 'active' | 'done' (내 목록 기준, 나머지는 idle)
+let pendingStart = 0; // missionStart를 보낸 시각 (응답 전 중복 전송 방지)
+let listCollapsed = false;
+let busyPath = null;
+let lastGhostView = null;
+const START_WAIT_MS = 1500;
 
 /* ───── 캔버스 크기 ───── */
 
@@ -53,34 +65,153 @@ function resize() {
 /* ───── 상호작용 대상 (정적 맵 데이터로 클라가 판단) ───── */
 
 function findNearTarget() {
-  if (!world?.ready || ctx.state.phase !== PHASE.PLAYING) return null;
+  if (!world?.ready || ctx.state.phase !== PHASE.PLAYING || modal?.isOpen()) return null;
   const ts = world.map.tileSize;
   const sx = world.self.x, sy = world.self.y;
   let best = null, bestD = Infinity;
-  for (const o of world.map.objects) {
-    const ox = o.x * ts, oy = o.y * ts;
-    const range = (o.type === 'emergency' ? WORLD.INTERACT_EMERGENCY_TILES : WORLD.INTERACT_MISSION_TILES) * ts;
+  // 내 현재 단계 스테이션만 (서버와 같은 거리·시선 규칙. 유령은 시선 검사 없음)
+  for (const m of ctx.state.missions) {
+    if (m.done || !m.stationId) continue;
+    const st = stationById.get(m.stationId);
+    if (!st) continue;
+    const ox = st.x * ts, oy = st.y * ts;
     const d = Math.hypot(ox - sx, oy - sy);
-    if (d <= range && d < bestD) {
-      bestD = d;
-      // 안내문이 내 이름표와 겹치지 않도록 항상 내 머리 위보다 높게
-      const baseY = o.type === 'emergency' ? oy - ts * 1.2 : oy;
-      best = { x: ox, y: Math.min(baseY, sy - 20), label: o.type === 'emergency' ? '긴급 회의' : '미션', obj: o };
+    if (d > WORLD.INTERACT_MISSION_TILES * ts || d >= bestD) continue;
+    if (world.alive && !hasLineOfSight(world.map.grid, sx, sy, ox, oy)) continue;
+    bestD = d;
+    best = { kind: 'mission', x: ox, y: Math.min(oy - ts * 0.6, sy - 20), label: m.name, missionId: m.missionId };
+  }
+  if (world.alive) {
+    for (const o of world.map.objects) {
+      if (o.type !== 'emergency') continue;
+      const ox = o.x * ts, oy = o.y * ts;
+      const d = Math.hypot(ox - sx, oy - sy);
+      if (d <= WORLD.INTERACT_EMERGENCY_TILES * ts && d < bestD) {
+        bestD = d;
+        // 안내문이 내 이름표와 겹치지 않도록 항상 내 머리 위보다 높게
+        best = { kind: 'emergency', x: ox, y: Math.min(oy - ts * 1.2, sy - 20), label: '긴급 회의', obj: o };
+      }
     }
   }
   return best;
 }
 
 function useAction() {
-  if (ctx.state.phase !== PHASE.PLAYING) return;
+  if (ctx.state.phase !== PHASE.PLAYING || modal?.isOpen()) return;
   if (!nearTarget) return;
-  // TODO(4단계): 미션 미니게임 열기 / TODO(5단계): 긴급 회의 소집
+  if (nearTarget.kind === 'mission') {
+    const now = performance.now();
+    if (now - pendingStart < START_WAIT_MS) return;
+    pendingStart = now;
+    ctx.sendQuiet(C2S.MISSION_START, { missionId: nearTarget.missionId });
+    return;
+  }
+  // TODO(5단계): 긴급 회의 소집
   ctx.toast('아직 사용할 수 없어요');
+}
+
+/* ───── 미션 ───── */
+
+function rebuildStationStatus() {
+  stationStatus = new Map();
+  for (const m of ctx.state.missions) {
+    const doneUpTo = m.done ? m.stepCount : m.stepIndex;
+    for (let i = 0; i < doneUpTo; i++) stationStatus.set(`${m.missionId}:${i}`, 'done');
+    if (!m.done && m.stationId) stationStatus.set(m.stationId, 'active');
+  }
+}
+
+function renderMissionList() {
+  const list = ctx.state.missions;
+  const box = $('mission-list');
+  show(box, list.length > 0);
+  if (!list.length) return;
+  box.classList.toggle('is-collapsed', listCollapsed);
+  $('mission-list-toggle').setAttribute('aria-expanded', String(!listCollapsed));
+  const done = list.filter((m) => m.done).length;
+  $('mission-list-count').textContent = `${done}/${list.length}`;
+  const items = list.map((m) => {
+    const mark = el('span', { class: 'mi-mark' });
+    if (m.done) mark.innerHTML = iconSvg('check');
+    return el('li', { class: `mission-item${m.done ? ' is-done' : ''}` },
+      mark,
+      el('span', { class: 'mi-name' }, m.name),
+      el('span', { class: 'mi-room' }, m.done ? '' : m.roomName),
+      m.stepCount > 1 ? el('span', { class: 'mi-step num' }, m.done ? `${m.stepCount}/${m.stepCount}단계` : `${m.stepIndex + 1}/${m.stepCount}단계`) : null);
+  });
+  $('mission-list-items').replaceChildren(...items);
+  show($('mission-list-ghost'), !!world && !world.alive);
+}
+
+export function onMissions() {
+  rebuildStationStatus();
+  if (running) renderMissionList();
+}
+
+export function onMissionPuzzle(c, m) {
+  pendingStart = 0;
+  if (!running || c.state.phase !== PHASE.PLAYING) { c.sendQuiet(C2S.MISSION_CANCEL, {}); return; }
+  const mission = c.state.missions.find((x) => x.missionId === m.missionId);
+  input?.reset(); // 이동 키를 누른 채로 열려도 멈춘다(세션 중엔 서버도 이동을 멈춘다)
+  modal.open(mission, m);
+}
+
+const START_FAIL_TEXT = { range: '조금 더 가까이 가야 해요', blocked: '벽에 가로막혀 있어요', done: '이미 끝낸 미션이에요' };
+const CLOSE_TEXT = { timeout: '시간이 지나 미션이 닫혔어요', range: '미션 지점에서 너무 멀어졌어요', meeting: '회의가 시작되어 미션이 닫혔어요' };
+
+export function onMissionResult(c, m) {
+  if (m.stage === 'start') {
+    pendingStart = 0;
+    const t = START_FAIL_TEXT[m.reason];
+    if (t) c.toast(t);
+    return;
+  }
+  const wasOpen = modal?.isOpen();
+  modal?.result(m);
+  if (!m.ok && m.closed && wasOpen && CLOSE_TEXT[m.reason]) c.toast(CLOSE_TEXT[m.reason]);
+}
+
+function updateProgressBar() {
+  const p = world.progress;
+  const box = $('hud-missions');
+  const on = !!p && p.total > 0 && ctx.state.phase === PHASE.PLAYING;
+  show(box, on);
+  if (!on) return;
+  const pct = Math.max(0, Math.min(100, Math.floor((p.done / p.total) * 100)));
+  const txt = `${pct}%`;
+  if ($('mission-pct').textContent !== txt) {
+    $('mission-pct').textContent = txt;
+    $('mission-bar-fill').style.width = txt;
+  }
+}
+
+/** 미션 중인 다른 사람 머리 위 작은 공구 아이콘 */
+function drawBusyIcon(g, x, y, C) {
+  busyPath ??= new Path2D(ICON_PATHS.wrench);
+  const cx = x, cy = y - 46, r = 8;
+  g.fillStyle = C.bg1; g.strokeStyle = C.lineStrong; g.lineWidth = 1;
+  g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fill(); g.stroke();
+  g.save();
+  g.translate(cx - 6, cy - 6); g.scale(0.5, 0.5);
+  g.strokeStyle = C.accent; g.lineWidth = 2.6; g.lineCap = 'round'; g.lineJoin = 'round';
+  g.stroke(busyPath);
+  g.restore();
+}
+
+/** 전체 지도/미니맵용: 내 현재 단계 스테이션만 */
+function missionMarkers() {
+  const out = [];
+  for (const m of ctx.state.missions) {
+    if (m.done || !m.stationId) continue;
+    const st = stationById.get(m.stationId);
+    if (st) out.push({ x: st.x, y: st.y });
+  }
+  return out;
 }
 
 /** 능력 사용: 표시 중인 대상에게 useAbility. 판정은 서버. */
 function useAbility(a) {
-  if (ctx.state.phase !== PHASE.PLAYING || !world?.alive) return;
+  if (ctx.state.phase !== PHASE.PLAYING || !world?.alive || modal?.isOpen()) return;
   if (cooldownLeft(world, a.id, performance.now()) > 0) return;
   const target = abilityTargets.get(a.id);
   if (!target) return;
@@ -88,13 +219,13 @@ function useAbility(a) {
 }
 
 function report() {
-  if (ctx.state.phase !== PHASE.PLAYING || !world?.alive || !nearBody) return;
+  if (ctx.state.phase !== PHASE.PLAYING || !world?.alive || !nearBody || modal?.isOpen()) return;
   // TODO(5단계): C2S 신고 → 회의
   ctx.toast('아직 사용할 수 없어요');
 }
 
 function onKey(code) {
-  if (ctx.state.phase !== PHASE.PLAYING) return false;
+  if (ctx.state.phase !== PHASE.PLAYING || modal?.isOpen()) return false;
   if (code === 'KeyR') { report(); return true; }
   for (const a of buttonAbilities(ctx.state.role)) {
     if (a.key && code === `Key${a.key.toUpperCase()}`) { useAbility(a); return true; }
@@ -179,7 +310,7 @@ function frame(t) {
   predict(world, input.vector(), dt, now, {
     send: (m) => ctx.sendQuiet(C2S.INPUT, m),
     moveSpeed,
-    active: playing && !hud.isOverlayOpen('menu-overlay'), // 지도가 열려 있어도 이동 가능
+    active: playing && !hud.isOverlayOpen('menu-overlay') && !modal.isOpen(), // 지도가 열려 있어도 이동 가능, 미션 중엔 정지
   });
   sampleOthers(world, now, dt);
   if (!world.ready) { drawWaiting(); return; }
@@ -198,8 +329,15 @@ function frame(t) {
   const time = now / 1000;
   const ghostView = !world.alive;
 
+  // 미션 스테이션 (상태는 내 목록 기준. 화면 근처만)
+  const vw = cam.viewW / cam.scale / 2 + ts * 2, vh = cam.viewH / cam.scale / 2 + ts * 2;
+  for (const st of stationById.values()) {
+    if (Math.abs(st.x * ts - cam.x) > vw || Math.abs(st.y * ts - cam.y) > vh) continue;
+    drawStation(g, st, ts, stationStatus.get(st.stationId) ?? 'idle', time, C);
+  }
+
   // 시체 (서버가 보이는 것만 보냄. 유령에게는 전부)
-  for (const b of world.bodies) drawBody(g, b.x, b.y, b.color);
+  for (const b of world.bodies) drawBody(g, b.x, b.y, b.color, b.id);
 
   // 능력 대상 링 (발밑)
   updateAbilities(now);
@@ -209,7 +347,12 @@ function frame(t) {
   for (const [id, e] of world.others) {
     const p = nameOf(id);
     if (p) drawPlayer(g, e.x, e.y, p.color, e.facing, e.moving, e.walk, p.name, { pose: e.ghost ? 'ghost' : 'alive', time, nameColor: nameColor(p, C) });
+    if (p && e.busy) drawBusyIcon(g, e.x, e.y, C);
   }
+
+  // 킬 튀김 연출 (플레이어 위, 시야 마스크 아래)
+  world.splats = world.splats.filter((sp) => now - sp.at < SPLAT_MS);
+  for (const sp of world.splats) drawSplat(g, sp, now);
 
   // 시야 마스크 + 비네팅 (화면 좌표). 유령은 마스크 없이 옅은 어두운 틴트만
   g.setTransform(1, 0, 0, 1, 0, 0);
@@ -242,8 +385,11 @@ function frame(t) {
   rep.disabled = !nearBody;
   // 유령만: 미니맵/전체 지도에 모든 플레이어 점
   const dots = ghostView ? [...world.others].map(([id, e]) => ({ x: e.x, y: e.y, color: nameOf(id)?.color, ghost: e.ghost })) : null;
-  if (getPref('minimap')) minimap.draw(selfX, selfY, now, dpr, dots);
-  if (mapOpen) fullMap.draw(selfX, selfY, now, dpr, dots);
+  const markers = missionMarkers();
+  if (getPref('minimap')) minimap.draw(selfX, selfY, now, dpr, dots, markers);
+  if (mapOpen) fullMap.draw(selfX, selfY, now, dpr, dots, markers);
+  updateProgressBar();
+  if (ghostView !== lastGhostView) { lastGhostView = ghostView; renderMissionList(); }
   const hint = ghostView ? '유령 시점 · 모든 플레이어 위치가 보입니다' : '내 위치만 표시됩니다';
   if ($('map-hint').textContent !== hint) $('map-hint').textContent = hint;
   updatePhaseHud();
@@ -330,6 +476,11 @@ export function init(c) {
     onUse: useAction, onMap: toggleMap, onKey, onTouchDetected: () => hud.setTouchMode(true),
   });
   $('act-use').addEventListener('click', useAction);
+  modal = createMissionModal({
+    onSubmit: (answer) => ctx.sendQuiet(C2S.MISSION_SUBMIT, { answer }),
+    onCancel: () => ctx.sendQuiet(C2S.MISSION_CANCEL, {}),
+  });
+  $('mission-list-toggle').addEventListener('click', () => { listCollapsed = !listCollapsed; renderMissionList(); });
   $('act-report').addEventListener('click', report);
 }
 
@@ -347,6 +498,10 @@ export async function enter() {
     return;
   }
   if (!running) return;
+  stationById = new Map((map.stations ?? []).map((st) => [st.stationId, st]));
+  rebuildStationStatus();
+  lastGhostView = null;
+  pendingStart = 0;
   if (!world || world.map !== map) {
     world = createWorld(map);
     mapRenderer = createMapRenderer(map);
@@ -357,8 +512,12 @@ export async function enter() {
   } else {
     resetPrediction(world);
   }
-  if (ctx.state.dev) window.__mafiaWorld = world; // 개발 모드 전용: 자동 측정 스크립트가 예측 상태를 읽는다
+  if (ctx.state.dev) { // 개발 모드 전용: 자동 측정 스크립트가 예측 상태·내 활성 스테이션을 읽는다
+    window.__mafiaWorld = world;
+    window.__activeStations = missionMarkers;
+  }
   resize();
+  renderMissionList();
   lastT = 0;
   cancelAnimationFrame(raf);
   raf = requestAnimationFrame(frame);
@@ -369,6 +528,7 @@ export function leave() {
   cancelAnimationFrame(raf);
   input?.setEnabled(false);
   for (const id of ['map-overlay', 'menu-overlay', 'phase-overlay', 'death-fx']) show($(id), false);
+  if (modal?.isOpen()) { modal.close(); ctx.sendQuiet(C2S.MISSION_CANCEL, {}); }
   abilityRoleKey = ''; abilityTargets.clear(); cooldownTotals.clear();
 }
 
@@ -387,6 +547,10 @@ export function render(c) {
   show($('debug-panel'), state.dev);
   // 회의가 끝나 PLAYING으로 돌아오면 서버가 스폰 위치로 옮긴다 → 예측 기록 초기화
   if (world && state.phaseInfo?.prev === PHASE.MEETING_RESULT && state.phase === PHASE.PLAYING) { world.history.length = 0; }
-  if (state.phase !== PHASE.PLAYING) input?.reset();
+  if (state.phase !== PHASE.PLAYING) {
+    input?.reset();
+    modal?.close(); // 회의·종료: 서버가 세션을 닫는다(5단계 회의 시작 시 cancelAllMissionSessions)
+  }
+  if (running) renderMissionList();
   renderPhaseOverlay();
 }

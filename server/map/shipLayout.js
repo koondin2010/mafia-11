@@ -15,7 +15,8 @@
 //  - rooms[].pillars: 방 안 기둥(벽) — 방 기준 상대 좌표 [x, y, w, h]
 //  - rooms[].props: 소품 — 방 기준 상대 좌표. solid: true면 통과 불가(시야는 통과)
 //      색 있는 소품: plant(화분) · planter(화단) · crate(상자, color: 'orange'|'blue'|'green') · barrel(드럼통) · tank(배양 탱크)
-//  - rooms[].missionSpots: 미션 지점(방 기준 상대 타일). theme.js에서 이 방에 속한 미션이 순서대로 배치된다
+//  - rooms[].stations: 미션 단계 지점 { "<missionId>:<stepIndex>": [x, y] } (방 기준 상대 타일).
+//      theme.js의 모든 미션 단계마다 정확히 하나, 그 단계의 roomId 방 안에 있어야 한다. 지점은 밟고 지나갈 수 있다(막지 않음)
 //  - corridors: 복도 직사각형(절대 좌표). 방과 겹치게 그어 연결한다. 폭은 최소 3
 //  - 고친 뒤 `npm run validate-map` 으로 검증 (도달 가능성, 벽 위 오브젝트, 통로 폭, 선체 밖 바닥 등)
 
@@ -47,7 +48,7 @@ export default {
         { kind: 'pipe', x: 1, y: 10, w: 12, h: 1 },
         { kind: 'barrel', x: 11, y: 9, w: 1, h: 1, solid: true },
       ],
-      missionSpots: [[3, 8], [10, 6]],
+      stations: { 'reactor_coolant:0': [3, 8], 'reactor_core:0': [10, 6] },
     },
     {
       id: 'power', rect: { x: 29, y: 9, w: 12, h: 11 }, cut: 2, tint: '#9AAE4A',
@@ -58,7 +59,7 @@ export default {
         { kind: 'plant', x: 1, y: 3, w: 1, h: 1, solid: true },
         { kind: 'pipe', x: 1, y: 9, w: 6, h: 1 },
       ],
-      missionSpots: [[5, 5]],
+      stations: { 'power_reroute:0': [5, 5] },
     },
     {
       id: 'galley', rect: { x: 44, y: 7, w: 14, h: 12 }, cut: 2, tint: '#C2734A',
@@ -71,7 +72,7 @@ export default {
         { kind: 'plant', x: 12, y: 1, w: 1, h: 1, solid: true },
         { kind: 'plant', x: 1, y: 10, w: 1, h: 1, solid: true },
       ],
-      missionSpots: [[7, 5]],
+      stations: { 'water_recycle:0': [7, 5], 'galley_ration:0': [6, 9] },
     },
     {
       id: 'comms', rect: { x: 61, y: 4, w: 10, h: 10 }, cut: 2, tint: '#4A9AC2',
@@ -80,7 +81,7 @@ export default {
         { kind: 'console', x: 6, y: 1, w: 3, h: 1, solid: true },
         { kind: 'crate', x: 7, y: 7, w: 1, h: 1, solid: true, color: 'blue' },
       ],
-      missionSpots: [[5, 5]],
+      stations: { 'antenna_align:0': [5, 5], 'route_update:1': [2, 6] },
     },
     {
       id: 'lounge', rect: { x: 72, y: 11, w: 13, h: 9 }, cut: 3, tint: '#6A7FD0',
@@ -91,7 +92,7 @@ export default {
         { kind: 'plant', x: 11, y: 5, w: 1, h: 1, solid: true },
         { kind: 'plant', x: 4, y: 7, w: 1, h: 1, solid: true },
       ],
-      missionSpots: [[6, 5]],
+      stations: { 'asteroid_scan:0': [6, 5] },
     },
 
     /* ── 가운데 ── */
@@ -105,7 +106,7 @@ export default {
         { kind: 'barrel', x: 6, y: 14, w: 1, h: 1, solid: true },
         { kind: 'barrel', x: 7, y: 14, w: 1, h: 1, solid: true },
       ],
-      missionSpots: [[8, 8]],
+      stations: { 'thruster_tune:0': [8, 8], 'fuel_transfer:1': [10, 3] },
     },
     {
       id: 'security', rect: { x: 21, y: 26, w: 12, h: 12 }, cut: 2, tint: '#8A5AC2',
@@ -115,7 +116,7 @@ export default {
         { kind: 'locker', x: 1, y: 10, w: 2, h: 1, solid: true },
         { kind: 'plant', x: 10, y: 9, w: 1, h: 1, solid: true },
       ],
-      missionSpots: [[8, 8]],
+      stations: { 'camera_reboot:0': [8, 8], 'security_wiring:0': [9, 3] },
     },
     {
       id: 'hub', rect: { x: 40, y: 24, w: 20, h: 16 }, cut: 3, tint: '#C29A4A',
@@ -127,7 +128,7 @@ export default {
         { kind: 'plant', x: 2, y: 12, w: 1, h: 1, solid: true },
         { kind: 'crate', x: 16, y: 1, w: 1, h: 1, solid: true, color: 'orange' },
       ],
-      missionSpots: [[15, 4]],
+      stations: { 'hub_diagnostics:0': [15, 4] },
     },
     {
       id: 'bridge', rect: { x: 78, y: 25, w: 16, h: 14 }, cut: 5, tint: '#4AB0C2',
@@ -137,7 +138,7 @@ export default {
         { kind: 'table', x: 7, y: 6, w: 2, h: 2, solid: true },
         { kind: 'plant', x: 12, y: 11, w: 1, h: 1, solid: true },
       ],
-      missionSpots: [[10, 3], [10, 10]],
+      stations: { 'nav_upload:0': [10, 3], 'helm_wiring:0': [10, 10], 'route_update:0': [4, 10] },
     },
 
     /* ── 아래 ── */
@@ -149,7 +150,7 @@ export default {
         { kind: 'barrel', x: 10, y: 2, w: 1, h: 1, solid: true },
         { kind: 'barrel', x: 11, y: 3, w: 1, h: 1, solid: true },
       ],
-      missionSpots: [[6, 3], [5, 9]],
+      stations: { 'fuel_pressure:0': [6, 3], 'fuel_transfer:0': [5, 9] },
     },
     {
       id: 'oxygen', rect: { x: 25, y: 44, w: 11, h: 11 }, cut: 2, tint: '#5AC27A',
@@ -159,7 +160,7 @@ export default {
         { kind: 'tank', x: 7, y: 1, w: 2, h: 2, solid: true },
         { kind: 'plant', x: 1, y: 1, w: 1, h: 1, solid: true },
       ],
-      missionSpots: [[4, 4]],
+      stations: { 'oxygen_filter:0': [4, 4] },
     },
     {
       id: 'cargo', rect: { x: 39, y: 45, w: 17, h: 13 }, cut: 2, tint: '#B08A5A',
@@ -173,7 +174,7 @@ export default {
         { kind: 'crate', x: 3, y: 10, w: 2, h: 2, solid: true, color: 'orange' },
         { kind: 'barrel', x: 15, y: 1, w: 1, h: 1, solid: true },
       ],
-      missionSpots: [[9, 4]],
+      stations: { 'cargo_secure:0': [9, 4], 'sample_storage:1': [10, 7] },
     },
     {
       id: 'medbay', rect: { x: 59, y: 44, w: 12, h: 10 }, cut: 2, tint: '#4AC2A8',
@@ -183,7 +184,7 @@ export default {
         { kind: 'console', x: 9, y: 6, w: 2, h: 2, solid: true },
         { kind: 'plant', x: 10, y: 1, w: 1, h: 1, solid: true },
       ],
-      missionSpots: [[5, 6]],
+      stations: { 'sample_analyze:0': [5, 6], 'sample_storage:0': [2, 7] },
     },
     {
       id: 'armory', rect: { x: 74, y: 42, w: 11, h: 10 }, cut: 2, tint: '#C24A6A',
@@ -193,7 +194,7 @@ export default {
         { kind: 'barrel', x: 9, y: 7, w: 1, h: 1, solid: true },
         { kind: 'crate', x: 1, y: 7, w: 1, h: 1, solid: true, color: 'green' },
       ],
-      missionSpots: [[2, 5]],
+      stations: { 'shield_calibrate:0': [2, 5] },
     },
     {
       id: 'airlock', rect: { x: 64, y: 55, w: 10, h: 7 }, cut: 2, tint: '#8A93A3',
@@ -201,7 +202,7 @@ export default {
         { kind: 'locker', x: 2, y: 6, w: 3, h: 1, solid: true },
         { kind: 'door', x: 9, y: 2, w: 1, h: 3 },
       ],
-      missionSpots: [[6, 3]],
+      stations: { 'airlock_seal:0': [6, 3], 'airlock_suit:0': [3, 3] },
     },
   ],
 

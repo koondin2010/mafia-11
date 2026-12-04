@@ -1,16 +1,22 @@
 // 개발용 봇: 방에 들어가 준비하고, 게임이 시작되면 돌아다닌다.
-//   node tools/botClient.js --room ABCD --count 6 [--url ws://localhost:3000/ws] [--aggressive]
+//   node tools/botClient.js --room ABCD --count 6 [--url ws://localhost:3000/ws] [--aggressive] [--missions]
 //   node tools/botClient.js --create --count 7 --aggressive   ← 봇 1이 방을 만들고 모두 준비되면 시작 (브라우저 없이 끝까지)
+//   node tools/botClient.js --create --count 7 --missions     ← 시민 봇이 미션을 전부 풀어 시민 미션 승리까지
 // --aggressive: 마피아 봇은 보이는 시민을 쫓아가 킬(Q)을 시도, 시민 봇은 그냥 배회.
-// 봇은 서버가 보내 주는 정보(스냅샷 시야, 자기 직업 메타)만 쓴다 — 실제 클라와 같은 조건.
+// --missions:   시민 봇은 타일 BFS로 내 현재 단계 스테이션까지 걸어가 미션을 시작 → 받은 퍼즐을 풀어 제출(서버 최소 시간 지킴).
+//               마피아 봇은 가짜 미션 몇 개를 같은 방식으로 "하는 척"한다(서버는 목록만 체크).
+// 봇은 서버가 보내 주는 정보(스냅샷 시야, 자기 직업 메타, 자기 미션 목록·퍼즐)만 쓴다 — 실제 클라와 같은 조건.
 import WebSocket from 'ws';
-import { C2S, S2C, PHASE, WORLD, resolveRangeTiles } from '../shared/constants.js';
+import { C2S, S2C, PHASE, WORLD, DEFAULT_MAP_ID, resolveRangeTiles } from '../shared/constants.js';
+import { makeGrid } from '../shared/physics.js';
 
 const argv = process.argv.slice(2);
 const flag = (k) => argv.includes(`--${k}`);
 const opt = (k, d) => { const i = argv.indexOf(`--${k}`); return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : d; };
 const create = flag('create');
 const aggressive = flag('aggressive');
+const missionsMode = flag('missions');
+const FAKE_LIMIT = 2; // 마피아 봇이 하는 척할 가짜 미션 수
 let room = (opt('room', '') ?? '').toUpperCase();
 const count = Math.min(14, Number(opt('count', 5)));
 const url = opt('url', `ws://localhost:${process.env.PORT ?? 3000}/ws`);
@@ -22,6 +28,51 @@ if (!create && !/^[A-Z]{4}$/.test(room)) {
 const TS = WORLD.TILE;
 const results = { over: false };
 
+/* ───── 맵 + 타일 BFS (미션 모드) ───── */
+let mapData = null;
+async function loadMapData() {
+  if (mapData) return mapData;
+  const http = url.replace(/^ws/, 'http').replace(/\/ws$/, '');
+  const res = await fetch(`${http}/api/map/${DEFAULT_MAP_ID}`);
+  const m = await res.json();
+  mapData = { ...m, grid: makeGrid(m), stationById: new Map(m.stations.map((s) => [s.stationId, s])) };
+  return mapData;
+}
+
+/** 타일 4방향 BFS → 타일 중심 경로(px). ghost면 맵 안 어디든 통과 */
+function findPath(map, fx, fy, tx, ty, ghost) {
+  const W = map.width, H = map.height;
+  const s = Math.floor(fy / TS) * W + Math.floor(fx / TS);
+  const t = Math.floor(ty) * W + Math.floor(tx);
+  const prev = new Int32Array(W * H).fill(-1);
+  prev[s] = s;
+  const q = [s];
+  for (let h = 0; h < q.length; h++) {
+    const c = q[h];
+    if (c === t) break;
+    const cx = c % W, cy = (c / W) | 0;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nx = cx + dx, ny = cy + dy;
+      if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+      const n = ny * W + nx;
+      if (prev[n] !== -1 || (!ghost && map.grid.solid[n] && n !== t)) continue;
+      prev[n] = c; q.push(n);
+    }
+  }
+  if (prev[t] === -1) return null;
+  const path = [];
+  for (let c = t; c !== s; c = prev[c]) path.push({ x: (c % W + 0.5) * TS, y: (((c / W) | 0) + 0.5) * TS });
+  return path.reverse();
+}
+
+/** 공개 퍼즐로 답 만들기 (실제 사람이 화면을 보고 푸는 것과 같은 정보) */
+function solvePuzzle(type, pz) {
+  if (type === 'hold') return { answer: { held: true }, waitMs: pz.durationMs + 150 };
+  if (type === 'wires') return { answer: { pairs: Array.from({ length: pz.count }, (_, i) => [i, pz.right.indexOf(i)]) }, waitMs: 1700 + pz.count * 120 };
+  if (type === 'code') return { answer: { code: pz.code }, waitMs: 900 + pz.length * 200 };
+  return null;
+}
+
 function startBot(i, { host = false, onRoom } = {}) {
   const ws = new WebSocket(url);
   const send = (t, p = {}) => ws.readyState === WebSocket.OPEN && ws.send(JSON.stringify({ t, ...p }));
@@ -29,6 +80,21 @@ function startBot(i, { host = false, onRoom } = {}) {
   let phase = PHASE.LOBBY, seq = 0, dir = { dx: 0, dy: 0 }, nextTurn = 0, last = null, stuck = 0;
   let role = null, teammates = new Set(), settings = null, self = null, others = [], alive = true;
   let detourUntil = 0, lastTry = 0, started = false;
+  // 미션 모드 상태
+  let missions = [], lastAnswer = null, path = null, pathFor = null, inSession = false, startAt = 0, fakeDone = 0, repathAt = 0;
+  const isMafiaBot = () => role?.team === 'mafia';
+  const nextMission = () => {
+    if (!missionsMode || !mapData || !self) return null;
+    if (isMafiaBot() && fakeDone >= FAKE_LIMIT) return null;
+    let best = null, bd = Infinity;
+    for (const m of missions) {
+      if (m.done || !m.stationId) continue;
+      const st = mapData.stationById.get(m.stationId);
+      const d = Math.hypot(st.x * TS - self.x, st.y * TS - self.y);
+      if (d < bd) { bd = d; best = { m, st }; }
+    }
+    return best;
+  };
   const killAbility = () => role?.abilities?.find((a) => a.target === 'nearbyPlayer');
   const pick = () => {
     const a = Math.random() * Math.PI * 2;
@@ -56,8 +122,29 @@ function startBot(i, { host = false, onRoom } = {}) {
         teammates = new Set(m.teammates.map((t) => t.id));
         if (aggressive) console.log(`${name}: ${role.name}`);
         break;
-      case S2C.PHASE_CHANGE: phase = m.phase; break;
-      case S2C.YOU_DIED: alive = false; console.log(`${name} 사망`); break;
+      case S2C.PHASE_CHANGE: phase = m.phase; if (missionsMode) loadMapData().catch((e) => console.log('맵 실패', e.message)); break;
+      case S2C.YOU_DIED: alive = false; inSession = false; path = null; console.log(`${name} 사망`); break;
+      case S2C.MISSION_ASSIGNED:
+      case S2C.MISSION_LIST_UPDATE:
+        missions = m.list; path = null;
+        break;
+      case S2C.MISSION_PUZZLE: {
+        inSession = true;
+        const sol = solvePuzzle(m.type, m.puzzle);
+        if (!sol) { send(C2S.MISSION_CANCEL); inSession = false; break; }
+        lastAnswer = sol.answer;
+        setTimeout(() => send(C2S.MISSION_SUBMIT, { answer: sol.answer }), sol.waitMs);
+        break;
+      }
+      case S2C.MISSION_RESULT:
+        if (m.stage === 'start') { inSession = false; path = null; break; }
+        if (m.ok) {
+          inSession = false;
+          if (isMafiaBot() && m.missionDone) fakeDone += 1;
+          if (m.missionDone && missionsMode) console.log(`${name}: 미션 완료 ${m.missionId}`);
+        } else if (m.closed) inSession = false;
+        else if (m.reason === 'tooFast') setTimeout(() => inSession && send(C2S.MISSION_SUBMIT, { answer: lastAnswer }), 300);
+        break;
       case S2C.ABILITY_DENIED: break;
       case S2C.GAME_OVER:
         if (!results.over) {
@@ -72,7 +159,7 @@ function startBot(i, { host = false, onRoom } = {}) {
         // 벽에 막혀 제자리면 방향을 바꾼다
         if (last && Math.hypot(m.self.x - last.x, m.self.y - last.y) < 0.5 && (dir.dx || dir.dy)) stuck += 1; else stuck = 0;
         last = m.self; self = m.self; others = m.others;
-        if (stuck > 4) { pick(); stuck = 0; detourUntil = Date.now() + 1200; }
+        if (stuck > 4 && !(missionsMode && path)) { pick(); stuck = 0; detourUntil = Date.now() + 1200; }
         break;
       default:
     }
@@ -82,6 +169,7 @@ function startBot(i, { host = false, onRoom } = {}) {
   setInterval(() => {
     if (phase !== PHASE.PLAYING) return;
     const ka = aggressive && alive ? killAbility() : null;
+    let chasing = false;
     if (ka && self && Date.now() > detourUntil) {
       // 보이는 비동료 중 가장 가까운 대상을 쫓는다 (서버가 시야 안만 보내므로 정당한 정보)
       let best = null, bd = Infinity;
@@ -91,6 +179,7 @@ function startBot(i, { host = false, onRoom } = {}) {
         if (d < bd) { bd = d; best = o; }
       }
       if (best) {
+        chasing = true;
         dir = { dx: (best.x - self.x) / bd, dy: (best.y - self.y) / bd };
         nextTurn = Date.now() + 600;
         const range = resolveRangeTiles(ka.range, settings) * TS;
@@ -100,7 +189,27 @@ function startBot(i, { host = false, onRoom } = {}) {
         }
       }
     }
-    if (Date.now() > nextTurn) pick();
+    if (inSession) return; // 미션 중엔 이동 정지(서버도 멈춘다)
+    const goal = !chasing && Date.now() > detourUntil ? nextMission() : null;
+    if (goal && self) {
+      const gx = goal.st.x * TS, gy = goal.st.y * TS;
+      const d = Math.hypot(gx - self.x, gy - self.y);
+      if (d <= TS * 1.1) {
+        // 도착: 미션 시작 (응답 기다리는 동안 재전송은 1초 간격)
+        if (Date.now() - startAt > 1000) { startAt = Date.now(); send(C2S.MISSION_START, { missionId: goal.m.missionId }); }
+        return;
+      }
+      if (stuck > 10) { pick(); stuck = 0; path = null; detourUntil = Date.now() + 500; } // 다른 사람에게 막힘 → 잠깐 비켜 간다
+      else if (!path || pathFor !== goal.m.stationId || (stuck > 3 && Date.now() > repathAt)) {
+        path = findPath(mapData, self.x, self.y, goal.st.x, goal.st.y, !alive);
+        pathFor = goal.m.stationId; repathAt = Date.now() + 800; stuck = 0;
+      }
+      while (path?.length && Math.hypot(path[0].x - self.x, path[0].y - self.y) < 6) path.shift();
+      const wp = path?.length ? path[0] : { x: gx, y: gy };
+      const len = Math.hypot(wp.x - self.x, wp.y - self.y) || 1;
+      dir = { dx: (wp.x - self.x) / len, dy: (wp.y - self.y) / len };
+      nextTurn = Date.now() + 500;
+    } else if (Date.now() > nextTurn) pick();
     if (!dir.dx && !dir.dy) return; // 실제 클라처럼 멈춰 있으면 보내지 않음
     seq += 1;
     send(C2S.INPUT, { seq, dx: +dir.dx.toFixed(3), dy: +dir.dy.toFixed(3) });
@@ -111,7 +220,7 @@ if (create) {
   startBot(0, {
     host: true,
     onRoom: (code) => {
-      console.log(`방 ${code} 생성 — 봇 ${count}명 (${url})${aggressive ? ' · aggressive' : ''}`);
+      console.log(`방 ${code} 생성 — 봇 ${count}명 (${url})${aggressive ? ' · aggressive' : ''}${missionsMode ? ' · missions' : ''}`);
       for (let i = 1; i < count; i++) setTimeout(() => startBot(i), i * 120);
     },
   });

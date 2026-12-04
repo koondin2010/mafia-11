@@ -38,6 +38,14 @@
   --map-prop: #5C6168;
   --map-prop-edge: #7D838B;
   --map-prop-dark: #35383D;
+  --splat: #6FD14F; /* 킬 연출: 초록 체액(외계 생명체 느낌) */
+  --splat-dark: #3E8F2C;
+  /* 배선 미니게임: 색 + 기호(색약 대비)로 구분 */
+  --wire-1: #D94F4F;
+  --wire-2: #4A7FB5;
+  --wire-3: #D9A441;
+  --wire-4: #5E9A5A;
+  --wire-5: #A47BC9;
   --map-crate: #C98A3E; /* 상자: 주황 · 파랑 · 초록 */
   --map-crate-edge: #E3A85E;
   --map-crate-blue: #4A7FB5;

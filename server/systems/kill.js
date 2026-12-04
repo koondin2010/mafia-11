@@ -6,16 +6,18 @@ import { KILL, resolveSecondsMs } from '../../shared/constants.js';
 import { callRoleHook } from '../roles/index.js';
 import { setCooldown } from './abilities.js';
 import { checkGameEnd } from './gameEnd.js';
+import { cancelMissionSession } from './missions.js';
 
 /** 사망 처리(원인 무관): 유령 전환 + 시체. 킬 외에 나중에 추방 등에서도 쓸 수 있다 */
 export function killPlayer(game, victim, { createBody = true } = {}) {
+  cancelMissionSession(game, victim, 'died'); // 진행 중이던 미션은 취소 (유령이 되어 다시 할 수 있다)
   victim.alive = false;
   victim.ghost = true;
   victim.moving = false;
   let body = null;
   if (createBody) {
     // 피해자의 직전 위치는 이미 통과 가능한 지점이므로 그대로 쓴다
-    body = { id: `b${++game.bodySeq}`, playerId: victim.id, color: victim.color, x: victim.x, y: victim.y, roomId: victim.roomId };
+    body = { id: `b${++game.bodySeq}`, playerId: victim.id, color: victim.color, x: victim.x, y: victim.y, roomId: victim.roomId, createdAt: game.now() };
     game.bodies.push(body);
   }
   game.emit('death', { playerId: victim.id });

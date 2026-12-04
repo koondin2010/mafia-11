@@ -45,6 +45,13 @@
           </div>
           <span class="field-error" id="code-error"></span>
         </div>
+        <div class="field room-list-field">
+          <div class="room-list-head">
+            <span class="field-label">열린 방</span>
+            <button id="btn-rooms-refresh" type="button" class="btn btn-secondary btn-sm">새로고침</button>
+          </div>
+          <ul id="room-list" class="room-list" aria-live="polite"></ul>
+        </div>
       </form>
       <div class="corner-tools">
         <button class="icon-btn" data-action="fullscreen" aria-label="전체화면" data-icon="fullscreen"></button>
@@ -123,10 +130,17 @@
       <div class="hud" id="hud">
         <div class="hud-tl">
           <span id="hud-room" class="hud-chip hud-room"></span>
+          <div id="mission-list" class="mission-list hidden">
+            <button type="button" id="mission-list-toggle" class="mission-list-head" aria-expanded="true">
+              <span>미션</span><span id="mission-list-count" class="num"></span><span class="mission-list-caret" aria-hidden="true"></span>
+            </button>
+            <ul id="mission-list-items" class="mission-list-items"></ul>
+            <p id="mission-list-ghost" class="mission-list-note hidden">유령 상태에서도 미션을 계속할 수 있어요</p>
+          </div>
         </div>
         <div class="hud-tc">
           <div id="hud-missions" class="hud-chip hud-missions hidden">
-            <span class="field-label">미션</span><div class="bar"><div class="bar-fill"></div></div>
+            <span class="field-label">미션 진행</span><div class="bar"><div class="bar-fill" id="mission-bar-fill"></div></div><span id="mission-pct" class="num mission-pct">0%</span>
           </div>
           <div id="hud-emergency" class="hud-chip hidden"></div>
           <div id="hud-phase" class="hud-chip hud-phase hidden"></div>
@@ -196,6 +210,22 @@
               <button class="btn btn-secondary btn-sm" data-debug="winCitizen">시민 승리</button>
             </div>
           </div>
+        </div>
+      </div>
+
+      <!-- 미션 미니게임 (어두운 배경, blur 없음) -->
+      <div id="mission-overlay" class="overlay mission-overlay hidden">
+        <div class="panel mission-panel" role="dialog" aria-modal="true" aria-labelledby="mission-name">
+          <div class="mission-info">
+            <p id="mission-room" class="field-label"></p>
+            <h2 id="mission-name"></h2>
+            <p id="mission-desc" class="mission-desc"></p>
+            <p id="mission-step" class="mission-step num"></p>
+            <p id="mission-status" class="mission-status" aria-live="polite"></p>
+            <p class="hint mission-esc">닫기: Esc</p>
+          </div>
+          <div id="mission-body" class="mission-body"></div>
+          <button class="icon-btn mission-close" id="btn-mission-close" aria-label="미션 닫기 (Esc)" data-icon="close"></button>
         </div>
       </div>
 

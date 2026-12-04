@@ -1,7 +1,7 @@
 // 타이틀: 좌측 로고/설명, 우측 닉네임 + 방 만들기 + 4칸 코드 입장.
 import { C2S, LIMITS } from '/shared/constants.js';
 import { themeSummary } from '/shared/theme.js';
-import { $ } from '../dom.js';
+import { $, el } from '../dom.js';
 
 const NAME_KEY = 'mafia11.name';
 const len = (s) => [...s].length;
@@ -57,6 +57,8 @@ function setupCodeBoxes(onComplete) {
 }
 
 export function init(ctx) {
+  ctxRef = ctx;
+  $('btn-rooms-refresh').addEventListener('click', refreshRooms);
   $('title-theme').textContent = themeSummary();
   $('name-input').value = localStorage.getItem(NAME_KEY) ?? '';
   $('title-form').addEventListener('submit', (e) => e.preventDefault());
@@ -83,7 +85,52 @@ export function init(ctx) {
   $('name-input').addEventListener('input', () => setError('name', ''));
 }
 
+/* ───── 열린 방 목록: 코드를 치지 않고 골라서 입장 ───── */
+
+let ctxRef = null;
+let pollTimer = 0;
+const POLL_MS = 3000;
+
+async function refreshRooms() {
+  const list = $('room-list');
+  let rooms = [];
+  try {
+    const res = await fetch('/api/rooms', { cache: 'no-store' });
+    if (!res.ok) throw new Error();
+    rooms = (await res.json()).rooms ?? [];
+  } catch {
+    list.replaceChildren(el('li', { class: 'room-empty' }, '목록을 불러오지 못했어요'));
+    return;
+  }
+  if (!rooms.length) {
+    list.replaceChildren(el('li', { class: 'room-empty' }, '지금 열린 방이 없어요. 방을 만들어 보세요'));
+    return;
+  }
+  list.replaceChildren(...rooms.map((r) => el('li', {},
+    el('button', {
+      type: 'button', class: 'room-item', disabled: !r.joinable,
+      onclick: () => joinListed(r.code),
+    },
+    el('span', { class: 'room-item-code num' }, r.code),
+    el('span', { class: 'room-item-host' }, `${r.host}의 방`),
+    el('span', { class: 'room-item-count num' }, `${r.players}/${r.max}`),
+    el('span', { class: 'room-item-state' }, r.playing ? '게임 중' : r.joinable ? '입장' : '가득 참')))));
+}
+
+function joinListed(code) {
+  const name = readName();
+  if (!name) return;
+  ctxRef.send(C2S.JOIN_ROOM, { name, code, token: ctxRef.token() });
+}
+
 export function enter() {
   setError('name', '');
   setError('code', '');
+  refreshRooms();
+  clearInterval(pollTimer);
+  pollTimer = setInterval(() => { if (!document.hidden) refreshRooms(); }, POLL_MS);
+}
+
+export function leave() {
+  clearInterval(pollTimer);
 }

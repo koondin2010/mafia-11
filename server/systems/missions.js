@@ -1,0 +1,227 @@
+// 미션 시스템 — 배정 · 세션(서버가 퍼즐과 정답을 쥔다) · 진행도 · 승패 연결.
+// 직업 ID로 분기하지 않는다: 직업 속성 hasMissions(진짜 미션) / fakeMissions(가짜 목록)만 본다.
+//
+// 서버 상태
+//   player.missions        [{ missionId, stepIndex, doneSteps, fake }]  stepIndex = 지금 해야 할 단계(= 끝난 단계 수)
+//   player.missionSession  { missionId, stepIndex, stationId, type, params, secret, startedAt, x, y } | null
+//   game.missionStats      { done, total }  진짜 단계만 센다 (유령이 된 시민 포함, 퇴장자의 미완료분은 total에서 뺀다)
+//
+// 정보 노출 규칙
+//   - 목록 payload는 본인에게만, 진짜/가짜 구분 필드 없음(같은 모양).
+//   - 퍼즐은 publicPuzzle만 보낸다. secret은 서버에만.
+//   - 다른 사람에게는 스냅샷의 busy(세션 중) 하나만 — 진짜/가짜 동일.
+import { MISSION, PHASE, S2C, WORLD } from '../../shared/constants.js';
+import { MISSIONS, getMission, getLocation, stationIdOf } from '../../shared/theme.js';
+import { hasLineOfSight } from '../../shared/physics.js';
+import { randomInt } from 'node:crypto';
+import { callRoleHook } from '../roles/index.js';
+import { getMissionType } from '../missions/index.js';
+import { checkGameEnd } from './gameEnd.js';
+
+const MAX_SAME_ROOM = 2; // 한 사람 배정 안에서 첫 단계 방이 같은 미션은 최대 2개
+
+const randOf = (game) => game.rand ?? ((n) => randomInt(n));
+
+/** 직업 → 'real' | 'fake' | null */
+export function missionKindOf(role) {
+  if (!role) return null;
+  if (role.hasMissions) return 'real';
+  const fake = role.fakeMissions ?? !role.hasMissions;
+  return fake ? 'fake' : null;
+}
+
+/** 서로 다른 미션 count개 (첫 단계 방 쏠림 제한). 풀보다 많이 요구하면 풀 크기로 보정 */
+export function pickMissions(count, rand, pool = MISSIONS) {
+  const n = Math.min(count, pool.length);
+  const order = pool.map((m) => m.id);
+  for (let i = order.length - 1; i > 0; i--) { const j = rand(i + 1); [order[i], order[j]] = [order[j], order[i]]; }
+  const picked = [];
+  const perRoom = new Map();
+  for (const id of order) {
+    if (picked.length >= n) break;
+    const room = getMission(id).steps[0].roomId;
+    if ((perRoom.get(room) ?? 0) >= MAX_SAME_ROOM) continue;
+    picked.push(id);
+    perRoom.set(room, (perRoom.get(room) ?? 0) + 1);
+  }
+  // 제한 때문에 모자라면(풀이 작을 때) 나머지를 채운다
+  for (const id of order) { if (picked.length >= n) break; if (!picked.includes(id)) picked.push(id); }
+  return picked;
+}
+
+/** PLAYING 첫 진입 시 1회: 배정 + 진행도 초기화 + 각자에게 missionAssigned */
+export function assignMissions(game) {
+  const rand = randOf(game);
+  const count = game.settings.missionsPerPlayer;
+  let total = 0;
+  for (const p of game.players.values()) {
+    const kind = missionKindOf(game.getRoleOf(p));
+    p.missions = [];
+    p.missionSession = null;
+    p.missionStarts = [];
+    if (!kind) continue;
+    for (const missionId of pickMissions(count, rand)) {
+      p.missions.push({ missionId, stepIndex: 0, doneSteps: 0, fake: kind === 'fake' });
+      if (kind === 'real') total += getMission(missionId).steps.length;
+    }
+  }
+  game.missionStats = { done: 0, total };
+  game.meetingProgress = { done: 0, total };
+  for (const p of game.players.values()) sendTo(game, p, { t: S2C.MISSION_ASSIGNED, list: publicList(p) });
+}
+
+/** 클라로 가는 내 목록 — 진짜/가짜 모두 같은 필드 구성 */
+export function publicList(player) {
+  return (player.missions ?? []).map((e) => {
+    const m = getMission(e.missionId);
+    const done = e.stepIndex >= m.steps.length;
+    const step = done ? null : m.steps[e.stepIndex];
+    return {
+      missionId: m.id,
+      name: m.name,
+      desc: m.desc,
+      stepIndex: Math.min(e.stepIndex, m.steps.length - 1),
+      stepCount: m.steps.length,
+      doneSteps: e.doneSteps,
+      done,
+      stationId: step ? stationIdOf(m.id, e.stepIndex) : null,
+      roomId: (step ?? m.steps[m.steps.length - 1]).roomId,
+      roomName: getLocation((step ?? m.steps[m.steps.length - 1]).roomId)?.name ?? '',
+    };
+  });
+}
+
+function sendTo(game, player, msg) {
+  game.emit('private', { playerId: player.id, msg });
+}
+
+function stationOf(game, stationId) {
+  return game.map.objects.find((o) => o.stationId === stationId) ?? null;
+}
+
+/* ───────── 세션 ───────── */
+
+/**
+ * missionStart 검증 → 퍼즐 생성. 실패 시 { ok:false, reason }.
+ * reason: phase | noPlayer | rate | busy | notAssigned | done | range | blocked
+ */
+export function startMission(game, playerId, { missionId } = {}) {
+  const now = game.now();
+  const p = game.getPlayer(playerId);
+  if (!p || !p.connected) return { ok: false, reason: 'noPlayer' };
+  if (game.phase !== PHASE.PLAYING) return { ok: false, reason: 'phase' };
+  // 레이트리밋: 초당 START_PER_SEC회
+  p.missionStarts = (p.missionStarts ?? []).filter((t) => now - t < 1000);
+  if (p.missionStarts.length >= MISSION.START_PER_SEC) return { ok: false, reason: 'rate' };
+  p.missionStarts.push(now);
+  if (p.missionSession) return { ok: false, reason: 'busy' };
+  const entry = p.missions?.find((e) => e.missionId === missionId);
+  if (!entry) return { ok: false, reason: 'notAssigned' };
+  const mission = getMission(missionId);
+  if (entry.stepIndex >= mission.steps.length) return { ok: false, reason: 'done' };
+  const step = mission.steps[entry.stepIndex];
+  const stationId = stationIdOf(missionId, entry.stepIndex);
+  const st = stationOf(game, stationId);
+  if (!st) return { ok: false, reason: 'notAssigned' };
+  const sx = st.x * WORLD.TILE, sy = st.y * WORLD.TILE;
+  if (Math.hypot(p.x - sx, p.y - sy) > MISSION.STATION_RANGE_TILES * WORLD.TILE) return { ok: false, reason: 'range' };
+  // 살아있으면 벽 너머 불가. 유령은 벽을 통과하므로 시선 검사 없음
+  if (p.alive && !hasLineOfSight(game.grid, p.x, p.y, sx, sy)) return { ok: false, reason: 'blocked' };
+
+  const type = getMissionType(step.type);
+  const { publicPuzzle, secret } = type.generate(step.params, randOf(game));
+  p.missionSession = { missionId, stepIndex: entry.stepIndex, stationId, type: step.type, params: step.params, secret, startedAt: now, x: sx, y: sy };
+  // 세션 중엔 이동 정지: 대기 중인 입력은 버리고 ack (클라는 서버 위치로 맞춘다)
+  p.inputQueue.length = 0;
+  p.lastSeq = p.lastQueuedSeq;
+  p.moveBudget = 0;
+  p.moving = false;
+  sendTo(game, p, { t: S2C.MISSION_PUZZLE, missionId, stepIndex: entry.stepIndex, type: step.type, puzzle: publicPuzzle });
+  return { ok: true };
+}
+
+/**
+ * missionSubmit. 성공 시 단계 완료 처리.
+ * reason: noSession | phase | range | wrong | tooFast
+ * closed: true면 세션이 끝났다(클라가 모달을 닫는다)
+ */
+export function submitMission(game, playerId, { answer } = {}) {
+  const now = game.now();
+  const p = game.getPlayer(playerId);
+  const s = p?.missionSession;
+  if (!s) return { ok: false, reason: 'noSession', closed: true };
+  if (game.phase !== PHASE.PLAYING) { endSession(p); return { ok: false, reason: 'phase', closed: true }; }
+  if (Math.hypot(p.x - s.x, p.y - s.y) > (MISSION.STATION_RANGE_TILES + MISSION.SUBMIT_SLACK_TILES) * WORLD.TILE) {
+    endSession(p);
+    return { ok: false, reason: 'range', closed: true };
+  }
+  const type = getMissionType(s.type);
+  if (!type.check(s.secret, answer)) return { ok: false, reason: 'wrong' }; // 같은 세션에서 재시도(코드 유지)
+  if (now - s.startedAt < type.minMs(s.params)) return { ok: false, reason: 'tooFast' };
+
+  const entry = p.missions.find((e) => e.missionId === s.missionId);
+  endSession(p);
+  if (!entry || entry.stepIndex !== s.stepIndex) return { ok: false, reason: 'noSession', closed: true };
+  entry.stepIndex += 1;
+  entry.doneSteps += 1;
+  const missionDone = entry.stepIndex >= getMission(entry.missionId).steps.length;
+  const result = { ok: true, closed: true, missionId: entry.missionId, stepIndex: s.stepIndex, missionDone };
+  sendTo(game, p, { t: S2C.MISSION_RESULT, ...result });
+  sendTo(game, p, { t: S2C.MISSION_LIST_UPDATE, list: publicList(p) });
+  if (!entry.fake) {
+    // 진짜 단계 완료만 진행도·훅·승패에 반영 (가짜는 목록만 체크)
+    game.missionStats.done += 1;
+    callRoleHook(p.roleId, 'onMissionComplete', game.ctxFor(p, { missionId: entry.missionId, stepIndex: s.stepIndex, missionDone }));
+    checkGameEnd(game);
+  }
+  return result;
+}
+
+function endSession(p) {
+  if (p) p.missionSession = null;
+}
+
+/** 세션 취소 (missionCancel · 연결 끊김 · 사망 · 타임아웃 · 회의). 열려 있었으면 본인에게 closed 알림 */
+export function cancelMissionSession(game, player, reason = 'cancelled', { notify = true } = {}) {
+  if (!player?.missionSession) return false;
+  player.missionSession = null;
+  if (notify) sendTo(game, player, { t: S2C.MISSION_RESULT, ok: false, reason, closed: true });
+  return true;
+}
+
+/** 5단계 회의 시작에서 호출: 모든 세션 강제 종료 */
+export function cancelAllMissionSessions(game, reason = 'meeting') {
+  for (const p of game.players.values()) cancelMissionSession(game, p, reason);
+}
+
+/** 매 틱: 타임아웃된 세션 정리 */
+export function tickMissionSessions(game, now = game.now()) {
+  for (const p of game.players.values()) {
+    if (p.missionSession && now - p.missionSession.startedAt >= MISSION.SESSION_TIMEOUT_MS) cancelMissionSession(game, p, 'timeout');
+  }
+}
+
+/** 퇴장: 진짜 미션의 미완료 단계만 total에서 뺀다(완료분은 유지). 호출 뒤 checkGameEnd는 부르는 쪽에서 */
+export function removePlayerMissions(game, player) {
+  if (!game.missionStats || !player?.missions) return;
+  for (const e of player.missions) {
+    if (e.fake) continue;
+    const remaining = getMission(e.missionId).steps.length - e.stepIndex;
+    game.missionStats.total -= Math.max(0, remaining);
+  }
+  player.missions = [];
+  player.missionSession = null;
+}
+
+/** 5단계 회의 시작에서 호출(missionBarMode = 'meeting'): 회의 시점 진행도를 고정 */
+export function snapshotProgressForMeeting(game) {
+  game.meetingProgress = { ...(game.missionStats ?? { done: 0, total: 0 }) };
+}
+
+/** 스냅샷에 넣을 진행도 (설정에 따라). undefined면 넣지 않는다 */
+export function progressForSnapshot(game) {
+  const mode = game.settings.missionBarMode ?? 'always';
+  if (mode === 'hidden') return undefined;
+  if (mode === 'meeting') return { ...(game.meetingProgress ?? { done: 0, total: game.missionStats?.total ?? 0 }) };
+  return { ...(game.missionStats ?? { done: 0, total: 0 }) };
+}

@@ -4,7 +4,7 @@ import { buildMap, T, roomIdAt, serializeMap } from '../server/map/buildMap.js';
 import { validateMap } from '../server/map/validateMap.js';
 import { getMap } from '../server/map/index.js';
 import shipLayout from '../server/map/shipLayout.js';
-import { LOCATIONS, MISSIONS } from '../shared/theme.js';
+import { LOCATIONS, allSteps } from '../shared/theme.js';
 import { WORLD } from '../shared/constants.js';
 
 const clone = () => JSON.parse(JSON.stringify(shipLayout));
@@ -17,10 +17,17 @@ test('우주선 맵: 100×64, 검증 통과', () => {
   assert.deepEqual(r.errors, []);
 });
 
-test('⑤ 장소 15곳 전부 + 미션 지점 전부 배치', () => {
+test('⑤⑥ 장소 15곳 전부 + 미션 단계 지점이 단계마다 그 방에 하나씩', () => {
   const map = getMap('ship');
   assert.deepEqual(map.rooms.map((r) => r.id).sort(), LOCATIONS.map((l) => l.id).sort());
-  for (const m of MISSIONS) assert.ok(map.objects.some((o) => o.missionId === m.id && o.roomId === m.locationId), m.id);
+  for (const st of allSteps()) {
+    const found = map.objects.filter((o) => o.stationId === st.stationId);
+    assert.equal(found.length, 1, st.stationId);
+    assert.equal(found[0].roomId, st.roomId, st.stationId);
+  }
+  const ser = serializeMap(map);
+  assert.equal(ser.stations.length, allSteps().length);
+  assert.deepEqual(Object.keys(ser.stations[0]).sort(), ['missionId', 'roomId', 'stationId', 'stepIndex', 'type', 'x', 'y']);
   assert.ok(map.objects.some((o) => o.id === 'emergency' && o.type === 'emergency' && o.roomId === 'hub'));
 });
 
@@ -54,10 +61,21 @@ test('① 막힌 방이 있으면 검증 실패', () => {
 test('② 미션 지점이 소품 위면 검증 실패', () => {
   const l = clone();
   const reactor = l.rooms.find((r) => r.id === 'reactor');
-  reactor.missionSpots[0] = [6, 5]; // 반응로 코어(소품) 위
+  reactor.stations['reactor_coolant:0'] = [6, 5]; // 반응로 코어(소품) 위
   const r = validateMap(buildMap(l));
   assert.equal(r.ok, false);
   assert.ok(r.errors.some((e) => e.startsWith('②')));
+});
+
+test('⑥ 미션 단계 지점이 빠지거나 다른 방에 있으면 실패', () => {
+  const l = clone();
+  delete l.rooms.find((r) => r.id === 'engine').stations['fuel_transfer:1'];
+  const r1 = validateMap(buildMap(l));
+  assert.ok(r1.errors.some((e) => e.startsWith('⑥') && e.includes('fuel_transfer:1')));
+  const l2 = clone();
+  l2.rooms.find((r) => r.id === 'oxygen').stations['fuel_pressure:0'] = [6, 6];
+  const r2 = validateMap(buildMap(l2));
+  assert.equal(r2.ok, false);
 });
 
 test('③ 허브가 중앙이 아니면 실패', () => {

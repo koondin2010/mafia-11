@@ -35,9 +35,14 @@ app.get('/api/map/:id', (req, res) => {
   res.json(map);
 });
 
+const lobby = new Lobby({ dev: DEV });
+app.get('/api/rooms', (_req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json({ rooms: lobby.listOpenRooms() });
+});
+
 const server = http.createServer(app);
 const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 8 * 1024 });
-const lobby = new Lobby({ dev: DEV });
 attachNet(wss, lobby);
 
 server.listen(PORT, () => {

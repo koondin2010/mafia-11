@@ -100,6 +100,9 @@ export class Lobby {
       [C2S.DEBUG]: this.debug,
       [C2S.INPUT]: this.input,
       [C2S.USE_ABILITY]: this.useAbility,
+      [C2S.MISSION_START]: this.missionStart,
+      [C2S.MISSION_SUBMIT]: this.missionSubmit,
+      [C2S.MISSION_CANCEL]: this.missionCancel,
     };
   }
 
@@ -210,6 +213,28 @@ export class Lobby {
 
   systemChat(room, text) {
     this.pushChat(room, { system: true, text });
+  }
+
+  /**
+   * 타이틀 화면의 "열린 방" 목록 (GET /api/rooms). 방 코드·방장 이름·인원·상태만 — 직업/게임 정보 없음.
+   * 대기 중인 방을 먼저, 그다음 게임 중인 방(입장 불가 표시용).
+   */
+  listOpenRooms() {
+    const out = [];
+    for (const room of this.rooms.values()) {
+      if (!room.players.size) continue;
+      const host = room.players.get(room.hostId);
+      out.push({
+        code: room.code,
+        host: host?.name ?? '',
+        players: room.players.size,
+        max: room.settings.maxPlayers,
+        joinable: room.phase === PHASE.LOBBY && room.players.size < room.settings.maxPlayers,
+        playing: room.phase !== PHASE.LOBBY,
+      });
+    }
+    out.sort((a, b) => Number(b.joinable) - Number(a.joinable) || b.players - a.players);
+    return out.slice(0, 30);
   }
 
   /* ───── 방 생성/입장/퇴장 ───── */
@@ -439,6 +464,31 @@ export class Lobby {
     const r = game.useAbility(client.id, msg);
     if (!r.ok) client.send({ t: S2C.ABILITY_DENIED, id: msg.id, reason: r.reason });
     return r.ok;
+  }
+
+  /* ───── 미션 (검증·판정은 systems/missions.js) ───── */
+
+  missionStart(client, msg) {
+    const game = this.roomOf(client)?.game;
+    if (!game) return false;
+    const r = game.startMission(client.id, { missionId: msg.missionId });
+    if (!r.ok) client.send({ t: S2C.MISSION_RESULT, ok: false, reason: r.reason, stage: 'start' });
+    return r.ok;
+  }
+
+  missionSubmit(client, msg) {
+    const game = this.roomOf(client)?.game;
+    if (!game) return false;
+    const r = game.submitMission(client.id, { answer: msg.answer });
+    // 성공 결과는 미션 시스템이 목록 갱신과 함께 보낸다
+    if (!r.ok) client.send({ t: S2C.MISSION_RESULT, ok: false, reason: r.reason, closed: !!r.closed });
+    return r.ok;
+  }
+
+  missionCancel(client) {
+    const game = this.roomOf(client)?.game;
+    if (!game) return false;
+    return game.cancelMission(client.id);
   }
 
   /** 게임 중엔 방장만(방 전체 복귀), 게임 종료 화면에선 누구나 */

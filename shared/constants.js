@@ -19,6 +19,9 @@ export const C2S = Object.freeze({
   DEBUG: 'debug', // 개발 모드 전용 (NODE_ENV !== 'production')
   INPUT: 'input', // { seq, dx, dy } — PLAYING 중 이동 입력. 1개 = 고정 1/30초 분량의 이동 (이동 중에만 초당 30회)
   USE_ABILITY: 'useAbility', // { id, targetId? } — 직업 능력 사용 (최종 판정은 서버)
+  MISSION_START: 'missionStart', // { missionId } — 내 현재 단계 지점에서 미션 시작 (퍼즐은 서버가 만든다)
+  MISSION_SUBMIT: 'missionSubmit', // { answer } — 진행 중인 세션에 답 제출
+  MISSION_CANCEL: 'missionCancel', // {} — 진행 중인 세션 취소
 });
 
 /** 서버 → 클라이언트 */
@@ -30,10 +33,14 @@ export const S2C = Object.freeze({
   ROLE_REVEAL: 'roleReveal',
   PHASE_CHANGE: 'phaseChange',
   LEFT_ROOM: 'leftRoom',
-  SNAPSHOT: 'snap', // 수신자별 스냅샷 { tick, st, ack, self, others, bodies, phase } (시야 필터 적용)
+  SNAPSHOT: 'snap', // 수신자별 스냅샷 { tick, st, ack, self, others[{…, busy?}], bodies, phase, progress? } (시야 필터 적용)
   ABILITY_DENIED: 'abilityDenied', // { id, reason } — 능력 사용 거부 (요청자에게만)
   YOU_DIED: 'youDied', // {} — 본인 사망 (사유 없음). 이후 유령
   GAME_OVER: 'gameOver', // { winner, reason, reasonText, players:[{id,name,color,role,alive}] } — 전원 직업 공개
+  MISSION_ASSIGNED: 'missionAssigned', // { list } — 내 미션 목록 (게임 시작 시 1회). 진짜/가짜 구분 정보 없음
+  MISSION_LIST_UPDATE: 'missionListUpdate', // { list } — 내 목록이 바뀜 (단계 완료 등)
+  MISSION_PUZZLE: 'missionPuzzle', // { missionId, stepIndex, type, puzzle } — 공개 퍼즐 (정답 없음)
+  MISSION_RESULT: 'missionResult', // { ok, reason?, closed? } — 시작 거부 / 제출 결과 / 세션 종료(closed)
   ERROR: 'error',
 });
 
@@ -130,7 +137,7 @@ export const WORLD = Object.freeze({
   MAX_DT: 0.25, // 서버 틱 dt 상한(초) — 서버가 멈췄다 깨어나도 순간이동 방지
   SPAWN_RADIUS_TILES: 4.5, // 허브 긴급 버튼 둘레 스폰 반지름
   INTERACT_EMERGENCY_TILES: 3.4, // 긴급 버튼 상호작용 거리(중심 기준)
-  INTERACT_MISSION_TILES: 1.6, // 미션 지점 상호작용 거리
+  INTERACT_MISSION_TILES: 1.5, // 미션 지점 상호작용 거리 (= MISSION.STATION_RANGE_TILES)
   VIEW_HEIGHT_TILES: 18, // 화면 높이에 보이는 타일 수(카메라 줌)
 });
 
@@ -143,6 +150,18 @@ export const KILL = Object.freeze({
   FAIL_COOLDOWN_MS: 3000, // 방어형 직업이 킬을 막았을 때 킬러에게 걸리는 짧은 쿨타임
   TELEPORT: true, // 킬 성공 시 킬러를 시체 위치로 옮긴다
 });
+
+/* ───────────── 미션 ───────────── */
+
+export const MISSION = Object.freeze({
+  STATION_RANGE_TILES: 1.5, // 미션 지점 상호작용 거리(중심 간)
+  SUBMIT_SLACK_TILES: 0.5, // 제출 시점 거리 여유
+  SESSION_TIMEOUT_MS: 60_000, // 세션 자동 취소
+  START_PER_SEC: 3, // missionStart 초당 최대
+  MIN_MS: { holdRatio: 0.9, wires: 1500, codeBase: 800, codePerChar: 150 }, // 최소 소요 시간
+});
+
+export const MISSION_BAR_MODE = Object.freeze({ ALWAYS: 'always', MEETING: 'meeting', HIDDEN: 'hidden' });
 
 /** 시체 신고 가능 거리(타일, 중심 간) */
 export const REPORT_RANGE_TILES = 2.5;
@@ -207,6 +226,14 @@ export const SETTINGS_SCHEMA = Object.freeze({
   visionCrew: { type: 'int', default: 8, min: 3, max: 15, step: 1, label: '시민 시야', unit: '타일' },
   visionMafia: { type: 'int', default: 10, min: 3, max: 15, step: 1, label: '마피아 시야', unit: '타일' },
   missionsPerPlayer: { type: 'int', default: 4, min: 2, max: 8, step: 1, label: '플레이어당 미션 수', unit: '개' },
+  missionBarMode: {
+    type: 'enum', default: 'always', label: '미션 진행 바',
+    options: [
+      { value: 'always', label: '항상' },
+      { value: 'meeting', label: '회의 때만' },
+      { value: 'hidden', label: '숨김' },
+    ],
+  },
   emergencyCooldown: {
     type: 'int', default: 30, min: 10, max: 120, step: 5, label: '긴급 회의 쿨타임', unit: '초',
     hint: '회의 종료 후 · 전원 공용',
@@ -222,7 +249,7 @@ export const SETTINGS_SCHEMA = Object.freeze({
     type: 'int', default: 15, min: 0, max: 60, step: 5, label: '첫 킬 대기', unit: '초',
     hint: '게임 시작 직후',
   },
-  ghostSeesRoles: { type: 'bool', default: true, label: '유령에게 직업 공개' },
+  ghostSeesRoles: { type: 'bool', default: false, label: '유령에게 직업 공개', hint: '죽은 사람이 모든 직업을 봄' },
   mafiaWinMode: {
     type: 'enum', default: MAFIA_WIN_MODE.PARITY, label: '마피아 승리 조건',
     options: [
@@ -234,7 +261,7 @@ export const SETTINGS_SCHEMA = Object.freeze({
 
 /** 대기실 설정 패널의 그룹(탭) 구성 */
 export const SETTINGS_GROUPS = Object.freeze([
-  { id: 'flow', label: '진행', keys: ['maxPlayers', 'missionsPerPlayer', 'ghostSeesRoles'] },
+  { id: 'flow', label: '진행', keys: ['maxPlayers', 'missionsPerPlayer', 'missionBarMode', 'ghostSeesRoles'] },
   { id: 'mafia', label: '마피아', keys: ['mafiaCount', 'killCooldown', 'killInitialCooldown', 'killRange', 'mafiaWinMode'] },
   { id: 'sight', label: '시야·속도', keys: ['moveSpeed', 'visionCrew', 'visionMafia'] },
   { id: 'meeting', label: '회의', keys: ['emergencyCooldown', 'emergencyInitialCooldown', 'discussTime', 'voteTime', 'revealRoleOnEject'] },

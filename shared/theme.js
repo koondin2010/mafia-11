@@ -1,5 +1,5 @@
 // MAFIA 11 — 우주선 테마 데이터 (순수 데이터).
-// 이후 단계의 맵(2단계)·미션(4단계)이 이 파일을 그대로 사용한다.
+// 맵(2단계)·미션(4단계)이 이 파일을 그대로 사용한다. 미션 지점의 위치는 server/map/shipLayout.js의 stations.
 // 학교 테마는 쓰지 않는다. 이름/설명은 전부 우주선 톤으로 통일.
 
 export const SHIP = Object.freeze({
@@ -34,27 +34,78 @@ export const LOCATIONS = Object.freeze([
   { id: 'security', name: '보안실', description: '감시 카메라 화면이 가득한 통제실.' },
 ]);
 
-/** 미션 목록 — locationId는 LOCATIONS의 id, type은 MINIGAME_TYPES의 id */
+/**
+ * 미션 목록 — 미션은 단계(step) 1개 이상으로 이뤄진다. 단계는 순서대로만 수행할 수 있다.
+ *   { id, name, desc, steps: [{ id, roomId, type, params }] }
+ *   - roomId: LOCATIONS의 id. 맵(shipLayout.js)의 stations에 "<missionId>:<stepIndex>" 지점이 하나씩 있다
+ *   - type: MINIGAME_TYPES의 id. params는 타입별:
+ *       hold  { durationMs: 4000~8000 }
+ *       wires { count: 4~5 }
+ *       code  { length: 4~5, hideAfterMs: null | 3000~4000 }  (hideAfterMs가 있으면 숫자를 가린 뒤 기억해서 입력)
+ *   - 진행도는 단계 단위로 센다.
+ */
+const hold = (ms) => ({ type: 'hold', params: { durationMs: ms } });
+const wires = (n) => ({ type: 'wires', params: { count: n } });
+const code = (len, hideAfterMs = null) => ({ type: 'code', params: { length: len, hideAfterMs } });
+const single = (id, name, desc, roomId, kind) => ({ id, name, desc, steps: [{ id: 'main', roomId, ...kind }] });
+
 export const MISSIONS = Object.freeze([
-  { id: 'fuel_inject', name: '연료 탱크 주입', description: '빈 탱크에 추진 연료를 가득 채우세요.', locationId: 'fuel', type: 'hold' },
-  { id: 'fuel_pressure', name: '연료 압력 코드 확인', description: '압력 조절기의 안전 코드를 입력하세요.', locationId: 'fuel', type: 'code' },
-  { id: 'oxygen_filter', name: '산소 필터 교체', description: '막힌 필터를 빼고 새 필터를 끼우세요.', locationId: 'oxygen', type: 'hold' },
-  { id: 'nav_upload', name: '항로 데이터 업로드', description: '새 항로 좌표를 항법 컴퓨터에 올리세요.', locationId: 'bridge', type: 'code' },
-  { id: 'helm_wiring', name: '조타 회로 복구', description: '끊어진 조타 회로를 다시 연결하세요.', locationId: 'bridge', type: 'wires' },
-  { id: 'antenna_align', name: '통신 안테나 정렬', description: '모항 신호에 안테나 각도를 맞추세요.', locationId: 'comms', type: 'code' },
-  { id: 'shield_calibrate', name: '방어막 재보정', description: '방어막 발생기의 배선을 다시 맞추세요.', locationId: 'armory', type: 'wires' },
-  { id: 'power_reroute', name: '전력 재분배', description: '과부하 구역의 전력을 다른 구역으로 돌리세요.', locationId: 'power', type: 'wires' },
-  { id: 'reactor_coolant', name: '반응로 냉각수 점검', description: '냉각수 순환 펌프를 끝까지 가동하세요.', locationId: 'reactor', type: 'hold' },
-  { id: 'reactor_core', name: '노심 안정화 코드 입력', description: '노심 제어 패널에 안정화 코드를 입력하세요.', locationId: 'reactor', type: 'code' },
-  { id: 'cargo_secure', name: '화물 고정 확인', description: '컨테이너 잠금 번호를 확인해 입력하세요.', locationId: 'cargo', type: 'code' },
-  { id: 'asteroid_scan', name: '소행성 레이더 스캔', description: '레이더가 한 바퀴 돌 때까지 스캔을 유지하세요.', locationId: 'lounge', type: 'hold' },
-  { id: 'sample_analyze', name: '샘플 분석', description: '분석기 단자를 맞게 연결해 샘플을 검사하세요.', locationId: 'medbay', type: 'wires' },
-  { id: 'thruster_tune', name: '추진기 출력 조정', description: '좌우 추진기의 배선을 맞춰 출력을 고르게 하세요.', locationId: 'engine', type: 'wires' },
-  { id: 'airlock_seal', name: '에어록 밀폐 점검', description: '압력이 안정될 때까지 밀폐 장치를 누르고 있으세요.', locationId: 'airlock', type: 'hold' },
-  { id: 'water_recycle', name: '정수 장치 재가동', description: '재활용 정수 장치를 다시 가동하세요.', locationId: 'galley', type: 'hold' },
-  { id: 'camera_reboot', name: '감시 카메라 재부팅', description: '보안 코드를 입력해 카메라를 다시 켜세요.', locationId: 'security', type: 'code' },
-  { id: 'hub_diagnostics', name: '중앙 콘솔 진단', description: '중앙 콘솔의 진단 회로를 연결하세요.', locationId: 'hub', type: 'wires' },
+  // ── 다단계 미션: 서로 다른 방을 오간다 ──
+  {
+    id: 'fuel_transfer', name: '연료 주입', desc: '저장고에서 연료를 채운 뒤 엔진룸에서 점화 코드를 입력하세요.',
+    steps: [
+      { id: 'fill', roomId: 'fuel', ...hold(6000) },
+      { id: 'ignite', roomId: 'engine', ...code(5) },
+    ],
+  },
+  {
+    id: 'route_update', name: '항로 갱신', desc: '함교에서 새 항로를 입력하고 통신실에서 송신 회로를 연결하세요.',
+    steps: [
+      { id: 'plot', roomId: 'bridge', ...code(4) },
+      { id: 'transmit', roomId: 'comms', ...wires(5) },
+    ],
+  },
+  {
+    id: 'sample_storage', name: '샘플 냉동 보관', desc: '의무실에서 샘플을 스캔하고 화물칸 냉동고 잠금 코드를 입력하세요.',
+    steps: [
+      { id: 'scan', roomId: 'medbay', ...hold(5000) },
+      { id: 'store', roomId: 'cargo', ...code(4, 3500) },
+    ],
+  },
+  // ── 단일 단계 미션 ──
+  single('fuel_pressure', '연료 압력 코드 확인', '압력 조절기의 안전 코드를 입력하세요.', 'fuel', code(4)),
+  single('oxygen_filter', '산소 필터 교체', '막힌 필터를 빼고 새 필터를 끼울 때까지 누르고 있으세요.', 'oxygen', hold(5000)),
+  single('nav_upload', '항로 데이터 업로드', '새 항로 좌표를 항법 컴퓨터에 올리세요.', 'bridge', code(5)),
+  single('helm_wiring', '조타 회로 복구', '끊어진 조타 회로를 다시 연결하세요.', 'bridge', wires(4)),
+  single('antenna_align', '통신 안테나 정렬', '모항 신호 코드를 안테나 제어기에 입력하세요.', 'comms', code(4)),
+  single('shield_calibrate', '방어막 재보정', '방어막 발생기의 배선을 다시 맞추세요.', 'armory', wires(5)),
+  single('power_reroute', '전력 재분배', '과부하 구역의 전력 배선을 다른 구역으로 돌리세요.', 'power', wires(4)),
+  single('reactor_coolant', '반응로 냉각수 점검', '냉각수 순환 펌프를 끝까지 가동하세요.', 'reactor', hold(7000)),
+  single('reactor_core', '노심 안정화 코드 입력', '잠깐 보이는 안정화 코드를 기억해 입력하세요.', 'reactor', code(5, 3000)),
+  single('cargo_secure', '화물 고정 확인', '컨테이너 잠금 번호를 확인해 입력하세요.', 'cargo', code(4)),
+  single('asteroid_scan', '소행성 레이더 스캔', '레이더가 한 바퀴 돌 때까지 스캔을 유지하세요.', 'lounge', hold(8000)),
+  single('sample_analyze', '샘플 분석', '분석기 단자를 맞게 연결해 샘플을 검사하세요.', 'medbay', wires(4)),
+  single('thruster_tune', '추진기 출력 조정', '좌우 추진기의 배선을 맞춰 출력을 고르게 하세요.', 'engine', wires(5)),
+  single('airlock_seal', '에어록 밀폐 점검', '압력이 안정될 때까지 밀폐 장치를 누르고 있으세요.', 'airlock', hold(6000)),
+  single('airlock_suit', '우주복 점검', '우주복 생명 유지 장치의 점검 코드를 입력하세요.', 'airlock', code(4)),
+  single('water_recycle', '정수 장치 재가동', '재활용 정수 장치를 끝까지 가동하세요.', 'galley', hold(5000)),
+  single('galley_ration', '식량 재고 확인', '보관함의 재고 번호를 입력하세요.', 'galley', code(4)),
+  single('camera_reboot', '감시 카메라 재부팅', '잠깐 보이는 보안 코드를 기억해 입력하세요.', 'security', code(4, 4000)),
+  single('security_wiring', '감시망 배선 복구', '끊어진 카메라 배선을 다시 연결하세요.', 'security', wires(4)),
+  single('hub_diagnostics', '중앙 콘솔 진단', '중앙 콘솔의 진단 회로를 연결하세요.', 'hub', wires(5)),
 ]);
+
+/** 미션 단계 지점 id: "<missionId>:<stepIndex>" */
+export const stationIdOf = (missionId, stepIndex) => `${missionId}:${stepIndex}`;
+
+export function getMission(id) {
+  return MISSIONS.find((m) => m.id === id) ?? null;
+}
+
+/** 전체 단계 목록 [{ stationId, missionId, stepIndex, roomId, type, params }] */
+export function allSteps() {
+  return MISSIONS.flatMap((m) => m.steps.map((s, i) => ({ stationId: stationIdOf(m.id, i), missionId: m.id, stepIndex: i, roomId: s.roomId, type: s.type, params: s.params })));
+}
 
 /** 긴급 회의 버튼이 있는 장소 */
 export const EMERGENCY_LOCATION_ID = 'hub';
@@ -63,11 +114,12 @@ export function getLocation(id) {
   return LOCATIONS.find((l) => l.id === id) ?? null;
 }
 
+/** 이 장소에 지점이 있는 미션 (어느 단계든) */
 export function missionsAt(locationId) {
-  return MISSIONS.filter((m) => m.locationId === locationId);
+  return MISSIONS.filter((m) => m.steps.some((s) => s.roomId === locationId));
 }
 
-/** 화면 표시용 한 줄 요약. 예: "현재 맵: 우주선 (장소 15곳 · 미션 18개)" */
+/** 화면 표시용 한 줄 요약. 예: "현재 맵: 우주선 (장소 15곳 · 미션 23개)" */
 export function themeSummary() {
   return `현재 맵: ${SHIP.name} (장소 ${LOCATIONS.length}곳 · 미션 ${MISSIONS.length}개)`;
 }

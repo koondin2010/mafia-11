@@ -18,6 +18,10 @@ import { checkWin, countAliveByCamp } from './systems/winCheck.js';
 import { initAbilityCooldowns, useAbility, cooldownRemaining } from './systems/abilities.js';
 import { performKill } from './systems/kill.js';
 import { checkGameEnd } from './systems/gameEnd.js';
+import {
+  assignMissions, startMission, submitMission, cancelMissionSession, tickMissionSessions,
+  removePlayerMissions, progressForSnapshot,
+} from './systems/missions.js';
 
 const SEC = 1000;
 
@@ -52,6 +56,7 @@ export class Game extends EventEmitter {
         const pl = {
           id: p.id, name: p.name, color: p.color, roleId: null, alive: true, ghost: false, connected: true, state: {},
           cooldowns: {}, // { abilityId: readyAt(ms) } — 서버만 안다
+          missions: [], missionSession: null, missionStarts: [], // 미션 (systems/missions.js)
           x: 0, y: 0, facing: 1, roomId: null, // 이동 상태 (px)
         };
         initMovementState(pl);
@@ -65,6 +70,8 @@ export class Game extends EventEmitter {
     /** @type {Array<{id,playerId,color,x,y,roomId}>} 시체 (스냅샷엔 시야 안의 것만, 색·좌표만) */
     this.bodies = [];
     this.bodySeq = 0;
+    this.missionStats = { done: 0, total: 0 }; // 진짜 미션 단계 진행도
+    this.meetingProgress = { done: 0, total: 0 }; // missionBarMode='meeting'용 고정값
     this.result = null; // { winner, reason }
     this.disposed = false;
   }
@@ -149,6 +156,7 @@ export class Game extends EventEmitter {
       if (prev === PHASE.ROLE_REVEAL) {
         initEmergency(this, now);
         initAbilityCooldowns(this, now); // 킬은 killInitialCooldown부터
+        assignMissions(this); // 진짜/가짜 목록 배정 + 각자에게 missionAssigned
       } else if (prev === PHASE.MEETING_RESULT) {
         onMeetingEnded(this, now); // 원인(신고/긴급) 무관
         // TODO(5단계): resetAbilityCooldowns(this, { onlyAbility: 'kill' }); clearBodies(this);
@@ -170,6 +178,7 @@ export class Game extends EventEmitter {
         votes: new Map(),
       };
       this.callHookAll('onMeetingStart', { meeting: this.meeting });
+      // TODO(5단계): cancelAllMissionSessions(this); snapshotProgressForMeeting(this);
       // TODO(5단계): 회의 UI용 생존자/사망자 목록
       this.timer.start(this.settings.discussTime * SEC, () => this.transition(PHASE.MEETING_VOTE));
       return { cause: this.meeting.cause, callerId: this.meeting.callerId };
@@ -233,9 +242,9 @@ export class Game extends EventEmitter {
     else this.transition(PHASE.PLAYING);
   }
 
-  /** TODO(4단계): 시민 미션 진행도 */
+  /** 시민(진짜 미션) 단계 진행도 */
   missionProgress() {
-    return { done: 0, total: 0 };
+    return { ...this.missionStats };
   }
 
   evaluateWin() {
@@ -265,6 +274,20 @@ export class Game extends EventEmitter {
   /** useAbility 메시지 → 검증·실행 (systems/abilities.js) */
   useAbility(playerId, msg) {
     return useAbility(this, playerId, msg);
+  }
+
+  /* ───────── 미션 ───────── */
+
+  startMission(playerId, msg) {
+    return startMission(this, playerId, msg);
+  }
+
+  submitMission(playerId, msg) {
+    return submitMission(this, playerId, msg);
+  }
+
+  cancelMission(playerId) {
+    return cancelMissionSession(this, this.getPlayer(playerId), 'cancelled');
   }
 
   /** 킬 파이프라인 (능력 정의의 use에서 호출) */
@@ -302,6 +325,7 @@ export class Game extends EventEmitter {
     const dt = Math.min(WORLD.MAX_DT, Math.max(0, (now - this.lastTickAt) / 1000));
     this.lastTickAt = now;
     stepMovement(this, dt, now);
+    tickMissionSessions(this, now);
     this.tickNo += 1;
     this.lastTickNow = now;
     for (const p of this.players.values()) {
@@ -316,6 +340,7 @@ export class Game extends EventEmitter {
    *  - 유령: 시야 제한 없이 전원(유령 포함, ghost 표시) + 모든 시체.
    */
   buildSnapshot(viewer) {
+    const KILL_FX_MS = 400;
     const r1 = (v) => Math.round(v * 10) / 10;
     const now = this.now();
     const ghostView = !viewer.alive;
@@ -327,14 +352,18 @@ export class Game extends EventEmitter {
       if (!ghostView && (!p.alive || !canSee(this.grid, viewer, p, radius))) continue;
       const o = { id: p.id, x: r1(p.x), y: r1(p.y), facing: p.facing, moving: p.moving };
       if (!p.alive) o.ghost = true; // 유령 수신자에게만 도달한다
+      if (p.missionSession) o.busy = true; // "작업 중" — 진짜/가짜 구분 없음
       others.push(o);
     }
     const bodies = [];
     for (const b of this.bodies) {
       if (!ghostView && !canSee(this.grid, viewer, b, radius)) continue;
-      bodies.push({ id: b.id, color: b.color, x: r1(b.x), y: r1(b.y) });
+      const out = { id: b.id, color: b.color, x: r1(b.x), y: r1(b.y) };
+      // 방금 생긴 시체: 클라가 튀김 연출을 한다 (그 순간 시체가 보이는 사람에게만 — 시체와 같은 시야 규칙)
+      if (now - (b.createdAt ?? -Infinity) < KILL_FX_MS) out.fresh = true;
+      bodies.push(out);
     }
-    return {
+    const snap = {
       t: S2C.SNAPSHOT,
       tick: this.tickNo,
       st: Math.round(this.lastTickNow ?? now), // 서버 시각(ms) — 클라 보간 시간축
@@ -344,13 +373,19 @@ export class Game extends EventEmitter {
       others,
       bodies,
     };
+    const progress = progressForSnapshot(this); // missionBarMode에 따라 (숨김이면 없음)
+    if (progress) snap.progress = progress;
+    return snap;
   }
 
   /* ───────── 플레이어 이탈 / 정리 ───────── */
 
   /** 연결이 끊긴 플레이어는 게임에서 제거(퇴장 처리)하고 승패를 다시 본다 (재접속 복구는 6단계) */
   removePlayer(id) {
-    if (!this.players.delete(id)) return;
+    const p = this.players.get(id);
+    if (!p) return;
+    removePlayerMissions(this, p); // 미완료 진짜 단계만 total에서 뺀다
+    this.players.delete(id);
     // TODO(6단계): 재접속 유예
     checkGameEnd(this);
   }

@@ -24,9 +24,20 @@ export function chamferPath(g, x, y, w, h, c) {
 
 /* ───────── 소품 ───────── */
 
+/**
+ * 막히는(solid) 소품의 바닥판: 충돌 영역(타일 전체)을 그대로 보여 준다.
+ * ★ 화면에 보이는 모양 = 실제로 막히는 영역. 둥근 소품도 이 판 위에 올라가므로 "안 보이는 벽"이 없다.
+ */
+function drawSolidBase(g, p, ts, C) {
+  const x = p.x * ts, y = p.y * ts, w = p.w * ts, h = p.h * ts;
+  g.fillStyle = C.mapPropDark; g.fillRect(x + 1, y + 1, w - 2, h - 2);
+  g.strokeStyle = C.mapPropEdge; g.lineWidth = 2; g.strokeRect(x + 2, y + 2, w - 4, h - 4);
+}
+
 function drawProp(g, p, ts, C) {
   const x = p.x * ts, y = p.y * ts, w = p.w * ts, h = p.h * ts;
   const inset = 3;
+  if (p.solid && p.kind !== 'emergencyTable') drawSolidBase(g, p, ts, C);
   g.lineWidth = 2;
   switch (p.kind) {
     case 'console': {
@@ -126,7 +137,7 @@ function drawProp(g, p, ts, C) {
       break;
     }
     case 'bench': {
-      g.fillStyle = C.mapProp; g.fillRect(x + 6, y + 4, w - 12, h - 8);
+      g.fillStyle = C.mapProp; g.fillRect(x + 6, y + 6, w - 12, h - 12);
       break;
     }
     case 'antenna': {
@@ -170,7 +181,9 @@ function drawHub(g, map, ts, C) {
   for (const r of [3.4, 5.6, 7.6]) { g.beginPath(); g.arc(cx, cy, r * ts, 0, Math.PI * 2); g.stroke(); }
   g.strokeStyle = C.accent; g.lineWidth = 3; g.globalAlpha = 0.55;
   g.beginPath(); g.arc(cx, cy, 2.45 * ts, 0, Math.PI * 2); g.stroke(); g.globalAlpha = 1;
-  // 원형 테이블 + 긴급 버튼
+  // 테이블 받침판(실제 충돌 영역 4×4) → 원형 테이블 + 긴급 버튼
+  const table = map.props.find((p) => p.kind === 'emergencyTable');
+  if (table) drawSolidBase(g, table, ts, C);
   g.fillStyle = C.mapProp; g.strokeStyle = C.mapPropEdge; g.lineWidth = 2;
   g.beginPath(); g.arc(cx, cy, 1.9 * ts, 0, Math.PI * 2); g.fill(); g.stroke();
   g.fillStyle = C.mapPropDark; g.beginPath(); g.arc(cx, cy, 0.95 * ts, 0, Math.PI * 2); g.fill();
@@ -178,12 +191,58 @@ function drawHub(g, map, ts, C) {
   g.strokeStyle = C.accentInk; g.lineWidth = 2; g.beginPath(); g.arc(cx, cy, 0.42 * ts, 0, Math.PI * 2); g.stroke();
 }
 
-function drawMissionPoint(g, o, ts, C) {
-  const x = o.x * ts, y = o.y * ts, s = ts * 0.78;
-  g.fillStyle = C.mapProp; g.strokeStyle = C.mapPropEdge; g.lineWidth = 2;
-  g.fillRect(x - s / 2, y - s / 2, s, s); g.strokeRect(x - s / 2, y - s / 2, s, s);
-  g.fillStyle = C.mapGlass; g.fillRect(x - s / 2 + 5, y - s / 2 + 5, s - 10, s * 0.35);
-  g.fillStyle = C.accent; g.beginPath(); g.arc(x + s / 2 - 7, y + s / 2 - 7, 3.2, 0, Math.PI * 2); g.fill(); // 대기 상태 표시등(정지)
+/**
+ * 미션 스테이션 — 매 프레임 그린다(상태가 바뀌므로 청크 캐시에 넣지 않음).
+ * 모양은 단계 유형별: hold = 탱크·밸브 콘솔, wires = 배선 패널, code = 키패드 단말기.
+ * status: 'idle'(어둡게 + 작은 불) | 'active'(내 현재 단계: 앰버 느린 깜빡임 + 외곽선) | 'done'(내가 끝낸 단계: --ok 불)
+ * ★ 상태는 "나" 기준으로만 정해진다. 다른 사람의 완료 여부는 그리지 않는다.
+ */
+export function drawStation(g, st, ts, status, time, C = colors()) {
+  const x = st.x * ts, y = st.y * ts, s = ts * 0.82, h = s / 2;
+  const dim = status === 'idle';
+  g.save();
+  g.translate(x, y);
+  // 몸체
+  g.fillStyle = C.mapPropDark; g.strokeStyle = C.mapPropEdge; g.lineWidth = 2;
+  g.fillRect(-h, -h, s, s); g.strokeRect(-h, -h, s, s);
+  if (st.type === 'hold') {
+    // 세로 탱크 + 밸브 바퀴
+    g.fillStyle = C.mapGlass; g.fillRect(-h + 4, -h + 4, s * 0.38, s - 8);
+    g.fillStyle = C.mapLiquid; g.globalAlpha = dim ? 0.45 : 0.85;
+    g.fillRect(-h + 4, -h + 4 + (s - 8) * 0.45, s * 0.38, (s - 8) * 0.55); g.globalAlpha = 1;
+    const vx = h - s * 0.28, vy = -h + s * 0.32, vr = s * 0.17;
+    g.strokeStyle = C.mapPropEdge; g.lineWidth = 2;
+    g.beginPath(); g.arc(vx, vy, vr, 0, Math.PI * 2); g.moveTo(vx - vr, vy); g.lineTo(vx + vr, vy); g.moveTo(vx, vy - vr); g.lineTo(vx, vy + vr); g.stroke();
+  } else if (st.type === 'wires') {
+    // 배선 패널: 단자 두 줄 + 색 선 세 가닥
+    g.fillStyle = C.mapGlass; g.fillRect(-h + 4, -h + 4, s - 8, s * 0.58);
+    const wc = [C.wire1, C.wire2, C.wire3];
+    g.lineWidth = 2; g.globalAlpha = dim ? 0.55 : 1;
+    for (let i = 0; i < 3; i++) {
+      const yy = -h + 8 + i * (s * 0.16);
+      g.strokeStyle = wc[i]; g.beginPath(); g.moveTo(-h + 7, yy); g.lineTo(h - 7, -h + 8 + ((i + 1) % 3) * (s * 0.16)); g.stroke();
+    }
+    g.globalAlpha = 1;
+  } else {
+    // 키패드 단말기: 화면 + 3×3 버튼
+    g.fillStyle = C.mapGlass; g.fillRect(-h + 4, -h + 4, s - 8, s * 0.26);
+    g.fillStyle = C.mapPropEdge;
+    const k = (s - 14) / 3;
+    for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) g.fillRect(-h + 5 + c * (k + 2), -h + 6 + s * 0.26 + r * (k * 0.62 + 1.5), k - 1, k * 0.55);
+  }
+  // 상태 표시등 (오른쪽 아래)
+  const lx = h - 6, ly = h - 6;
+  if (status === 'active') {
+    const blink = 0.55 + 0.45 * Math.sin(time * Math.PI * 1.25); // 약 1.6초 주기
+    g.strokeStyle = C.accent; g.lineWidth = 2; g.globalAlpha = 0.5 + 0.5 * blink;
+    g.strokeRect(-h - 3, -h - 3, s + 6, s + 6);
+    g.fillStyle = C.accent; g.globalAlpha = 0.35 + 0.65 * blink;
+    g.beginPath(); g.arc(lx, ly, 3.6, 0, Math.PI * 2); g.fill();
+  } else {
+    g.fillStyle = status === 'done' ? C.ok : C.text3;
+    g.beginPath(); g.arc(lx, ly, status === 'done' ? 3.4 : 2.4, 0, Math.PI * 2); g.fill();
+  }
+  g.restore();
 }
 
 /* ───────── 청크 ───────── */
@@ -283,13 +342,12 @@ function renderChunk(map, cx, cy, res) {
   }
   if (map.rooms.some((r) => r.id === map.hubRoomId && hits(r.x, r.y, r.w, r.h))) drawHub(g, map, ts, C);
 
-  // 4) 소품, 미션 지점
+  // 4) 소품 (미션 스테이션은 상태가 바뀌므로 drawStation으로 매 프레임)
   for (const p of map.props) {
     if (!hits(p.x, p.y, p.w, p.h)) continue;
     const room = map.rooms.find((r) => r.id === p.roomId);
     drawProp(g, { ...p, tint: room?.tint }, ts, C);
   }
-  for (const o of map.objects) if (o.type === 'mission' && hits(o.x - 1, o.y - 1, 2, 2)) drawMissionPoint(g, o, ts, C);
   return cv;
 }
 

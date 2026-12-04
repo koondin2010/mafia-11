@@ -20,6 +20,9 @@ export const MESSAGE_SCHEMA = Object.freeze({
   [C2S.DEBUG]: { action: 'string' },
   [C2S.INPUT]: { seq: 'number', dx: 'number', dy: 'number' },
   [C2S.USE_ABILITY]: { id: 'string', 'targetId?': 'string' },
+  [C2S.MISSION_START]: { missionId: 'string' },
+  [C2S.MISSION_SUBMIT]: { answer: 'object' },
+  [C2S.MISSION_CANCEL]: {},
 });
 
 const MAX_STRING = 256;

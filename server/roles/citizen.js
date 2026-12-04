@@ -9,6 +9,7 @@ export default {
   description: '우주선의 승무원. 미션을 완수하고 회의에서 침입자를 찾아내세요.',
   color: '#1abc9c',
   hasMissions: true,
+  fakeMissions: false, // 가짜 미션 목록(진행도에 영향 없음, 겉모습은 진짜와 같음)
   seesTeammates: false,
   visionSetting: 'visionCrew', // 시야 반경 설정 키 (서버 시야 필터·클라 시야 마스크가 사용)
   abilities: [],

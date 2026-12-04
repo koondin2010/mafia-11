@@ -1,6 +1,6 @@
 // 미니맵(우상단) / 전체 지도(오버레이) — 저대비 도식. 표시: 맵 윤곽 + 방 이름 + 긴급 버튼 + "내 위치"만.
 // ★ 살아있는 사람 화면에는 다른 플레이어를 절대 그리지 않는다. 유령만 dots(전원 위치)를 받는다.
-// 미션 마커 자리는 drawMissionMarkers(4단계)로 비워 둔다.
+// 미션 마커: 내 현재 단계 스테이션만(drawMissionMarkers).
 import { colors } from './palette.js';
 import { colorHex } from './character.js';
 import { chamferPath } from './mapRender.js';
@@ -53,15 +53,27 @@ function renderSchematic(map, w, h, { names, pad, fontPx }) {
   return cv;
 }
 
-/** 4단계: 미션 마커 자리 (지금은 아무것도 그리지 않는다) */
-export function drawMissionMarkers(/* g, map, layout, missions */) {}
+/** 내 현재 단계 스테이션 마커 (본인 목록 기준만 — 다른 사람 정보 없음) */
+export function drawMissionMarkers(g, { s, ox, oy }, markers, dpr, big) {
+  if (!markers?.length) return;
+  const C = colors();
+  const r = (big ? 5 : 2.6) * dpr;
+  g.lineWidth = (big ? 2 : 1.2) * dpr;
+  for (const m of markers) {
+    const x = ox + m.x * s, y = oy + m.y * s;
+    g.fillStyle = C.bg0; g.strokeStyle = C.accent;
+    g.beginPath(); g.moveTo(x, y - r); g.lineTo(x + r, y); g.lineTo(x, y + r); g.lineTo(x - r, y); g.closePath();
+    g.fill(); g.stroke();
+    g.fillStyle = C.accent; g.beginPath(); g.arc(x, y, r * 0.35, 0, Math.PI * 2); g.fill();
+  }
+}
 
 function createView(canvas, map, opts) {
   const g = canvas.getContext('2d');
   let cache = null, key = '';
   return {
     /** @param {{x,y,color,ghost}[]|null} dots 유령 시점에서만 전달 */
-    draw(selfX, selfY, now, dpr, dots = null) {
+    draw(selfX, selfY, now, dpr, dots = null, markers = null) {
       const w = Math.round(canvas.clientWidth * dpr), h = Math.round(canvas.clientHeight * dpr);
       if (!w || !h) return;
       if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
@@ -74,7 +86,7 @@ function createView(canvas, map, opts) {
       g.clearRect(0, 0, w, h);
       g.drawImage(cache, 0, 0);
       const { s, ox, oy } = layout(map, w, h, opts.pad * dpr);
-      drawMissionMarkers(g, map, { s, ox, oy });
+      drawMissionMarkers(g, { s, ox, oy }, markers, dpr, opts.pulse);
       const ts = map.tileSize;
       if (dots) {
         g.strokeStyle = C.bg0; g.lineWidth = 1 * dpr;
