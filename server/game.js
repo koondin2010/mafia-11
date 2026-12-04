@@ -8,7 +8,7 @@ import { EventEmitter } from 'node:events';
 import { PHASE, PHASE_TRANSITIONS, TIMING, MEETING_CAUSE, WORLD, DEFAULT_MAP_ID, S2C } from '../shared/constants.js';
 import { makeGrid } from '../shared/physics.js';
 import { getMap } from './map/index.js';
-import { applyInput, stepMovement, placeAtSpawns } from './systems/movement.js';
+import { applyInput, stepMovement, placeAtSpawns, initMovementState } from './systems/movement.js';
 import { canSee, visionRadiusTiles } from './systems/vision.js';
 import { PhaseTimer } from './phaseTimer.js';
 import { assignRoles, getRole, callRoleHook } from './roles/index.js';
@@ -44,11 +44,14 @@ export class Game extends EventEmitter {
 
     /** @type {Map<string, {id,name,color,roleId,alive,connected,state:object}>} */
     this.players = new Map(
-      players.map((p) => [p.id, {
-        id: p.id, name: p.name, color: p.color, roleId: null, alive: true, connected: true, state: {},
-        // 이동 상태 (px)
-        x: 0, y: 0, facing: 1, moving: false, roomId: null, input: { dx: 0, dy: 0 }, lastSeq: -1,
-      }]),
+      players.map((p) => {
+        const pl = {
+          id: p.id, name: p.name, color: p.color, roleId: null, alive: true, connected: true, state: {},
+          x: 0, y: 0, facing: 1, roomId: null, // 이동 상태 (px)
+        };
+        initMovementState(pl);
+        return [p.id, pl];
+      }),
     );
     this.phase = PHASE.LOBBY;
     this.emergency = null; // { readyAt }
@@ -252,7 +255,12 @@ export class Game extends EventEmitter {
     const loop = () => {
       this.tickHandle = null;
       if (this.disposed || this.phase !== PHASE.PLAYING) return;
-      this.tick();
+      try {
+        this.tick();
+      } catch (e) {
+        // 한 틱의 오류로 서버 전체(다른 방 포함)가 죽지 않게 한다
+        this.log.error?.('[game] 틱 오류', e);
+      }
       if (!this.disposed && this.phase === PHASE.PLAYING && !this.tickHandle) this.tickHandle = this._setTimeout(loop, interval);
     };
     this.tick(); // 시작 위치를 바로 알려준다
@@ -269,8 +277,9 @@ export class Game extends EventEmitter {
     const now = this.now();
     const dt = Math.min(WORLD.MAX_DT, Math.max(0, (now - this.lastTickAt) / 1000));
     this.lastTickAt = now;
-    stepMovement(this, dt);
+    stepMovement(this, dt, now);
     this.tickNo += 1;
+    this.lastTickNow = now;
     for (const p of this.players.values()) {
       if (!p.connected) continue;
       this.emit('snapshot', { playerId: p.id, msg: this.buildSnapshot(p) });
@@ -294,6 +303,7 @@ export class Game extends EventEmitter {
     return {
       t: S2C.SNAPSHOT,
       tick: this.tickNo,
+      st: Math.round(this.lastTickNow ?? this.now()), // 서버 시각(ms) — 클라 보간 시간축
       ack: viewer.lastSeq,
       phase: this.phase,
       self: { x: r1(viewer.x), y: r1(viewer.y), roomId: viewer.roomId },

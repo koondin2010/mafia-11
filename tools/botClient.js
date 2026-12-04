@@ -2,7 +2,7 @@
 //   node tools/botClient.js --room ABCD --count 6 [--url ws://localhost:3000/ws]
 // 시야/보간을 눈으로 확인하는 용도. 봇은 방장이 될 수 없으니 브라우저로 방을 먼저 만든다.
 import WebSocket from 'ws';
-import { C2S, S2C, PHASE } from '../shared/constants.js';
+import { C2S, S2C, PHASE, WORLD } from '../shared/constants.js';
 
 const args = Object.fromEntries(process.argv.slice(2).reduce((acc, a, i, arr) => {
   if (a.startsWith('--')) acc.push([a.slice(2), arr[i + 1]]);
@@ -42,9 +42,10 @@ function startBot(i) {
   setInterval(() => {
     if (phase !== PHASE.PLAYING) return;
     if (Date.now() > nextTurn) pick();
+    if (!dir.dx && !dir.dy) return; // 실제 클라처럼 멈춰 있으면 보내지 않음
     seq += 1;
     send(C2S.INPUT, { seq, dx: +dir.dx.toFixed(3), dy: +dir.dy.toFixed(3) });
-  }, 50);
+  }, 1000 / WORLD.INPUT_HZ); // 입력 1개 = 1/INPUT_HZ초 이동 (클라와 동일)
 }
 
 for (let i = 0; i < count; i++) setTimeout(() => startBot(i), i * 120);

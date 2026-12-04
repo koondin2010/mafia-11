@@ -3,7 +3,7 @@
 import { WORLD } from '/shared/constants.js';
 import { makeGrid, stepPlayer, normalizeInput } from '/shared/physics.js';
 
-const INTERP_DELAY_MS = 100;
+const INTERP_DELAY_MS = 120; // 스냅샷 2개 + 흔들림 여유
 const SNAP_DIST = WORLD.TILE * 2; // 이보다 크게 어긋나면 즉시 스냅
 const mapCache = new Map();
 
@@ -28,77 +28,99 @@ export function roomAt(map, x, y) {
   return i >= 0 ? map.rooms[i] : null;
 }
 
+const STEP = 1 / WORLD.INPUT_HZ; // 입력 1개 = 이동 STEP초 (서버와 동일)
+const MAX_ACC = 0.25; // 프레임이 크게 밀려도 한 번에 따라잡는 최대 시간
+
 export function createWorld(map) {
   return {
     map,
     ready: false,
-    self: { x: 0, y: 0 }, // 예측 위치(서버 보정 반영)
+    self: { x: 0, y: 0 }, // 예측 위치(고정 스텝 시뮬레이션 결과, 서버 보정 반영)
+    prev: { x: 0, y: 0 }, // 직전 스텝 위치 — 화면에는 prev→self 사이를 보간해서 그린다
+    draw: { x: 0, y: 0 }, // 이번 프레임에 그릴 위치
     offset: { x: 0, y: 0 }, // 보정 시 튐을 숨기는 시각 오프셋(점점 0으로)
+    acc: 0,
     facing: 1,
     moving: false,
+    movedAt: -Infinity,
     walk: 0,
-    history: [], // { seq, dx, dy, dt } — ack 이후 재적용
+    history: [], // { seq, dx, dy } — 서버가 아직 처리 안 한(ack 이후) 입력. 각각 STEP초 분량
     seq: 0,
-    lastSent: { dx: 0, dy: 0 },
-    lastSentAt: 0,
     others: new Map(), // id → { buf: [{t,x,y,facing,moving}], x, y, facing, moving, walk }
     lastTick: -1,
+    clockOffset: null, // (로컬 시각 - 서버 시각) 추정값
   };
 }
 
 const q3 = (v) => Math.round(v * 1000) / 1000;
 
 /**
- * 매 프레임: 입력 전송(변화 시 즉시, 이동 중이면 40ms마다) + 내 캐릭터 예측
- * @returns {boolean} 입력을 보냈는지
+ * 매 프레임: 고정 스텝(1/INPUT_HZ초)마다 입력 1개를 보내고 같은 입력으로 내 캐릭터를 예측 이동.
+ * 이동 중일 때만 보낸다(멈춰 있으면 0회). 최대 INPUT_HZ회/초.
  */
 export function predict(world, raw, dt, now, { send, moveSpeed, active }) {
   const v = active ? normalizeInput(raw.dx, raw.dy) : { dx: 0, dy: 0 };
   const dx = q3(v.dx), dy = q3(v.dy);
-  const changed = dx !== world.lastSent.dx || dy !== world.lastSent.dy;
-  let sent = false;
-  if (active && (changed || ((dx || dy) && now - world.lastSentAt >= 40))) {
+  world.acc = Math.min(MAX_ACC, world.acc + dt);
+  if (!world.ready) { world.acc = 0; world.moving = false; return; }
+  while (world.acc >= STEP) {
+    world.acc -= STEP;
+    world.prev.x = world.self.x; world.prev.y = world.self.y;
+    if (!active || (!dx && !dy)) continue;
     world.seq += 1;
     send({ seq: world.seq, dx, dy });
-    world.lastSent = { dx, dy };
-    world.lastSentAt = now;
-    sent = true;
+    world.history.push({ seq: world.seq, dx, dy });
+    if (world.history.length > 120) world.history.shift();
+    const bx = world.self.x, by = world.self.y;
+    stepPlayer(world.map.grid, world.self, dx, dy, STEP, moveSpeed);
+    if (Math.hypot(world.self.x - bx, world.self.y - by) > 0.05) world.movedAt = now;
   }
-  if (!active || !world.ready) { world.moving = false; return sent; }
-  const bx = world.self.x, by = world.self.y;
-  if (dx || dy) {
-    world.history.push({ seq: world.seq, dx, dy, dt });
-    if (world.history.length > 240) world.history.shift();
-    stepPlayer(world.map.grid, world.self, dx, dy, dt, moveSpeed);
-  }
-  world.moving = Math.hypot(world.self.x - bx, world.self.y - by) > 0.05;
   if (dx < -0.01) world.facing = -1; else if (dx > 0.01) world.facing = 1;
+  world.moving = now - world.movedAt < 120;
   if (world.moving) world.walk += dt;
-  const k = Math.exp(-dt * 10);
+  const k = Math.exp(-dt * 12);
   world.offset.x *= k; world.offset.y *= k;
-  return sent;
+  const a = world.acc / STEP;
+  world.draw.x = world.prev.x + (world.self.x - world.prev.x) * a + world.offset.x;
+  world.draw.y = world.prev.y + (world.self.y - world.prev.y) * a + world.offset.y;
 }
 
-/** 서버 스냅샷 반영: 내 위치 보정(재적용) + 다른 플레이어 보간 버퍼 */
+/** 서버 스냅샷 반영: 내 위치 보정(ack 이후 입력 재적용) + 다른 플레이어 보간 버퍼 */
 export function applySnapshot(world, snap, now, moveSpeed) {
   if (snap.tick <= world.lastTick) return;
   world.lastTick = snap.tick;
 
-  // ── 내 캐릭터: 서버 위치에서 ack 이후 입력을 다시 적용 ──
+  // 서버 시각 ↔ 로컬 시각 차이 추정: 가장 빨리 도착한 패킷 기준(지연 최소값), 천천히 위로 따라감
+  const st = snap.st ?? snap.tick * (1000 / WORLD.TICK_HZ);
+  const sample = now - st;
+  if (world.clockOffset === null || sample < world.clockOffset) world.clockOffset = sample;
+  else world.clockOffset += (sample - world.clockOffset) * 0.02;
+
+  // ── 내 캐릭터: 서버 위치에서 ack 이후 입력을 다시 적용 (같은 STEP으로 계산하므로 보통 오차 0) ──
   const p = { x: snap.self.x, y: snap.self.y };
   world.history = world.history.filter((h) => h.seq > snap.ack);
-  for (const h of world.history) stepPlayer(world.map.grid, p, h.dx, h.dy, h.dt, moveSpeed);
+  for (const h of world.history) stepPlayer(world.map.grid, p, h.dx, h.dy, STEP, moveSpeed);
   if (!world.ready) {
     world.ready = true;
     world.offset.x = world.offset.y = 0;
-  } else {
-    const ex = world.self.x + world.offset.x - p.x, ey = world.self.y + world.offset.y - p.y;
-    if (Math.hypot(ex, ey) > SNAP_DIST) { world.offset.x = 0; world.offset.y = 0; }
-    else { world.offset.x = ex; world.offset.y = ey; }
+    world.prev.x = p.x; world.prev.y = p.y;
+    world.self.x = p.x; world.self.y = p.y;
+    world.draw.x = p.x; world.draw.y = p.y;
+    return applyOthers(world, snap);
   }
-  world.self.x = p.x; world.self.y = p.y;
+  const ex = world.self.x - p.x, ey = world.self.y - p.y;
+  world.lastErr = Math.hypot(ex, ey); // 측정용
+  if (Math.abs(ex) > 0.01 || Math.abs(ey) > 0.01) {
+    if (Math.hypot(ex, ey) > SNAP_DIST) { world.offset.x = 0; world.offset.y = 0; }
+    else { world.offset.x += ex; world.offset.y += ey; }
+    world.prev.x -= ex; world.prev.y -= ey;
+    world.self.x = p.x; world.self.y = p.y;
+  }
+  applyOthers(world, snap);
+}
 
-  // ── 다른 플레이어: 시야 안에 있는 사람만 온다 ──
+function applyOthers(world, snap) {
+  const st = snap.st ?? snap.tick * (1000 / WORLD.TICK_HZ);
   const seen = new Set();
   for (const o of snap.others) {
     seen.add(o.id);
@@ -106,15 +128,16 @@ export function applySnapshot(world, snap, now, moveSpeed) {
     if (!e) { e = { buf: [], x: o.x, y: o.y, facing: o.facing, moving: o.moving, walk: 0 }; world.others.set(o.id, e); }
     const last = e.buf[e.buf.length - 1];
     if (last && Math.hypot(last.x - o.x, last.y - o.y) > SNAP_DIST) e.buf.length = 0; // 순간이동 → 보간 없이
-    e.buf.push({ t: now, x: o.x, y: o.y, facing: o.facing, moving: o.moving });
-    if (e.buf.length > 20) e.buf.shift();
+    e.buf.push({ t: st, x: o.x, y: o.y, facing: o.facing, moving: o.moving });
+    if (e.buf.length > 30) e.buf.shift();
   }
   for (const id of world.others.keys()) if (!seen.has(id)) world.others.delete(id);
 }
 
-/** 다른 플레이어 표시 위치 = 100ms 전 시점의 보간값 */
+/** 다른 플레이어 표시 위치 = (서버 시각 기준) INTERP_DELAY_MS 전 시점의 보간값 */
 export function sampleOthers(world, now, dt) {
-  const rt = now - INTERP_DELAY_MS;
+  if (world.clockOffset === null) return;
+  const rt = now - world.clockOffset - INTERP_DELAY_MS;
   for (const e of world.others.values()) {
     const b = e.buf;
     if (!b.length) continue;
@@ -125,7 +148,7 @@ export function sampleOthers(world, now, dt) {
       const k = Math.min(1, (rt - a.t) / Math.max(1, c.t - a.t));
       s = { x: a.x + (c.x - a.x) * k, y: a.y + (c.y - a.y) * k, facing: c.facing, moving: a.moving || c.moving };
     } else {
-      s = b[0];
+      s = b[b.length - 1].t <= rt ? b[b.length - 1] : b[0];
     }
     e.x = s.x; e.y = s.y; e.facing = s.facing; e.moving = s.moving;
     if (e.moving) e.walk += dt;
@@ -135,7 +158,9 @@ export function sampleOthers(world, now, dt) {
 export function resetPrediction(world) {
   world.history.length = 0;
   world.offset.x = world.offset.y = 0;
+  world.acc = 0;
   world.ready = false;
   world.others.clear();
   world.lastTick = -1;
+  world.clockOffset = null;
 }

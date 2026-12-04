@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { makeGrid, moveCircle, stepPlayer, normalizeInput, speedPx } from '../shared/physics.js';
 import { WORLD } from '../shared/constants.js';
-import { applyInput } from '../server/systems/movement.js';
+import { applyInput, stepMovement, initMovementState, INPUT_STEP } from '../server/systems/movement.js';
+import { RateLimiter, TokenBucket } from '../server/net.js';
 
 const TS = WORLD.TILE;
 const R = WORLD.PLAYER_RADIUS;
@@ -49,8 +50,8 @@ test('대각 입력도 직선과 같은 속도 (정규화)', () => {
   assert.deepEqual(normalizeInput(NaN, 1), { dx: 0, dy: 0 });
 });
 
-test('속도 배율 반영 (기본 4.6타일/초 × moveSpeed)', () => {
-  assert.equal(speedPx(1), 4.6 * TS);
+test('속도 배율 반영 (기본 WORLD.BASE_SPEED_TILES × moveSpeed)', () => {
+  assert.equal(speedPx(1), WORLD.BASE_SPEED_TILES * TS);
   const a = { x: 2 * TS, y: 2.5 * TS }, b = { x: 2 * TS, y: 2.5 * TS };
   stepPlayer(room, a, 1, 0, 0.1, 1);
   stepPlayer(room, b, 1, 0, 0.1, 1.5);
@@ -64,11 +65,67 @@ test('큰 dt에서도 터널링 없음 (얇은 기둥 통과 불가)', () => {
   assert.ok(p.x <= 5 * TS - R + 0.01, `기둥을 뚫으면 안 됨: ${p.x}`);
 });
 
-test('applyInput: 순서가 뒤바뀐 seq는 무시, 벡터 정규화', () => {
-  const pl = { lastSeq: -1, input: { dx: 0, dy: 0 } };
+function mkPlayer() {
+  const p = { id: 'p', alive: true, connected: true, x: 3 * TS, y: 3.5 * TS, facing: 1 };
+  initMovementState(p);
+  return p;
+}
+const mkGame = (p) => ({ grid: room, map: { width: 10, height: 7, roomGrid: [] , rooms: [] }, settings: { moveSpeed: 1 }, players: new Map([[p.id, p]]) });
+
+test('applyInput: 중복·역순 seq 무시, 정규화해서 대기열에 쌓음', () => {
+  const pl = mkPlayer();
   assert.equal(applyInput(pl, { seq: 5, dx: 1, dy: 1 }), true);
-  assert.ok(Math.abs(Math.hypot(pl.input.dx, pl.input.dy) - 1) < 1e-9);
+  assert.ok(Math.abs(Math.hypot(pl.inputQueue[0].dx, pl.inputQueue[0].dy) - 1) < 1e-9);
   assert.equal(applyInput(pl, { seq: 3, dx: -1, dy: 0 }), false);
-  assert.equal(pl.lastSeq, 5);
+  assert.equal(applyInput(pl, { seq: 5, dx: -1, dy: 0 }), false);
   assert.equal(applyInput(pl, { seq: 1.5, dx: 0, dy: 0 }), false);
+  assert.equal(pl.inputQueue.length, 1);
+});
+
+test('고정 스텝: 서버 결과 = 같은 입력을 클라가 예측한 결과 (틱 타이밍이 흔들려도)', () => {
+  const pl = mkPlayer();
+  const game = mkGame(pl);
+  const client = { x: pl.x, y: pl.y };
+  const inputs = [];
+  for (let i = 1; i <= 30; i++) inputs.push({ seq: i, dx: i < 15 ? 1 : 0.6, dy: i < 15 ? 0 : 0.8 });
+  for (const inp of inputs) stepPlayer(room, client, inp.dx, inp.dy, INPUT_STEP, 1);
+  // 입력이 몰려서/띄엄띄엄 도착하고 틱 간격도 불규칙
+  let k = 0, now = 0;
+  const dts = [0.05, 0.03, 0.09, 0.04, 0.07, 0.05, 0.12, 0.02, 0.05, 0.06, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05];
+  for (const dt of dts) {
+    const n = Math.floor(Math.random() * 4);
+    for (let j = 0; j < n && k < inputs.length; j++) applyInput(pl, inputs[k++]);
+    now += dt * 1000;
+    stepMovement(game, dt, now);
+  }
+  while (k < inputs.length) applyInput(pl, inputs[k++]);
+  for (let j = 0; j < 30; j++) { now += 50; stepMovement(game, 0.05, now); }
+  assert.equal(pl.lastSeq, 30);
+  assert.ok(Math.abs(pl.x - client.x) < 1e-6 && Math.abs(pl.y - client.y) < 1e-6, `${pl.x},${pl.y} vs ${client.x},${client.y}`);
+});
+
+test('속도 조작 불가: 입력을 한꺼번에 많이 보내도 실제 시간만큼만 움직인다', () => {
+  const pl = mkPlayer();
+  const game = mkGame(pl);
+  pl.x = 1.5 * TS; pl.y = 2.5 * TS;
+  for (let i = 1; i <= 40; i++) applyInput(pl, { seq: i, dx: 1, dy: 0 });
+  stepMovement(game, 0.05, 50); // 50ms 동안
+  const moved = pl.x - 1.5 * TS;
+  assert.ok(moved <= speedPx(1) * 0.05 + speedPx(1) * INPUT_STEP + 1e-6, `moved ${moved}`);
+});
+
+test('레이트리밋: 이동 입력 몰림은 토큰 버킷으로 흡수, 일반 경고는 시간이 지나면 줄어든다', () => {
+  let t = 0;
+  const tb = new TokenBucket(40, 60, () => t);
+  let ok = 0;
+  for (let i = 0; i < 60; i++) if (tb.hit()) ok += 1; // 모바일망 몰림
+  assert.equal(ok, 60);
+  assert.equal(tb.hit(), false);
+  t += 1000;
+  assert.equal(tb.hit(), true);
+  const rl = new RateLimiter(20, () => t);
+  for (let i = 0; i < 25; i++) rl.hit();
+  assert.equal(rl.strikes, 5);
+  for (let s = 0; s < 6; s++) { t += 1000; rl.hit(); }
+  assert.ok(rl.strikes <= 1, `strikes ${rl.strikes}`);
 });

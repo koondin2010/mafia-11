@@ -74,6 +74,8 @@ export class RateLimiter {
   hit() {
     const t = this.now();
     if (t - this.windowStart >= 1000) {
+      // 창이 바뀔 때: 직전 창이 깨끗했으면 누적 경고를 하나씩 줄인다(잠깐의 몰림이 영구 기록으로 남지 않게)
+      if (this.count <= this.perSec && this.strikes > 0) this.strikes -= 1;
       this.windowStart = t;
       this.count = 0;
     }
@@ -82,6 +84,29 @@ export class RateLimiter {
       this.strikes += 1;
       return false;
     }
+    return true;
+  }
+}
+
+/**
+ * 토큰 버킷 — 이동 입력 전용. 평균 perSec까지, 순간적으로는 burst개까지 허용.
+ * 모바일망은 패킷이 몰려서 도착하므로 고정 창 방식은 정상 사용자를 오판한다.
+ */
+export class TokenBucket {
+  constructor(perSec, burst, now = Date.now) {
+    this.perSec = perSec;
+    this.burst = burst;
+    this.now = now;
+    this.tokens = burst;
+    this.last = now();
+  }
+
+  hit() {
+    const t = this.now();
+    this.tokens = Math.min(this.burst, this.tokens + ((t - this.last) / 1000) * this.perSec);
+    this.last = t;
+    if (this.tokens < 1) return false;
+    this.tokens -= 1;
     return true;
   }
 }
@@ -100,8 +125,7 @@ export function attachNet(wss, lobby, log = console) {
       },
     };
     const limiter = new RateLimiter(); // 일반 메시지
-    const inputLimiter = new RateLimiter(LIMITS.INPUT_PER_SEC); // 이동 입력 전용 (초과분은 조용히 버림)
-    const rawLimiter = new RateLimiter(LIMITS.RATE_LIMIT_PER_SEC + LIMITS.INPUT_PER_SEC); // 파싱 전 총량
+    const inputLimiter = new TokenBucket(LIMITS.INPUT_PER_SEC, LIMITS.INPUT_BURST); // 이동 입력 전용 (초과분은 조용히 버림, 끊지 않음)
     let lastRateErrorAt = 0;
     ws.isAlive = true;
     ws.on('pong', () => { ws.isAlive = true; });
@@ -112,11 +136,10 @@ export function attachNet(wss, lobby, log = console) {
       if (isBinary) return client.send({ t: S2C.ERROR, code: ERR.BAD_MESSAGE, msg: ERR_MSG.BAD_MESSAGE });
       const msg = parseMessage(data.toString());
       if (msg?.t === C2S.INPUT) {
-        if (rawLimiter.hit() && inputLimiter.hit()) lobby.handle(client, msg);
-        else if (rawLimiter.strikes + inputLimiter.strikes >= LIMITS.RATE_LIMIT_KICK_STRIKES * 10) ws.close(1008, 'rate limit');
+        if (inputLimiter.hit()) lobby.handle(client, msg);
         return;
       }
-      if (!rawLimiter.hit() || !limiter.hit()) {
+      if (!limiter.hit()) {
         if (limiter.strikes >= LIMITS.RATE_LIMIT_KICK_STRIKES) {
           log.warn?.(`[net] 레이트리밋 초과로 연결 종료 ${client.id}`);
           return ws.close(1008, 'rate limit');

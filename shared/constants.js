@@ -17,7 +17,7 @@ export const C2S = Object.freeze({
   START_GAME: 'startGame',
   BACK_TO_LOBBY: 'backToLobby',
   DEBUG: 'debug', // 개발 모드 전용 (NODE_ENV !== 'production')
-  INPUT: 'input', // { seq, dx, dy } — PLAYING 중 이동 입력 (초당 최대 30회)
+  INPUT: 'input', // { seq, dx, dy } — PLAYING 중 이동 입력. 1개 = 고정 1/30초 분량의 이동 (이동 중에만 초당 30회)
 });
 
 /** 서버 → 클라이언트 */
@@ -105,7 +105,8 @@ export const LIMITS = Object.freeze({
   RATE_LIMIT_PER_SEC: 20, // 연결당 초당 메시지 상한
   RATE_LIMIT_KICK_STRIKES: 10, // 초과가 이만큼 누적되면 연결 종료
   TOKEN_MAX: 64,
-  INPUT_PER_SEC: 35, // input 메시지 전용 상한 (클라는 최대 30회/초로 보냄, 약간의 여유)
+  INPUT_PER_SEC: 40, // input 토큰 버킷 충전 속도(클라는 이동 중 30회/초). 초과분은 조용히 버리고 끊지 않는다
+  INPUT_BURST: 60, // 토큰 버킷 용량 — 모바일망에서 몰려 도착하는 입력 묶음 허용
 });
 
 /* ───────────── 맵 · 이동 · 시야 ───────────── */
@@ -116,14 +117,17 @@ export const WORLD = Object.freeze({
   TILE: 32, // 타일 한 변(px). 월드 좌표는 px 단위
   CHUNK: 16, // 렌더 캐시 청크 한 변(타일)
   PLAYER_RADIUS: 10, // 충돌 반지름(px)
-  BASE_SPEED_TILES: 4.6, // 기본 이동 속도(타일/초) × settings.moveSpeed
+  BASE_SPEED_TILES: 4.2, // 기본 이동 속도(타일/초) × settings.moveSpeed
   MAX_SUBSTEP: 6, // 한 서브스텝 최대 이동(px) — 터널링 방지
   TICK_HZ: 20, // 서버 시뮬레이션/스냅샷 주기
+  INPUT_HZ: 30, // 클라 입력 샘플링 주기. 입력 1개가 이동 1/INPUT_HZ초 분량 (서버·클라 예측이 똑같이 계산)
+  INPUT_QUEUE_MAX: 45, // 서버 입력 대기열 상한(1.5초 분량)
+  MOVE_BUDGET_MAX: 0.5, // 쌓아둘 수 있는 이동 시간 상한(초). 네트워크가 이만큼 멈췄다 몰려 와도 입력을 잃지 않고, 그 이상 빨라질 수는 없다
   MAX_DT: 0.25, // 서버 틱 dt 상한(초) — 서버가 멈췄다 깨어나도 순간이동 방지
   SPAWN_RADIUS_TILES: 4.5, // 허브 긴급 버튼 둘레 스폰 반지름
   INTERACT_EMERGENCY_TILES: 3.4, // 긴급 버튼 상호작용 거리(중심 기준)
   INTERACT_MISSION_TILES: 1.6, // 미션 지점 상호작용 거리
-  VIEW_HEIGHT_TILES: 15, // 화면 높이에 보이는 타일 수(카메라 줌)
+  VIEW_HEIGHT_TILES: 18, // 화면 높이에 보이는 타일 수(카메라 줌)
 });
 
 /** 타일 코드 — 맵 데이터 문자열의 각 글자 */
@@ -163,8 +167,8 @@ export const SETTINGS_SCHEMA = Object.freeze({
       { value: 'long', label: '길게' },
     ],
   },
-  visionCrew: { type: 'int', default: 7, min: 3, max: 15, step: 1, label: '시민 시야', unit: '타일' },
-  visionMafia: { type: 'int', default: 9, min: 3, max: 15, step: 1, label: '마피아 시야', unit: '타일' },
+  visionCrew: { type: 'int', default: 8, min: 3, max: 15, step: 1, label: '시민 시야', unit: '타일' },
+  visionMafia: { type: 'int', default: 10, min: 3, max: 15, step: 1, label: '마피아 시야', unit: '타일' },
   missionsPerPlayer: { type: 'int', default: 4, min: 2, max: 8, step: 1, label: '플레이어당 미션 수', unit: '개' },
   emergencyCooldown: {
     type: 'int', default: 30, min: 10, max: 120, step: 5, label: '긴급 회의 쿨타임', unit: '초',

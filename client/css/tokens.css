@@ -25,21 +25,21 @@
   --hud-bar: rgba(8, 10, 13, 0.62);
 
   /* 맵(캔버스) 전용 — render/palette.js가 읽어서 쓴다 */
-  --map-floor-a: #1B222B;
-  --map-floor-b: #1E2630;
-  --map-hall-a: #161B22;
-  --map-hall-b: #181E26;
-  --map-wall: #0A0D11;
-  --map-wall-edge: #2F3945;
-  --map-guide: #262E38;
-  --map-prop: #232A34;
-  --map-prop-edge: #3A4450;
-  --map-prop-dark: #1A2028;
-  --map-crate: #3A3226;
-  --map-crate-edge: #4E4433;
-  --map-glass: #0B1620;
+  --map-floor-a: #3A3D42; /* 방 바닥 — 중성 회색, 체커 두 톤 */
+  --map-floor-b: #404348;
+  --map-hall-a: #313337; /* 복도 — 방보다 한 단계 어둡게 */
+  --map-hall-b: #35373B;
+  --map-wall: #16181B;
+  --map-wall-edge: #5A5E64;
+  --map-guide: #4B4F55;
+  --map-prop: #4A4E54;
+  --map-prop-edge: #6A6F76;
+  --map-prop-dark: #2A2C30;
+  --map-crate: #5E523F;
+  --map-crate-edge: #75684F;
+  --map-glass: #1F2933;
   --map-plant: #3C6B4A;
-  --map-label: rgba(232, 230, 225, 0.2);
+  --map-label: rgba(232, 230, 225, 0.3);
   --map-star: rgba(232, 230, 225, 0.35);
   --fog: rgba(5, 7, 10, 0.94);
   --vignette: rgba(0, 0, 0, 0.32);

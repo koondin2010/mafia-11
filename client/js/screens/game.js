@@ -55,7 +55,7 @@ function findNearTarget() {
       bestD = d;
       // 안내문이 내 이름표와 겹치지 않도록 항상 내 머리 위보다 높게
       const baseY = o.type === 'emergency' ? oy - ts * 1.2 : oy;
-      best = { x: ox, y: Math.min(baseY, sy - 14), label: o.type === 'emergency' ? '긴급 회의' : '미션', obj: o };
+      best = { x: ox, y: Math.min(baseY, sy - 20), label: o.type === 'emergency' ? '긴급 회의' : '미션', obj: o };
     }
   }
   return best;
@@ -104,7 +104,7 @@ function frame(t) {
   sampleOthers(world, now, dt);
   if (!world.ready) { drawWaiting(); return; }
 
-  const selfX = world.self.x + world.offset.x, selfY = world.self.y + world.offset.y;
+  const selfX = world.draw.x, selfY = world.draw.y;
   const ts = world.map.tileSize;
   updateCamera(cam, selfX, selfY, world.map.width * ts, world.map.height * ts, dt);
 
@@ -123,7 +123,7 @@ function frame(t) {
   // 시야 마스크 + 비네팅 (화면 좌표)
   g.setTransform(1, 0, 0, 1, 0, 0);
   const visionKey = state.role?.visionSetting ?? 'visionCrew';
-  const radius = (state.settings?.[visionKey] ?? 7) * ts;
+  const radius = (state.settings?.[visionKey] ?? 8) * ts;
   fog.draw(g, world.map.grid, cam, selfX, selfY, radius, { rayCount: low ? RAYS_LOW : RAYS_NORMAL, dpr });
   if (!low) vignette.draw(g, canvas.width, canvas.height);
 
@@ -234,6 +234,7 @@ export async function enter() {
   } else {
     resetPrediction(world);
   }
+  if (ctx.state.dev) window.__mafiaWorld = world; // 개발 모드 전용: 자동 측정 스크립트가 예측 상태를 읽는다
   resize();
   lastT = 0;
   cancelAnimationFrame(raf);

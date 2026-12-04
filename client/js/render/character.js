@@ -1,6 +1,6 @@
-// 오리지널 캐릭터 도형: 둥근 물방울 몸통 + 큰 외눈 + 안테나.
+// 오리지널 캐릭터 도형: 둥근 물방울 몸통 + 큰 외눈 + 안테나 + 짧은 두 다리.
 // 에셋 파일 없이 Canvas로만 그린다. 로비(characterCanvas)와 인게임(drawCharacterPose)이 같은 drawCharacter를 쓴다.
-// ※ 캐릭터 모양은 바꾸지 않는다. 인게임 연출은 좌우 반전 + 걷기 바운스만.
+// ※ 몸통·눈·안테나 모양은 바꾸지 않는다. 인게임 연출은 좌우 반전 + 걷기(다리 교차 + 바운스).
 import { COLORS } from '/shared/constants.js';
 
 export function colorHex(colorId) {
@@ -23,12 +23,37 @@ export function characterCanvas(colorId, size = 40) {
   cv.style.height = `${size}px`;
   const g = cv.getContext('2d');
   g.scale(dpr, dpr);
-  drawCharacter(g, size / 2, size / 2 + size * 0.06, size * 0.36, colorHex(colorId));
+  drawCharacter(g, size / 2, size * 0.52, size * 0.33, colorHex(colorId));
   return cv;
 }
 
-/** (cx, cy) 중심, r 반지름 기준으로 그린다. 2단계 맵 렌더링에서도 재사용. */
-export function drawCharacter(g, cx, cy, r, hex) {
+/**
+ * 다리 두 개. 몸통보다 먼저 그려서 윗부분은 몸통에 가려진다.
+ * @param {number|null} step 걷기 위상(라디안). null이면 서 있는 자세
+ */
+function drawLegs(g, cx, cy, r, hex, step) {
+  const w = r * 0.3, top = cy + r * 0.55, len = r * 0.72;
+  const s = step === null ? 0 : Math.sin(step);
+  g.fillStyle = shade(hex, -55);
+  g.strokeStyle = shade(hex, -90);
+  g.lineWidth = Math.max(1, r * 0.06);
+  for (const side of [-1, 1]) {
+    const k = s * side; // 한쪽이 앞으로 나갈 때 다른 쪽은 뒤로
+    const x = cx + side * r * 0.36 + k * r * 0.22;
+    const lift = step === null ? 0 : Math.max(0, k) * r * 0.2; // 앞으로 내딛는 발은 살짝 들린다
+    const h = len - lift;
+    g.beginPath();
+    if (g.roundRect) g.roundRect(x - w / 2, top, w, h, [0, 0, w * 0.45, w * 0.45]);
+    else g.rect(x - w / 2, top, w, h); // 구형 브라우저
+    g.fill();
+    g.stroke();
+  }
+}
+
+/** (cx, cy) 몸통 중심, r 반지름 기준으로 그린다. legStep: 걷기 위상(null = 서 있음) */
+export function drawCharacter(g, cx, cy, r, hex, legStep = null) {
+  drawLegs(g, cx, cy, r, hex, legStep);
+
   // 안테나
   g.strokeStyle = shade(hex, -60);
   g.lineWidth = Math.max(1, r * 0.12);
@@ -71,15 +96,18 @@ export function drawCharacter(g, cx, cy, r, hex) {
   g.fill();
 }
 
+const STEP_RATE = 11; // 걷기 위상 속도(라디안/초) — 이동 속도에 맞춘 발걸음
+
 /**
- * 인게임용: 좌우 반전(facing -1 = 왼쪽) + 걷는 중 위아래 바운스.
- * @param {number} walkPhase 걷기 위상(초 누적). moving이 false면 바운스 없음.
+ * 인게임용: 좌우 반전(facing -1 = 왼쪽) + 걷는 중 다리 교차 + 위아래 바운스.
+ * @param {number} walkPhase 걷기 누적 시간(초). moving이 false면 서 있는 자세.
  */
 export function drawCharacterPose(g, cx, cy, r, hex, facing = 1, moving = false, walkPhase = 0) {
-  const bounce = moving ? -Math.abs(Math.sin(walkPhase * 11)) * r * 0.16 : 0;
+  const step = moving ? walkPhase * STEP_RATE : null;
+  const bounce = moving ? -Math.abs(Math.sin(step)) * r * 0.12 : 0; // 발을 디딜 때마다 한 번씩 튐
   g.save();
   g.translate(cx, cy + bounce);
   if (facing < 0) g.scale(-1, 1);
-  drawCharacter(g, 0, 0, r, hex);
+  drawCharacter(g, 0, 0, r, hex, step);
   g.restore();
 }
