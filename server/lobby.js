@@ -1,0 +1,443 @@
+// 로비 — 방 생성/입장/퇴장, 설정, 준비, 색상, 채팅, 게임 시작/복귀.
+// 네트워크를 모른다: client = { id, send(obj) } 만 있으면 된다(테스트에서 가짜 client 사용).
+// 메시지의 "모양"은 net.js가 이미 검증했고, 여기서는 값의 범위·권한·페이즈를 검증한다.
+import { randomInt } from 'node:crypto';
+import {
+  C2S, S2C, PHASE, ERR, ERR_MSG, LIMITS, COLOR_IDS, DEFAULT_SETTINGS, MEETING_CAUSE, DEBUG_ACTION,
+} from '../shared/constants.js';
+import { sanitizeSettings } from './settings.js';
+import { Game } from './game.js';
+import { getVisibleRoleInfo, getRole, serializeRole } from './roles/index.js';
+import { emergencyRemainingMs } from './emergency.js';
+import { WIN_REASON_LABEL } from './systems/winCheck.js';
+
+/* ───────── 텍스트 정리 ───────── */
+
+/** 제어문자·보이지 않는 문자 제거, 공백 정리. (HTML은 클라가 textContent로만 렌더 → 이스케이프 보장) */
+export function cleanText(s) {
+  return String(s).normalize('NFC').replace(/\s+/g, ' ').replace(/[\p{C}]/gu, '').replace(/ {2,}/g, ' ').trim();
+}
+
+/** HTML 특수문자 이스케이프 (서버 로그/향후 HTML 출력용 유틸) */
+export function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+}
+
+const len = (s) => [...s].length;
+
+export function validateName(raw) {
+  const name = cleanText(raw).replace(/[<>&"'`]/g, '');
+  const n = len(name);
+  return n >= LIMITS.NAME_MIN && n <= LIMITS.NAME_MAX ? name : null;
+}
+
+/** 방 안에서 닉네임이 겹치면 뒤에 숫자를 붙인다 (최대 길이 유지). */
+export function dedupeName(name, takenNames) {
+  if (!takenNames.has(name)) return name;
+  for (let i = 2; ; i++) {
+    const suffix = String(i);
+    const base = [...name].slice(0, LIMITS.NAME_MAX - suffix.length).join('');
+    const candidate = base + suffix;
+    if (!takenNames.has(candidate)) return candidate;
+  }
+}
+
+/* ───────── Room ───────── */
+
+class Room {
+  constructor(code) {
+    this.code = code;
+    this.hostId = null;
+    /** @type {Map<string, {id,client,name,color,ready,token,lastChatAt}>} 입장 순서 유지 */
+    this.players = new Map();
+    this.settings = { ...DEFAULT_SETTINGS };
+    this.game = null;
+    this.chat = [];
+    this.chatSeq = 0;
+  }
+
+  get phase() {
+    return this.game ? this.game.phase : PHASE.LOBBY;
+  }
+
+  takenColors(exceptId) {
+    return new Set([...this.players.values()].filter((p) => p.id !== exceptId).map((p) => p.color));
+  }
+
+  firstFreeColor() {
+    const taken = this.takenColors();
+    return COLOR_IDS.find((c) => !taken.has(c)) ?? COLOR_IDS[0];
+  }
+}
+
+/* ───────── Lobby ───────── */
+
+export class Lobby {
+  /**
+   * @param {{ dev?: boolean, clock?: object, rand?: Function, log?: object }} opts
+   */
+  constructor(opts = {}) {
+    this.dev = opts.dev ?? false;
+    this.clock = opts.clock ?? {};
+    this.now = this.clock.now ?? Date.now;
+    this.rand = opts.rand; // 직업 배정용(테스트 주입)
+    this.log = opts.log ?? console;
+    /** @type {Map<string, Room>} */
+    this.rooms = new Map();
+    /** @type {Map<string, { client, roomCode: string|null }>} */
+    this.sessions = new Map();
+
+    this.handlers = {
+      [C2S.CREATE_ROOM]: this.createRoom,
+      [C2S.JOIN_ROOM]: this.joinRoom,
+      [C2S.LEAVE_ROOM]: this.leaveRoom,
+      [C2S.SET_SETTINGS]: this.setSettings,
+      [C2S.SET_READY]: this.setReady,
+      [C2S.SET_COLOR]: this.setColor,
+      [C2S.CHAT]: this.chat,
+      [C2S.START_GAME]: this.startGame,
+      [C2S.BACK_TO_LOBBY]: this.backToLobby,
+      [C2S.DEBUG]: this.debug,
+    };
+  }
+
+  /* ───── 연결 ───── */
+
+  connect(client) {
+    this.sessions.set(client.id, { client, roomCode: null });
+    client.send({ t: S2C.WELCOME, dev: this.dev, serverNow: this.now() });
+  }
+
+  disconnect(client) {
+    this.leaveRoom(client, {}, { silent: true });
+    this.sessions.delete(client.id);
+  }
+
+  /** net.js가 모양 검증을 마친 메시지를 넘긴다. */
+  handle(client, msg) {
+    const h = this.handlers[msg.t];
+    if (!h) return this.error(client, ERR.BAD_MESSAGE);
+    try {
+      h.call(this, client, msg);
+    } catch (e) {
+      this.log.error?.('[lobby] 처리 중 오류', e);
+      this.error(client, ERR.BAD_MESSAGE);
+    }
+  }
+
+  /* ───── 유틸 ───── */
+
+  error(client, code, msg) {
+    client.send({ t: S2C.ERROR, code, msg: msg ?? ERR_MSG[code] ?? '오류가 발생했어요.' });
+    return false;
+  }
+
+  roomOf(client) {
+    const code = this.sessions.get(client.id)?.roomCode;
+    return code ? this.rooms.get(code) ?? null : null;
+  }
+
+  /** 방에 있어야 하는 요청의 공통 검증 */
+  requireRoom(client, { host = false, phase = null } = {}) {
+    const room = this.roomOf(client);
+    if (!room) return this.error(client, ERR.NOT_IN_ROOM) && null;
+    if (host && room.hostId !== client.id) return this.error(client, ERR.NOT_HOST) && null;
+    if (phase && room.phase !== phase) return this.error(client, ERR.WRONG_PHASE) && null;
+    return room;
+  }
+
+  generateCode() {
+    const { ROOM_CODE_CHARS: chars, ROOM_CODE_LENGTH: n } = LIMITS;
+    for (let tries = 0; tries < 1000; tries++) {
+      let code = '';
+      for (let i = 0; i < n; i++) code += chars[randomInt(chars.length)];
+      if (!this.rooms.has(code)) return code;
+    }
+    throw new Error('방 코드를 만들 수 없음');
+  }
+
+  /* ───── 상태 전송 (직업 정보는 반드시 getVisibleRoleInfo 경유) ───── */
+
+  buildRoomState(room, viewerId) {
+    const game = room.game;
+    const revealAll = room.phase === PHASE.GAME_OVER;
+    const viewerG = game?.getPlayer(viewerId) ?? null;
+    return {
+      t: S2C.ROOM_STATE,
+      code: room.code,
+      you: viewerId,
+      hostId: room.hostId,
+      phase: room.phase,
+      settings: room.settings,
+      players: [...room.players.values()].map((p) => {
+        const gp = game?.getPlayer(p.id) ?? null;
+        return {
+          id: p.id,
+          name: p.name,
+          color: p.color,
+          ready: p.ready,
+          isHost: p.id === room.hostId,
+          inGame: !!gp,
+          role: gp ? getVisibleRoleInfo(viewerG, gp, { revealAll }) : null,
+        };
+      }),
+    };
+  }
+
+  sendRoomState(room) {
+    for (const p of room.players.values()) p.client.send(this.buildRoomState(room, p.id));
+  }
+
+  broadcast(room, msg) {
+    for (const p of room.players.values()) p.client.send(msg);
+  }
+
+  pushChat(room, entry) {
+    const msg = { id: ++room.chatSeq, at: this.now(), ...entry };
+    room.chat.push(msg);
+    if (room.chat.length > LIMITS.CHAT_HISTORY) room.chat.shift();
+    this.broadcast(room, { t: S2C.CHAT_MSG, messages: [msg] });
+  }
+
+  systemChat(room, text) {
+    this.pushChat(room, { system: true, text });
+  }
+
+  /* ───── 방 생성/입장/퇴장 ───── */
+
+  createRoom(client, msg) {
+    if (this.roomOf(client)) return this.error(client, ERR.ALREADY_IN_ROOM);
+    const name = validateName(msg.name);
+    if (!name) return this.error(client, ERR.INVALID_NAME);
+    const room = new Room(this.generateCode());
+    this.rooms.set(room.code, room);
+    this.addPlayer(room, client, name, msg.token);
+    this.log.info?.(`[lobby] 방 생성 ${room.code} (방 ${this.rooms.size}개)`);
+    return room;
+  }
+
+  joinRoom(client, msg) {
+    if (this.roomOf(client)) return this.error(client, ERR.ALREADY_IN_ROOM);
+    const name = validateName(msg.name);
+    if (!name) return this.error(client, ERR.INVALID_NAME);
+    const code = String(msg.code).trim().toUpperCase();
+    if (!new RegExp(`^[A-Z]{${LIMITS.ROOM_CODE_LENGTH}}$`).test(code)) return this.error(client, ERR.INVALID_CODE);
+    const room = this.rooms.get(code);
+    if (!room) return this.error(client, ERR.ROOM_NOT_FOUND);
+    if (room.phase !== PHASE.LOBBY) return this.error(client, ERR.GAME_IN_PROGRESS);
+    if (room.players.size >= room.settings.maxPlayers) return this.error(client, ERR.ROOM_FULL);
+    this.addPlayer(room, client, name, msg.token);
+    return room;
+  }
+
+  addPlayer(room, client, rawName, token) {
+    const name = dedupeName(rawName, new Set([...room.players.values()].map((p) => p.name)));
+    room.players.set(client.id, {
+      id: client.id,
+      client,
+      name,
+      color: room.firstFreeColor(),
+      ready: false,
+      // 세션 토큰: 지금은 저장만. 재접속 복구는 6단계에서 이 값으로 플레이어를 찾는다.
+      token: typeof token === 'string' ? token : null,
+      lastChatAt: -Infinity,
+    });
+    if (!room.hostId) room.hostId = client.id;
+    this.sessions.get(client.id).roomCode = room.code;
+    client.send({ t: S2C.CHAT_MSG, messages: room.chat, history: true });
+    this.systemChat(room, `${name}님이 탑승했습니다.`);
+    this.sendRoomState(room);
+  }
+
+  leaveRoom(client, _msg, { silent = false } = {}) {
+    const room = this.roomOf(client);
+    if (!room) return silent ? false : this.error(client, ERR.NOT_IN_ROOM);
+    const p = room.players.get(client.id);
+    room.players.delete(client.id);
+    this.sessions.get(client.id).roomCode = null;
+    room.game?.removePlayer(client.id);
+    if (!silent) client.send({ t: S2C.LEFT_ROOM });
+
+    if (room.players.size === 0) {
+      this.deleteRoom(room);
+      return true;
+    }
+    if (room.hostId === client.id) {
+      room.hostId = room.players.keys().next().value; // 입장 순서상 다음 사람
+      const host = room.players.get(room.hostId);
+      host.ready = false;
+      this.systemChat(room, `${p.name}님이 떠나 ${host.name}님이 방장이 되었습니다.`);
+    } else {
+      this.systemChat(room, `${p.name}님이 떠났습니다.`);
+    }
+    this.sendRoomState(room);
+    return true;
+  }
+
+  deleteRoom(room) {
+    room.game?.dispose();
+    room.game = null;
+    this.rooms.delete(room.code);
+    this.log.info?.(`[lobby] 방 삭제 ${room.code} (방 ${this.rooms.size}개)`);
+  }
+
+  /* ───── 대기실 ───── */
+
+  setSettings(client, msg) {
+    const room = this.requireRoom(client, { host: true, phase: PHASE.LOBBY });
+    if (!room) return false;
+    const { settings, rejected, corrected } = sanitizeSettings(msg.settings, room.settings, { playerCount: room.players.size });
+    room.settings = settings;
+    if (rejected.length) this.error(client, ERR.BAD_MESSAGE, `허용되지 않는 설정 값: ${rejected.join(', ')}`);
+    this.broadcast(room, { t: S2C.SETTINGS, settings, corrected });
+    return true;
+  }
+
+  setReady(client, msg) {
+    const room = this.requireRoom(client, { phase: PHASE.LOBBY });
+    if (!room) return false;
+    room.players.get(client.id).ready = !!msg.ready;
+    this.sendRoomState(room);
+    return true;
+  }
+
+  setColor(client, msg) {
+    const room = this.requireRoom(client, { phase: PHASE.LOBBY });
+    if (!room) return false;
+    if (!COLOR_IDS.includes(msg.color)) return this.error(client, ERR.INVALID_COLOR);
+    if (room.takenColors(client.id).has(msg.color)) return this.error(client, ERR.COLOR_TAKEN);
+    room.players.get(client.id).color = msg.color;
+    this.sendRoomState(room);
+    return true;
+  }
+
+  chat(client, msg) {
+    const room = this.requireRoom(client, { phase: PHASE.LOBBY });
+    if (!room) return false;
+    const p = room.players.get(client.id);
+    const text = cleanText(msg.text);
+    if (len(text) < 1 || len(text) > LIMITS.CHAT_MAX) return this.error(client, ERR.CHAT_INVALID);
+    const now = this.now();
+    if (now - p.lastChatAt < LIMITS.CHAT_INTERVAL_MS) return this.error(client, ERR.CHAT_TOO_FAST);
+    p.lastChatAt = now;
+    this.pushChat(room, { from: { id: p.id, name: p.name, color: p.color }, text });
+    return true;
+  }
+
+  /** 방장은 준비 없이 시작 가능, 나머지는 전원 준비 */
+  canStart(room) {
+    if (room.players.size < LIMITS.MIN_PLAYERS) return ERR.NOT_ENOUGH_PLAYERS;
+    for (const p of room.players.values()) if (p.id !== room.hostId && !p.ready) return ERR.NOT_ALL_READY;
+    return null;
+  }
+
+  /* ───── 게임 시작/복귀 ───── */
+
+  startGame(client) {
+    const room = this.requireRoom(client, { host: true, phase: PHASE.LOBBY });
+    if (!room) return false;
+    const problem = this.canStart(room);
+    if (problem) return this.error(client, problem);
+
+    const game = new Game({
+      players: [...room.players.values()].map(({ id, name, color }) => ({ id, name, color })),
+      settings: room.settings,
+      clock: this.clock,
+      rand: this.rand,
+      log: this.log,
+    });
+    room.game = game;
+    this.bindGame(room, game);
+    game.start();
+    return true;
+  }
+
+  bindGame(room, game) {
+    game.on('rolesAssigned', () => this.sendRoleReveals(room));
+    game.on('private', ({ playerId, msg }) => room.players.get(playerId)?.client.send(msg));
+    game.on('phase', (ev) => {
+      if (ev.phase === PHASE.LOBBY) {
+        room.game = null;
+        for (const p of room.players.values()) p.ready = false;
+      }
+      this.broadcast(room, {
+        t: S2C.PHASE_CHANGE,
+        phase: ev.phase,
+        prev: ev.prev,
+        endsAt: ev.endsAt,
+        serverNow: this.now(),
+        emergencyReadyAt: game.emergency?.readyAt ?? null,
+        reasonText: ev.data?.reason ? WIN_REASON_LABEL[ev.data.reason] ?? '' : undefined,
+        data: ev.data,
+      });
+      this.sendRoomState(room); // GAME_OVER면 여기서 revealAll로 전원 공개
+    });
+  }
+
+  /** 각자에게 자기 직업 + (보이는 경우) 동료. getVisibleRoleInfo가 null이면 절대 포함하지 않는다. */
+  sendRoleReveals(room) {
+    const game = room.game;
+    for (const viewer of game.players.values()) {
+      const conn = room.players.get(viewer.id);
+      if (!conn) continue;
+      const teammates = [];
+      for (const target of game.players.values()) {
+        if (target.id === viewer.id) continue;
+        const info = getVisibleRoleInfo(viewer, target);
+        if (info) teammates.push({ id: target.id, name: target.name, color: target.color, role: info });
+      }
+      conn.client.send({
+        t: S2C.ROLE_REVEAL,
+        role: serializeRole(getRole(viewer.roleId)),
+        teammates,
+      });
+    }
+  }
+
+  /** 게임 중엔 방장만(방 전체 복귀), 게임 종료 화면에선 누구나 */
+  backToLobby(client) {
+    const room = this.requireRoom(client);
+    if (!room) return false;
+    if (!room.game) return this.error(client, ERR.WRONG_PHASE);
+    if (room.phase !== PHASE.GAME_OVER && room.hostId !== client.id) return this.error(client, ERR.NOT_HOST, '게임 중에는 방장만 대기실로 돌아갈 수 있어요.');
+    room.game.transition(PHASE.LOBBY);
+    return true;
+  }
+
+  /* ───── 디버그 (개발 모드 전용) ───── */
+
+  debug(client, msg) {
+    if (!this.dev) return this.error(client, ERR.DEBUG_DISABLED);
+    const room = this.requireRoom(client);
+    if (!room) return false;
+    const game = room.game;
+    if (!game) return this.error(client, ERR.WRONG_PHASE);
+
+    switch (msg.action) {
+      case DEBUG_ACTION.CALL_EMERGENCY:
+      case DEBUG_ACTION.REPORT_BODY: {
+        const cause = msg.action === DEBUG_ACTION.CALL_EMERGENCY ? MEETING_CAUSE.EMERGENCY : MEETING_CAUSE.REPORT;
+        const r = game.callMeeting(cause, client.id);
+        if (!r.ok) {
+          const extra = r.reason === 'emergencyCooldown' ? ` (긴급 버튼 쿨타임 ${Math.ceil(r.remainingMs / 1000)}초 남음)` : '';
+          return this.error(client, ERR.ACTION_DENIED, ERR_MSG.ACTION_DENIED + extra);
+        }
+        return true;
+      }
+      case DEBUG_ACTION.NEXT_PHASE:
+        return game.timer.fireNow() || this.error(client, ERR.ACTION_DENIED, '이 페이즈에는 넘길 타이머가 없어요.');
+      case DEBUG_ACTION.WIN_MAFIA:
+      case DEBUG_ACTION.WIN_CITIZEN: {
+        const winner = msg.action === DEBUG_ACTION.WIN_MAFIA ? 'mafia' : 'citizen';
+        return game.endGame(winner, 'debug') || this.error(client, ERR.WRONG_PHASE);
+      }
+      default:
+        return this.error(client, ERR.BAD_MESSAGE);
+    }
+  }
+
+  /** 디버그/HUD용 (테스트에서도 사용) */
+  emergencyRemaining(room) {
+    return room.game ? emergencyRemainingMs(room.game, this.now()) : null;
+  }
+}

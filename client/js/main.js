@@ -1,0 +1,173 @@
+// 화면 전환 관리 + 서버 메시지 → 상태 반영.
+import { S2C, PHASE, GAME_NAME } from '/shared/constants.js';
+import { Net } from './net.js';
+import { $, show } from './dom.js';
+import * as title from './screens/title.js';
+import * as room from './screens/room.js';
+import * as roleReveal from './screens/roleReveal.js';
+import * as gamePlaceholder from './screens/gamePlaceholder.js';
+
+document.title = GAME_NAME;
+
+const SCREENS = { title, room, roleReveal, gamePlaceholder };
+const SCREEN_NODES = {
+  title: $('screen-title'),
+  room: $('screen-room'),
+  roleReveal: $('screen-reveal'),
+  gamePlaceholder: $('screen-game'),
+};
+
+const TOKEN_KEY = 'mafia11.token';
+
+/** 클라 상태 (서버가 진실, 여기는 화면 표시용 사본) */
+const state = {
+  dev: false,
+  you: null,
+  room: null, // 마지막 roomState
+  settings: null,
+  chat: [],
+  role: null, // 내 직업 (roleReveal)
+  teammates: [],
+  phase: null,
+  phaseInfo: null, // 마지막 phaseChange
+  clockOffset: 0, // serverNow - Date.now()
+  current: null, // 현재 화면 이름
+};
+
+const net = new Net();
+
+/* ───── 공용 컨텍스트 ───── */
+
+let toastTimer = null;
+function toast(text) {
+  const t = $('toast');
+  t.textContent = text;
+  show(t, true);
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => show(t, false), 2800);
+}
+
+/** 세션 토큰 (localStorage). 재접속 복구는 이후 단계에서 사용. */
+function sessionToken() {
+  let tok = localStorage.getItem(TOKEN_KEY);
+  if (!tok) {
+    tok = crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now().toString(36);
+    localStorage.setItem(TOKEN_KEY, tok);
+  }
+  return tok;
+}
+
+const ctx = {
+  state,
+  send: (t, payload) => net.send(t, payload) || (toast('서버와 연결되어 있지 않아요.'), false),
+  toast,
+  token: sessionToken,
+  serverNow: () => Date.now() + state.clockOffset,
+};
+
+/* ───── 화면 전환 ───── */
+
+function screenFor() {
+  if (!state.room) return 'title';
+  switch (state.phase) {
+    case PHASE.LOBBY: return 'room';
+    case PHASE.ROLE_REVEAL: return 'roleReveal';
+    default: return 'gamePlaceholder';
+  }
+}
+
+function route() {
+  const next = screenFor();
+  if (next !== state.current) {
+    SCREENS[state.current]?.leave?.(ctx);
+    for (const [name, node] of Object.entries(SCREEN_NODES)) show(node, name === next);
+    state.current = next;
+    SCREENS[next].enter?.(ctx);
+  }
+  SCREENS[next].render?.(ctx);
+}
+
+/* ───── 서버 메시지 ───── */
+
+net.on(S2C.WELCOME, (m) => {
+  state.dev = !!m.dev;
+  state.clockOffset = m.serverNow - Date.now();
+});
+
+net.on(S2C.ROOM_STATE, (m) => {
+  state.room = m;
+  state.you = m.you;
+  state.settings = m.settings;
+  state.phase = m.phase;
+  if (m.phase === PHASE.LOBBY) { state.role = null; state.teammates = []; }
+  route();
+});
+
+net.on(S2C.SETTINGS, (m) => {
+  state.settings = m.settings;
+  if (state.room) state.room.settings = m.settings;
+  room.onSettings?.(ctx, m);
+});
+
+net.on(S2C.CHAT_MSG, (m) => {
+  if (m.history) state.chat = [...m.messages];
+  else state.chat.push(...m.messages);
+  if (state.chat.length > 100) state.chat.splice(0, state.chat.length - 100);
+  room.onChat?.(ctx, m);
+});
+
+net.on(S2C.ROLE_REVEAL, (m) => {
+  state.role = m.role;
+  state.teammates = m.teammates;
+});
+
+net.on(S2C.PHASE_CHANGE, (m) => {
+  state.clockOffset = m.serverNow - Date.now();
+  state.phase = m.phase;
+  state.phaseInfo = m;
+  route();
+});
+
+net.on(S2C.LEFT_ROOM, () => {
+  state.room = null;
+  state.phase = null;
+  state.role = null;
+  state.chat = [];
+  route();
+});
+
+net.on(S2C.ERROR, (m) => {
+  if (state.current === 'title') title.showMessage(m.msg);
+  else toast(m.msg);
+});
+
+/* ───── 연결 상태 ───── */
+
+const banner = $('conn-banner');
+const STATUS_TEXT = {
+  failed: '서버에 연결할 수 없어요. 서버가 켜져 있는지, 주소가 맞는지 확인한 뒤 다시 연결해 주세요.',
+  lost: '서버와 연결이 끊어졌어요. 인터넷 연결을 확인한 뒤 다시 연결해 주세요. (방에서 나간 상태가 돼요)',
+  connecting: '서버에 연결하는 중…',
+};
+net.onStatus((s) => {
+  if (s === 'open') {
+    show(banner, false);
+    return;
+  }
+  $('conn-text').textContent = STATUS_TEXT[s] ?? '';
+  show($('conn-retry'), s !== 'connecting');
+  show(banner, true);
+  if (s === 'lost' || s === 'failed') {
+    // 재접속 복구는 아직 없으므로 타이틀로 돌아간다.
+    state.room = null;
+    state.phase = null;
+    route();
+  }
+});
+$('conn-retry').addEventListener('click', () => net.connect());
+
+/* ───── 시작 ───── */
+
+for (const s of Object.values(SCREENS)) s.init?.(ctx);
+route();
+net.connect();

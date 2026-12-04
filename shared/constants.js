@@ -1,0 +1,244 @@
+// MAFIA 11 — 서버와 클라이언트가 함께 쓰는 상수.
+// 매직 넘버는 전부 여기로 모은다. (브라우저/Node 양쪽에서 import 가능한 순수 ES 모듈)
+
+export const GAME_NAME = 'MAFIA 11';
+
+/* ───────────── 메시지 타입 ───────────── */
+
+/** 클라이언트 → 서버 */
+export const C2S = Object.freeze({
+  CREATE_ROOM: 'createRoom',
+  JOIN_ROOM: 'joinRoom',
+  LEAVE_ROOM: 'leaveRoom',
+  SET_SETTINGS: 'setSettings',
+  SET_READY: 'setReady',
+  SET_COLOR: 'setColor',
+  CHAT: 'chat',
+  START_GAME: 'startGame',
+  BACK_TO_LOBBY: 'backToLobby',
+  DEBUG: 'debug', // 개발 모드 전용 (NODE_ENV !== 'production')
+});
+
+/** 서버 → 클라이언트 */
+export const S2C = Object.freeze({
+  WELCOME: 'welcome', // 접속 직후: { dev, serverNow }
+  ROOM_STATE: 'roomState',
+  SETTINGS: 'settings',
+  CHAT_MSG: 'chatMsg',
+  ROLE_REVEAL: 'roleReveal',
+  PHASE_CHANGE: 'phaseChange',
+  LEFT_ROOM: 'leftRoom',
+  ERROR: 'error',
+});
+
+/* ───────────── 페이즈 ───────────── */
+
+export const PHASE = Object.freeze({
+  LOBBY: 'LOBBY',
+  ROLE_REVEAL: 'ROLE_REVEAL',
+  PLAYING: 'PLAYING',
+  MEETING_DISCUSS: 'MEETING_DISCUSS',
+  MEETING_VOTE: 'MEETING_VOTE',
+  MEETING_RESULT: 'MEETING_RESULT',
+  GAME_OVER: 'GAME_OVER',
+});
+
+/** 허용된 페이즈 전환표. 여기에 없는 전환은 서버가 거부한다. */
+export const PHASE_TRANSITIONS = Object.freeze({
+  [PHASE.LOBBY]: [PHASE.ROLE_REVEAL],
+  [PHASE.ROLE_REVEAL]: [PHASE.PLAYING, PHASE.LOBBY],
+  [PHASE.PLAYING]: [PHASE.MEETING_DISCUSS, PHASE.GAME_OVER, PHASE.LOBBY],
+  [PHASE.MEETING_DISCUSS]: [PHASE.MEETING_VOTE, PHASE.GAME_OVER, PHASE.LOBBY],
+  [PHASE.MEETING_VOTE]: [PHASE.MEETING_RESULT, PHASE.GAME_OVER, PHASE.LOBBY],
+  [PHASE.MEETING_RESULT]: [PHASE.PLAYING, PHASE.GAME_OVER, PHASE.LOBBY],
+  [PHASE.GAME_OVER]: [PHASE.LOBBY],
+});
+
+export const PHASE_LABEL = Object.freeze({
+  LOBBY: '대기실',
+  ROLE_REVEAL: '직업 공개',
+  PLAYING: '임무 수행 중',
+  MEETING_DISCUSS: '회의 · 토론',
+  MEETING_VOTE: '회의 · 투표',
+  MEETING_RESULT: '회의 · 결과',
+  GAME_OVER: '게임 종료',
+});
+
+/** 회의가 열린 원인 */
+export const MEETING_CAUSE = Object.freeze({
+  REPORT: 'report', // 시체 신고 (긴급 버튼 쿨타임 영향 없음)
+  EMERGENCY: 'emergency', // 긴급 버튼
+});
+
+/* ───────────── 진영(팀) ───────────── */
+
+export const TEAM = Object.freeze({
+  MAFIA: 'mafia',
+  CITIZEN: 'citizen',
+  NEUTRAL: 'neutral', // 미래 확장용
+});
+export const TEAMS = Object.freeze(Object.values(TEAM));
+
+/* ───────────── 시간(ms) ───────────── */
+
+export const TIMING = Object.freeze({
+  ROLE_REVEAL_COUNTDOWN_MS: 3000, // "3, 2, 1" 카운트다운
+  ROLE_REVEAL_SHOW_MS: 4000, // "당신은 ○○입니다" 노출 시간
+  MEETING_RESULT_MS: 6000, // 추방 결과 노출 시간
+  HEARTBEAT_MS: 30000, // 죽은 연결 정리 주기
+});
+
+/* ───────────── 제한값 ───────────── */
+
+export const LIMITS = Object.freeze({
+  MIN_PLAYERS: 4,
+  NAME_MIN: 2,
+  NAME_MAX: 8,
+  CHAT_MAX: 100,
+  CHAT_INTERVAL_MS: 1000, // 플레이어당 1초에 1메시지
+  CHAT_HISTORY: 50, // 대기실에 새로 들어온 사람에게 보여줄 최근 채팅 수
+  ROOM_CODE_LENGTH: 4,
+  ROOM_CODE_CHARS: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ',
+  MSG_MAX_BYTES: 4096, // 메시지 1개 최대 크기
+  RATE_LIMIT_PER_SEC: 20, // 연결당 초당 메시지 상한
+  RATE_LIMIT_KICK_STRIKES: 10, // 초과가 이만큼 누적되면 연결 종료
+  TOKEN_MAX: 64,
+});
+
+/* ───────────── 방 설정 스키마 ─────────────
+ * type: int | float | enum | bool
+ * 서버(server/settings.js)가 이 스키마로 검증/보정하고,
+ * 클라(대기실 설정 패널)가 이 스키마로 UI를 자동 생성한다.
+ */
+export const KILL_RANGE = Object.freeze({ short: 1.0, normal: 1.6, long: 2.2 }); // 타일 단위
+
+export const MAFIA_WIN_MODE = Object.freeze({
+  PARITY: 'parity', // 살아있는 마피아 ≥ 살아있는 시민팀
+  WIPEOUT: 'wipeout', // 시민 전멸
+});
+
+export const SETTINGS_SCHEMA = Object.freeze({
+  maxPlayers: { type: 'int', default: 10, min: 4, max: 15, step: 1, label: '최대 인원', unit: '명' },
+  mafiaCount: {
+    type: 'int', default: 0, min: 0, max: 7, step: 1, label: '마피아 수', unit: '명',
+    hint: '0 = 인원에 맞춰 자동. 항상 전체 인원의 절반 미만으로 보정',
+  },
+  moveSpeed: { type: 'float', default: 1, min: 0.75, max: 1.5, step: 0.25, label: '이동 속도 배율', unit: '배' },
+  killCooldown: { type: 'int', default: 25, min: 10, max: 60, step: 5, label: '킬 쿨타임', unit: '초' },
+  killRange: {
+    type: 'enum', default: 'normal', label: '킬 사거리',
+    options: [
+      { value: 'short', label: '짧게' },
+      { value: 'normal', label: '보통' },
+      { value: 'long', label: '길게' },
+    ],
+  },
+  visionCitizen: { type: 'int', default: 7, min: 3, max: 15, step: 1, label: '시민 시야', unit: '타일' },
+  visionMafia: { type: 'int', default: 9, min: 3, max: 15, step: 1, label: '마피아 시야', unit: '타일' },
+  missionsPerPlayer: { type: 'int', default: 4, min: 2, max: 8, step: 1, label: '플레이어당 미션 수', unit: '개' },
+  emergencyCooldown: {
+    type: 'int', default: 30, min: 10, max: 120, step: 5, label: '긴급 회의 쿨타임', unit: '초',
+    hint: '회의가 끝난 순간부터 모든 플레이어가 긴급 버튼을 쓸 수 없는 시간',
+  },
+  emergencyInitialCooldown: {
+    type: 'int', default: 15, min: 0, max: 60, step: 5, label: '긴급 회의 초기 쿨타임', unit: '초',
+    hint: '게임 시작 직후 적용',
+  },
+  discussTime: { type: 'int', default: 45, min: 15, max: 180, step: 15, label: '토론 시간', unit: '초' },
+  voteTime: { type: 'int', default: 30, min: 15, max: 120, step: 15, label: '투표 시간', unit: '초' },
+  revealRoleOnEject: { type: 'bool', default: false, label: '추방 시 직업 공개' },
+  mafiaWinMode: {
+    type: 'enum', default: MAFIA_WIN_MODE.PARITY, label: '마피아 승리 조건',
+    options: [
+      { value: MAFIA_WIN_MODE.PARITY, label: '동수 이상' },
+      { value: MAFIA_WIN_MODE.WIPEOUT, label: '시민 전멸' },
+    ],
+  },
+});
+
+export const DEFAULT_SETTINGS = Object.freeze(
+  Object.fromEntries(Object.entries(SETTINGS_SCHEMA).map(([k, s]) => [k, s.default])),
+);
+
+/** mafiaCount = 0(자동)일 때 인원별 마피아 수 */
+export const AUTO_MAFIA_TABLE = Object.freeze([
+  { upTo: 6, mafia: 1 },
+  { upTo: 10, mafia: 2 },
+  { upTo: 15, mafia: 3 },
+]);
+
+/* ───────────── 플레이어 색상 (오리지널 팔레트) ───────────── */
+
+export const COLORS = Object.freeze([
+  { id: 'crimson', name: '진홍', hex: '#e5484d' },
+  { id: 'tangerine', name: '귤색', hex: '#f76b15' },
+  { id: 'amber', name: '호박', hex: '#ffc53d' },
+  { id: 'lime', name: '라임', hex: '#bdee63' },
+  { id: 'jade', name: '비취', hex: '#29a383' },
+  { id: 'teal', name: '청록', hex: '#12a594' },
+  { id: 'sky', name: '하늘', hex: '#7ce2fe' },
+  { id: 'cobalt', name: '코발트', hex: '#3e63dd' },
+  { id: 'violet', name: '보라', hex: '#8e4ec6' },
+  { id: 'plum', name: '자두', hex: '#ab4aba' },
+  { id: 'pink', name: '분홍', hex: '#e93d82' },
+  { id: 'cocoa', name: '코코아', hex: '#8a6d4f' },
+  { id: 'silver', name: '은색', hex: '#c1c8cd' },
+  { id: 'graphite', name: '흑연', hex: '#4b5563' },
+  { id: 'ivory', name: '상아', hex: '#f5efdc' },
+]);
+export const COLOR_IDS = Object.freeze(COLORS.map((c) => c.id));
+
+/* ───────────── 에러 코드 ───────────── */
+
+export const ERR = Object.freeze({
+  BAD_MESSAGE: 'BAD_MESSAGE',
+  RATE_LIMITED: 'RATE_LIMITED',
+  INVALID_NAME: 'INVALID_NAME',
+  INVALID_CODE: 'INVALID_CODE',
+  ROOM_NOT_FOUND: 'ROOM_NOT_FOUND',
+  ROOM_FULL: 'ROOM_FULL',
+  GAME_IN_PROGRESS: 'GAME_IN_PROGRESS',
+  ALREADY_IN_ROOM: 'ALREADY_IN_ROOM',
+  NOT_IN_ROOM: 'NOT_IN_ROOM',
+  NOT_HOST: 'NOT_HOST',
+  WRONG_PHASE: 'WRONG_PHASE',
+  COLOR_TAKEN: 'COLOR_TAKEN',
+  INVALID_COLOR: 'INVALID_COLOR',
+  CHAT_TOO_FAST: 'CHAT_TOO_FAST',
+  CHAT_INVALID: 'CHAT_INVALID',
+  NOT_ENOUGH_PLAYERS: 'NOT_ENOUGH_PLAYERS',
+  NOT_ALL_READY: 'NOT_ALL_READY',
+  DEBUG_DISABLED: 'DEBUG_DISABLED',
+  ACTION_DENIED: 'ACTION_DENIED',
+});
+
+export const ERR_MSG = Object.freeze({
+  BAD_MESSAGE: '잘못된 요청이에요.',
+  RATE_LIMITED: '요청이 너무 빨라요. 잠시 후 다시 시도해 주세요.',
+  INVALID_NAME: `닉네임은 ${LIMITS.NAME_MIN}~${LIMITS.NAME_MAX}자로 입력해 주세요.`,
+  INVALID_CODE: `방 코드는 영문 대문자 ${LIMITS.ROOM_CODE_LENGTH}자리예요.`,
+  ROOM_NOT_FOUND: '그 코드의 방을 찾을 수 없어요.',
+  ROOM_FULL: '방이 가득 찼어요.',
+  GAME_IN_PROGRESS: '이미 게임이 진행 중인 방이에요.',
+  ALREADY_IN_ROOM: '이미 방에 들어가 있어요.',
+  NOT_IN_ROOM: '방에 들어가 있지 않아요.',
+  NOT_HOST: '방장만 할 수 있어요.',
+  WRONG_PHASE: '지금은 할 수 없는 행동이에요.',
+  COLOR_TAKEN: '다른 사람이 이미 고른 색이에요.',
+  INVALID_COLOR: '없는 색이에요.',
+  CHAT_TOO_FAST: '채팅은 1초에 한 번만 보낼 수 있어요.',
+  CHAT_INVALID: `채팅은 1~${LIMITS.CHAT_MAX}자로 보내 주세요.`,
+  NOT_ENOUGH_PLAYERS: `최소 ${LIMITS.MIN_PLAYERS}명이 모여야 시작할 수 있어요.`,
+  NOT_ALL_READY: '모든 참가자가 준비해야 시작할 수 있어요.',
+  DEBUG_DISABLED: '디버그 기능은 개발 모드에서만 쓸 수 있어요.',
+  ACTION_DENIED: '지금은 그 행동을 할 수 없어요.',
+});
+
+/** 디버그 패널 동작 (개발 모드 전용) */
+export const DEBUG_ACTION = Object.freeze({
+  CALL_EMERGENCY: 'callEmergency', // 긴급 버튼 (쿨타임 검사함)
+  REPORT_BODY: 'reportBody', // 모의 시체 신고 (쿨타임 무시)
+  NEXT_PHASE: 'nextPhase', // 현재 페이즈 타이머를 즉시 만료
+  WIN_MAFIA: 'winMafia',
+  WIN_CITIZEN: 'winCitizen',
+});

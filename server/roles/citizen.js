@@ -1,0 +1,15 @@
+// 시민 — 미션을 수행하고 회의에서 마피아를 찾아낸다. 특수 능력 없음.
+import { TEAM } from '../../shared/constants.js';
+
+export default {
+  id: 'citizen',
+  name: '시민',
+  team: TEAM.CITIZEN,
+  countsAs: TEAM.CITIZEN,
+  description: '우주선의 승무원. 미션을 완수하고 회의에서 침입자를 찾아내세요.',
+  color: '#1abc9c',
+  hasMissions: true,
+  seesTeammates: false,
+  abilities: [],
+  hooks: {},
+};

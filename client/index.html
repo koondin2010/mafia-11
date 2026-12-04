@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>MAFIA 11</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <div class="stars" aria-hidden="true"></div>
+
+  <!-- 연결 상태 배너 -->
+  <div id="conn-banner" class="conn-banner hidden" role="alert">
+    <span id="conn-text"></span>
+    <button id="conn-retry" class="btn btn-small">다시 연결</button>
+  </div>
+
+  <main id="app">
+    <!-- 1. 타이틀 / 로비 -->
+    <section id="screen-title" class="screen">
+      <div class="title-wrap">
+        <h1 class="logo"><span class="logo-main">MAFIA</span><span class="logo-num">11</span></h1>
+        <p class="tagline">우주선 안에 침입자가 숨어 있다.</p>
+        <div class="panel title-panel">
+          <label class="field">
+            <span>닉네임</span>
+            <input id="name-input" type="text" maxlength="8" autocomplete="off" placeholder="2~8자" />
+          </label>
+          <button id="btn-create" class="btn btn-primary btn-block">방 만들기</button>
+          <div class="divider"><span>또는</span></div>
+          <div class="join-row">
+            <input id="code-input" type="text" maxlength="4" autocomplete="off" placeholder="방 코드 (ABCD)" />
+            <button id="btn-join" class="btn">입장</button>
+          </div>
+          <p id="title-msg" class="form-msg" aria-live="polite"></p>
+        </div>
+        <p class="theme-line" id="title-theme"></p>
+      </div>
+    </section>
+
+    <!-- 2. 대기실 -->
+    <section id="screen-room" class="screen hidden">
+      <header class="room-header">
+        <div class="room-title">
+          <span class="logo-mini">MAFIA 11</span>
+          <span class="room-code-label">방 코드</span>
+          <button id="room-code" class="room-code" title="눌러서 복사"></button>
+        </div>
+        <span id="room-theme" class="theme-line"></span>
+        <button id="btn-leave" class="btn btn-ghost btn-small">나가기</button>
+      </header>
+      <div class="room-grid">
+        <div class="panel room-players">
+          <h2>승무원 <span id="player-count"></span></h2>
+          <ul id="player-list" class="player-list"></ul>
+          <h3>내 색상</h3>
+          <div id="color-picker" class="color-picker"></div>
+          <div class="room-actions">
+            <button id="btn-ready" class="btn btn-block">준비</button>
+            <button id="btn-start" class="btn btn-primary btn-block hidden">게임 시작</button>
+            <p id="start-hint" class="hint"></p>
+          </div>
+        </div>
+        <div class="panel room-settings">
+          <h2>방 설정 <span id="settings-owner" class="hint"></span></h2>
+          <div id="settings-form" class="settings-form"></div>
+        </div>
+        <div class="panel room-chat">
+          <h2>채팅</h2>
+          <ul id="chat-log" class="chat-log"></ul>
+          <form id="chat-form" class="chat-form">
+            <input id="chat-input" type="text" maxlength="100" autocomplete="off" placeholder="메시지 (최대 100자)" />
+            <button class="btn btn-small" type="submit">전송</button>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. 직업 공개 -->
+    <section id="screen-reveal" class="screen hidden">
+      <div class="reveal-wrap">
+        <div id="reveal-countdown" class="reveal-countdown"></div>
+        <div id="reveal-card" class="reveal-card hidden">
+          <p class="reveal-pre">당신은</p>
+          <p id="reveal-role" class="reveal-role"></p>
+          <p class="reveal-post">입니다</p>
+          <p id="reveal-desc" class="reveal-desc"></p>
+          <div id="reveal-mates" class="reveal-mates"></div>
+          <p id="reveal-theme" class="theme-line"></p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. 자리표시 게임 화면 -->
+    <section id="screen-game" class="screen hidden">
+      <div class="game-wrap">
+        <div class="panel game-panel">
+          <p class="game-phase" id="game-phase"></p>
+          <h2 class="game-title">게임 화면 (준비 중)</h2>
+          <div id="role-badge" class="role-badge"></div>
+          <ul id="ability-list" class="ability-list"></ul>
+          <p id="game-timer" class="hint"></p>
+          <p id="game-emergency" class="hint"></p>
+          <div id="game-over" class="game-over hidden"></div>
+          <button id="btn-back" class="btn">대기실로 돌아가기</button>
+          <p id="back-hint" class="hint"></p>
+        </div>
+        <div id="debug-panel" class="panel debug-panel hidden">
+          <h3>디버그 (개발 모드)</h3>
+          <div class="debug-buttons">
+            <button class="btn btn-small" data-debug="callEmergency">긴급 버튼</button>
+            <button class="btn btn-small" data-debug="reportBody">시체 신고(모의)</button>
+            <button class="btn btn-small" data-debug="nextPhase">다음 페이즈 ▶</button>
+            <button class="btn btn-small" data-debug="winMafia">마피아 승리</button>
+            <button class="btn btn-small" data-debug="winCitizen">시민 승리</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast hidden" role="status"></div>
+
+  <script type="module" src="/js/main.js"></script>
+</body>
+</html>

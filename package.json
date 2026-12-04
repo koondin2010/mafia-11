@@ -1,0 +1,19 @@
+{
+  "name": "mafia-11",
+  "version": "0.1.0",
+  "description": "MAFIA 11 — 브라우저 실시간 멀티플레이 우주선 마피아 게임",
+  "type": "module",
+  "main": "server/index.js",
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js",
+    "test": "node --test \"test/*.test.js\""
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "ws": "^8.18.0"
+  }
+}
