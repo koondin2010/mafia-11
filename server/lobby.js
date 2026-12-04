@@ -98,6 +98,7 @@ export class Lobby {
       [C2S.START_GAME]: this.startGame,
       [C2S.BACK_TO_LOBBY]: this.backToLobby,
       [C2S.DEBUG]: this.debug,
+      [C2S.INPUT]: this.input,
     };
   }
 
@@ -355,6 +356,7 @@ export class Lobby {
   bindGame(room, game) {
     game.on('rolesAssigned', () => this.sendRoleReveals(room));
     game.on('private', ({ playerId, msg }) => room.players.get(playerId)?.client.send(msg));
+    game.on('snapshot', ({ playerId, msg }) => room.players.get(playerId)?.client.send(msg));
     game.on('phase', (ev) => {
       if (ev.phase === PHASE.LOBBY) {
         room.game = null;
@@ -392,6 +394,13 @@ export class Lobby {
         teammates,
       });
     }
+  }
+
+  /** 이동 입력: PLAYING이 아니면 조용히 무시 (에러 응답으로 대역폭을 쓰지 않는다) */
+  input(client, msg) {
+    const room = this.roomOf(client);
+    room?.game?.handleInput(client.id, msg);
+    return true;
   }
 
   /** 게임 중엔 방장만(방 전체 복귀), 게임 종료 화면에선 누구나 */

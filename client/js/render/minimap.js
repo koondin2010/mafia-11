@@ -1,0 +1,87 @@
+// 미니맵(우상단) / 전체 지도(오버레이) — 저대비 도식. 표시: 맵 윤곽 + 방 이름 + 긴급 버튼 + "내 위치"만.
+// ★ 다른 플레이어는 절대 그리지 않는다. 미션 마커 자리는 drawMissionMarkers(4단계)로 비워 둔다.
+import { colors } from './palette.js';
+import { chamferPath } from './mapRender.js';
+
+function layout(map, w, h, pad) {
+  const s = Math.min((w - pad * 2) / map.width, (h - pad * 2) / map.height);
+  return { s, ox: (w - map.width * s) / 2, oy: (h - map.height * s) / 2 };
+}
+
+/** 정적인 도식 한 장 (크기별 캐시) */
+function renderSchematic(map, w, h, { names, pad, fontPx }) {
+  const C = colors();
+  const cv = document.createElement('canvas');
+  cv.width = w; cv.height = h;
+  const g = cv.getContext('2d');
+  const { s, ox, oy } = layout(map, w, h, pad);
+  g.translate(ox, oy);
+  // 복도: 선(가는 띠)
+  g.fillStyle = C.bg2;
+  for (const c of map.corridors) g.fillRect(c.x * s, c.y * s, c.w * s, c.h * s);
+  // 방: 사각형 + 이름
+  for (const r of map.rooms) {
+    chamferPath(g, r.x * s, r.y * s, r.w * s, r.h * s, r.cut * s);
+    g.fillStyle = C.bg2; g.fill();
+    g.strokeStyle = C.lineStrong; g.lineWidth = Math.max(1, s * 0.25); g.stroke();
+  }
+  // 긴급 버튼
+  g.fillStyle = C.accent;
+  g.beginPath(); g.arc(map.emergency.x * s, map.emergency.y * s, Math.max(2, s * 1.1), 0, Math.PI * 2); g.fill();
+  if (names) {
+    g.fillStyle = C.text2;
+    g.font = `600 ${fontPx}px ${C.font}`;
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    for (const r of map.rooms) {
+      const ly = r.id === map.hubRoomId ? (r.y + r.h * 0.2) : (r.y + r.h / 2);
+      g.fillText(r.name, (r.x + r.w / 2) * s, ly * s);
+    }
+    g.fillStyle = C.accent;
+    g.font = `600 ${Math.max(9, fontPx - 2)}px ${C.font}`;
+    g.fillText('긴급 회의', map.emergency.x * s, (map.emergency.y + 3.2) * s);
+  }
+  return cv;
+}
+
+/** 4단계: 미션 마커 자리 (지금은 아무것도 그리지 않는다) */
+export function drawMissionMarkers(/* g, map, layout, missions */) {}
+
+function createView(canvas, map, opts) {
+  const g = canvas.getContext('2d');
+  let cache = null, key = '';
+  return {
+    draw(selfX, selfY, now, dpr) {
+      const w = Math.round(canvas.clientWidth * dpr), h = Math.round(canvas.clientHeight * dpr);
+      if (!w || !h) return;
+      if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+      const k = `${w}x${h}`;
+      if (k !== key) {
+        key = k;
+        cache = renderSchematic(map, w, h, { names: opts.names, pad: opts.pad * dpr, fontPx: Math.round(opts.fontPx(w) * dpr) });
+      }
+      const C = colors();
+      g.clearRect(0, 0, w, h);
+      g.drawImage(cache, 0, 0);
+      const { s, ox, oy } = layout(map, w, h, opts.pad * dpr);
+      drawMissionMarkers(g, map, { s, ox, oy });
+      const ts = map.tileSize;
+      const mx = ox + (selfX / ts) * s, my = oy + (selfY / ts) * s;
+      if (opts.pulse) {
+        const t = (now % 1400) / 1400; // 내 위치 점 펄스 (허용된 반복 모션)
+        g.strokeStyle = C.accent; g.globalAlpha = 1 - t; g.lineWidth = 2 * dpr;
+        g.beginPath(); g.arc(mx, my, (4 + t * 14) * dpr, 0, Math.PI * 2); g.stroke(); g.globalAlpha = 1;
+      }
+      g.fillStyle = C.text1; g.strokeStyle = C.bg0; g.lineWidth = 2 * dpr;
+      g.beginPath(); g.arc(mx, my, (opts.pulse ? 5 : 3) * dpr, 0, Math.PI * 2); g.fill(); g.stroke();
+    },
+    invalidate() { key = ''; },
+  };
+}
+
+export function createMinimap(canvas, map) {
+  return createView(canvas, map, { names: false, pad: 4, pulse: false, fontPx: () => 8 });
+}
+
+export function createFullMap(canvas, map) {
+  return createView(canvas, map, { names: true, pad: 16, pulse: true, fontPx: (w) => Math.max(10, Math.min(15, w / 90)) });
+}

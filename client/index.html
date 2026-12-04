@@ -2,124 +2,232 @@
 <html lang="ko">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+  <meta name="theme-color" content="#0E1116" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
   <title>MAFIA 11</title>
-  <link rel="stylesheet" href="/style.css" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" href="/icons/icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="/icons/icon-192.png" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" crossorigin="anonymous" />
+  <link rel="stylesheet" href="/css/tokens.css" />
+  <link rel="stylesheet" href="/css/style.css" />
 </head>
 <body>
-  <div class="stars" aria-hidden="true"></div>
+  <div id="app">
+    <canvas id="stars" class="stars" aria-hidden="true"></canvas>
 
-  <!-- 연결 상태 배너 -->
-  <div id="conn-banner" class="conn-banner hidden" role="alert">
-    <span id="conn-text"></span>
-    <button id="conn-retry" class="btn btn-small">다시 연결</button>
-  </div>
-
-  <main id="app">
-    <!-- 1. 타이틀 / 로비 -->
-    <section id="screen-title" class="screen">
-      <div class="title-wrap">
-        <h1 class="logo"><span class="logo-main">MAFIA</span><span class="logo-num">11</span></h1>
-        <p class="tagline">우주선 안에 침입자가 숨어 있다.</p>
-        <div class="panel title-panel">
-          <label class="field">
-            <span>닉네임</span>
-            <input id="name-input" type="text" maxlength="8" autocomplete="off" placeholder="2~8자" />
-          </label>
-          <button id="btn-create" class="btn btn-primary btn-block">방 만들기</button>
-          <div class="divider"><span>또는</span></div>
-          <div class="join-row">
-            <input id="code-input" type="text" maxlength="4" autocomplete="off" placeholder="방 코드 (ABCD)" />
-            <button id="btn-join" class="btn">입장</button>
+    <!-- 1. 타이틀 -->
+    <section id="screen-title" class="screen screen-title">
+      <div class="title-brand">
+        <h1 class="logo">MAFIA <span class="logo-num">11</span></h1>
+        <p class="title-desc">우주선에 숨어든 침입자를 찾아내는 실시간 마피아 게임</p>
+        <p class="title-meta" id="title-theme"></p>
+      </div>
+      <form class="panel title-form" id="title-form" autocomplete="off" novalidate>
+        <label class="field">
+          <span class="field-label">닉네임</span>
+          <input id="name-input" class="input" type="text" maxlength="8" placeholder="2~8자" />
+          <span class="field-error" id="name-error"></span>
+        </label>
+        <button id="btn-create" type="button" class="btn btn-primary">방 만들기</button>
+        <div class="field">
+          <span class="field-label">방 코드</span>
+          <div class="code-row">
+            <div class="code-boxes" id="code-boxes">
+              <input class="code-box" inputmode="latin" maxlength="1" aria-label="코드 1번째 글자" />
+              <input class="code-box" inputmode="latin" maxlength="1" aria-label="코드 2번째 글자" />
+              <input class="code-box" inputmode="latin" maxlength="1" aria-label="코드 3번째 글자" />
+              <input class="code-box" inputmode="latin" maxlength="1" aria-label="코드 4번째 글자" />
+            </div>
+            <button id="btn-join" type="button" class="btn btn-secondary">코드로 입장</button>
           </div>
-          <p id="title-msg" class="form-msg" aria-live="polite"></p>
+          <span class="field-error" id="code-error"></span>
         </div>
-        <p class="theme-line" id="title-theme"></p>
+      </form>
+      <div class="corner-tools">
+        <button class="icon-btn" data-action="fullscreen" aria-label="전체화면" data-icon="fullscreen"></button>
       </div>
     </section>
 
     <!-- 2. 대기실 -->
-    <section id="screen-room" class="screen hidden">
+    <section id="screen-room" class="screen screen-room hidden">
       <header class="room-header">
-        <div class="room-title">
-          <span class="logo-mini">MAFIA 11</span>
-          <span class="room-code-label">방 코드</span>
-          <button id="room-code" class="room-code" title="눌러서 복사"></button>
+        <span class="logo logo-sm">MAFIA <span class="logo-num">11</span></span>
+        <div class="room-code-wrap">
+          <span class="field-label">방 코드</span>
+          <span id="room-code" class="room-code"></span>
+          <button id="btn-copy" class="icon-btn" aria-label="방 코드 복사" data-icon="copy"></button>
         </div>
-        <span id="room-theme" class="theme-line"></span>
-        <button id="btn-leave" class="btn btn-ghost btn-small">나가기</button>
+        <span id="room-theme" class="room-meta"></span>
+        <div class="header-tools">
+          <button class="icon-btn" data-action="fullscreen" aria-label="전체화면" data-icon="fullscreen"></button>
+          <button id="btn-leave" class="btn btn-danger btn-sm"><span data-icon="exit"></span>나가기</button>
+        </div>
       </header>
-      <div class="room-grid">
+      <div class="room-body">
         <div class="panel room-players">
-          <h2>승무원 <span id="player-count"></span></h2>
+          <div class="panel-head">
+            <h2>승무원</h2>
+            <span id="player-count" class="num"></span>
+          </div>
           <ul id="player-list" class="player-list"></ul>
-          <h3>내 색상</h3>
-          <div id="color-picker" class="color-picker"></div>
-          <div class="room-actions">
-            <button id="btn-ready" class="btn btn-block">준비</button>
-            <button id="btn-start" class="btn btn-primary btn-block hidden">게임 시작</button>
-            <p id="start-hint" class="hint"></p>
+          <div class="room-foot">
+            <div class="color-picker" id="color-picker" role="radiogroup" aria-label="내 색상"></div>
+            <div class="room-actions">
+              <p id="start-hint" class="hint"></p>
+              <button id="btn-ready" class="btn btn-secondary">준비</button>
+              <button id="btn-start" class="btn btn-primary hidden">게임 시작</button>
+            </div>
           </div>
         </div>
-        <div class="panel room-settings">
-          <h2>방 설정 <span id="settings-owner" class="hint"></span></h2>
-          <div id="settings-form" class="settings-form"></div>
-        </div>
-        <div class="panel room-chat">
-          <h2>채팅</h2>
-          <ul id="chat-log" class="chat-log"></ul>
-          <form id="chat-form" class="chat-form">
-            <input id="chat-input" type="text" maxlength="100" autocomplete="off" placeholder="메시지 (최대 100자)" />
-            <button class="btn btn-small" type="submit">전송</button>
-          </form>
+        <div class="room-side">
+          <div class="panel room-settings">
+            <div class="panel-head">
+              <h2>방 설정</h2>
+              <span id="settings-owner" class="hint"></span>
+            </div>
+            <div class="tabs" id="settings-tabs" role="tablist"></div>
+            <div id="settings-form" class="settings-form"></div>
+          </div>
+          <div class="panel room-chat">
+            <ul id="chat-log" class="chat-log" aria-live="polite"></ul>
+            <form id="chat-form" class="chat-form">
+              <input id="chat-input" class="input" type="text" maxlength="100" autocomplete="off" placeholder="메시지 (최대 100자)" />
+              <button class="btn btn-secondary btn-sm" type="submit">전송</button>
+            </form>
+          </div>
         </div>
       </div>
     </section>
 
     <!-- 3. 직업 공개 -->
-    <section id="screen-reveal" class="screen hidden">
-      <div class="reveal-wrap">
-        <div id="reveal-countdown" class="reveal-countdown"></div>
+    <section id="screen-reveal" class="screen screen-reveal hidden">
+      <div id="reveal-edge" class="reveal-edge"></div>
+      <div class="reveal-inner">
+        <p id="reveal-countdown" class="reveal-countdown num"></p>
         <div id="reveal-card" class="reveal-card hidden">
-          <p class="reveal-pre">당신은</p>
+          <p class="reveal-pre">당신의 직업</p>
           <p id="reveal-role" class="reveal-role"></p>
-          <p class="reveal-post">입니다</p>
           <p id="reveal-desc" class="reveal-desc"></p>
           <div id="reveal-mates" class="reveal-mates"></div>
-          <p id="reveal-theme" class="theme-line"></p>
+          <p id="reveal-theme" class="reveal-meta"></p>
         </div>
       </div>
     </section>
 
-    <!-- 4. 자리표시 게임 화면 -->
-    <section id="screen-game" class="screen hidden">
-      <div class="game-wrap">
-        <div class="panel game-panel">
-          <p class="game-phase" id="game-phase"></p>
-          <h2 class="game-title">게임 화면 (준비 중)</h2>
-          <div id="role-badge" class="role-badge"></div>
-          <ul id="ability-list" class="ability-list"></ul>
-          <p id="game-timer" class="hint"></p>
-          <p id="game-emergency" class="hint"></p>
-          <div id="game-over" class="game-over hidden"></div>
-          <button id="btn-back" class="btn">대기실로 돌아가기</button>
-          <p id="back-hint" class="hint"></p>
+    <!-- 4. 게임 -->
+    <section id="screen-game" class="screen screen-game hidden">
+      <canvas id="game-canvas" class="game-canvas"></canvas>
+      <div class="hud" id="hud">
+        <div class="hud-tl">
+          <span id="hud-room" class="hud-chip hud-room"></span>
         </div>
-        <div id="debug-panel" class="panel debug-panel hidden">
-          <h3>디버그 (개발 모드)</h3>
-          <div class="debug-buttons">
-            <button class="btn btn-small" data-debug="callEmergency">긴급 버튼</button>
-            <button class="btn btn-small" data-debug="reportBody">시체 신고(모의)</button>
-            <button class="btn btn-small" data-debug="nextPhase">다음 페이즈 ▶</button>
-            <button class="btn btn-small" data-debug="winMafia">마피아 승리</button>
-            <button class="btn btn-small" data-debug="winCitizen">시민 승리</button>
+        <div class="hud-tc">
+          <div id="hud-missions" class="hud-chip hud-missions hidden">
+            <span class="field-label">미션</span><div class="bar"><div class="bar-fill"></div></div>
+          </div>
+          <div id="hud-emergency" class="hud-chip hidden"></div>
+          <div id="hud-phase" class="hud-chip hud-phase hidden"></div>
+        </div>
+        <div class="hud-tr">
+          <div class="hud-tools">
+            <button class="icon-btn" id="btn-map" aria-label="전체 지도 (M)" data-icon="map"></button>
+            <button class="icon-btn" id="btn-mute" aria-label="음소거" data-icon="sound"></button>
+            <button class="icon-btn" data-action="fullscreen" aria-label="전체화면" data-icon="fullscreen"></button>
+            <button class="icon-btn" id="btn-settings" aria-label="설정" data-icon="settings"></button>
+          </div>
+          <canvas id="minimap" class="minimap"></canvas>
+        </div>
+        <div class="hud-bl">
+          <span id="hud-role" class="role-badge"></span>
+        </div>
+        <div class="hud-br">
+          <div id="key-hints" class="key-hints">
+            <span><kbd>WASD</kbd> 이동</span><span><kbd>E</kbd> 사용</span><span><kbd>M</kbd> 지도</span>
+          </div>
+          <div id="touch-actions" class="touch-actions hidden">
+            <button class="act-btn" id="act-report" disabled>신고</button>
+            <button class="act-btn" id="act-kill" disabled>킬</button>
+            <button class="act-btn act-use" id="act-use">사용</button>
+          </div>
+        </div>
+        <div id="joystick-zone" class="joystick-zone hidden">
+          <div id="joystick" class="joystick hidden"><div class="joystick-knob"></div></div>
+        </div>
+        <div id="prompt" class="prompt hidden"><kbd>E</kbd> <span id="prompt-text">사용</span></div>
+      </div>
+
+      <!-- 전체 지도 -->
+      <div id="map-overlay" class="overlay hidden">
+        <div class="map-frame">
+          <div class="map-head">
+            <h2>우주선 지도</h2>
+            <span class="hint">내 위치만 표시됩니다</span>
+            <button class="icon-btn" id="btn-map-close" aria-label="지도 닫기" data-icon="close"></button>
+          </div>
+          <canvas id="fullmap" class="fullmap"></canvas>
+        </div>
+      </div>
+
+      <!-- 설정 메뉴 -->
+      <div id="menu-overlay" class="overlay hidden">
+        <div class="panel menu">
+          <div class="panel-head">
+            <h2>설정</h2>
+            <button class="icon-btn" id="btn-menu-close" aria-label="닫기" data-icon="close"></button>
+          </div>
+          <label class="toggle"><input type="checkbox" id="pref-lowspec" /><span>저사양 모드</span><small>시야 계산·화질을 낮춰 프레임을 올립니다</small></label>
+          <label class="toggle"><input type="checkbox" id="pref-minimap" /><span>미니맵 표시</span></label>
+          <label class="toggle"><input type="checkbox" id="pref-rotate" /><span>세로 화면에서 가로로 보기</span></label>
+          <p class="hint" id="fps-line"></p>
+          <div class="menu-actions">
+            <button id="btn-back" class="btn btn-secondary">대기실로 돌아가기</button>
+            <p id="back-hint" class="hint"></p>
+          </div>
+          <div id="debug-panel" class="debug hidden">
+            <span class="field-label">디버그 (개발 모드)</span>
+            <div class="debug-buttons">
+              <button class="btn btn-secondary btn-sm" data-debug="callEmergency">긴급 회의</button>
+              <button class="btn btn-secondary btn-sm" data-debug="reportBody">시체 신고(모의)</button>
+              <button class="btn btn-secondary btn-sm" data-debug="nextPhase">다음 페이즈</button>
+              <button class="btn btn-secondary btn-sm" data-debug="winMafia">마피아 승리</button>
+              <button class="btn btn-secondary btn-sm" data-debug="winCitizen">시민 승리</button>
+            </div>
           </div>
         </div>
       </div>
-    </section>
-  </main>
 
-  <div id="toast" class="toast hidden" role="status"></div>
+      <!-- 회의/게임 종료 (5단계에서 교체) -->
+      <div id="phase-overlay" class="overlay hidden">
+        <div class="panel phase-panel">
+          <p id="phase-title" class="phase-title"></p>
+          <p id="phase-sub" class="hint num"></p>
+          <ul id="gameover-list" class="gameover-list"></ul>
+          <button id="btn-back-2" class="btn btn-secondary hidden">대기실로 돌아가기</button>
+        </div>
+      </div>
+    </section>
+
+    <div id="conn-banner" class="conn-banner hidden" role="alert">
+      <span id="conn-text"></span>
+      <button id="conn-retry" class="btn btn-secondary btn-sm">다시 연결</button>
+    </div>
+    <div id="toast" class="toast hidden" role="status"></div>
+  </div>
+
+  <!-- 세로 안내 (회전되지 않는 바깥 레이어) -->
+  <div id="rotate-overlay" class="rotate-overlay hidden">
+    <svg class="rotate-icon" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <rect x="22" y="8" width="20" height="36" rx="3" />
+      <path d="M29 39h6" />
+      <rect x="10" y="38" width="36" height="18" rx="3" opacity="0.45" />
+      <path d="M50 20a14 14 0 0 1 2 18" /><path d="M48 36l4 3 3-4" />
+    </svg>
+    <p>화면을 가로로 돌려주세요</p>
+    <button id="btn-force-rotate" class="btn btn-secondary">이 상태로 가로 화면 보기</button>
+  </div>
 
   <script type="module" src="/js/main.js"></script>
 </body>

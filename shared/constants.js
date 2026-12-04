@@ -17,6 +17,7 @@ export const C2S = Object.freeze({
   START_GAME: 'startGame',
   BACK_TO_LOBBY: 'backToLobby',
   DEBUG: 'debug', // 개발 모드 전용 (NODE_ENV !== 'production')
+  INPUT: 'input', // { seq, dx, dy } — PLAYING 중 이동 입력 (초당 최대 30회)
 });
 
 /** 서버 → 클라이언트 */
@@ -28,6 +29,7 @@ export const S2C = Object.freeze({
   ROLE_REVEAL: 'roleReveal',
   PHASE_CHANGE: 'phaseChange',
   LEFT_ROOM: 'leftRoom',
+  SNAPSHOT: 'snap', // 수신자별 스냅샷 { tick, ack, self, others, phase } (시야 필터 적용)
   ERROR: 'error',
 });
 
@@ -103,6 +105,34 @@ export const LIMITS = Object.freeze({
   RATE_LIMIT_PER_SEC: 20, // 연결당 초당 메시지 상한
   RATE_LIMIT_KICK_STRIKES: 10, // 초과가 이만큼 누적되면 연결 종료
   TOKEN_MAX: 64,
+  INPUT_PER_SEC: 35, // input 메시지 전용 상한 (클라는 최대 30회/초로 보냄, 약간의 여유)
+});
+
+/* ───────────── 맵 · 이동 · 시야 ───────────── */
+
+export const DEFAULT_MAP_ID = 'ship';
+
+export const WORLD = Object.freeze({
+  TILE: 32, // 타일 한 변(px). 월드 좌표는 px 단위
+  CHUNK: 16, // 렌더 캐시 청크 한 변(타일)
+  PLAYER_RADIUS: 10, // 충돌 반지름(px)
+  BASE_SPEED_TILES: 4.6, // 기본 이동 속도(타일/초) × settings.moveSpeed
+  MAX_SUBSTEP: 6, // 한 서브스텝 최대 이동(px) — 터널링 방지
+  TICK_HZ: 20, // 서버 시뮬레이션/스냅샷 주기
+  MAX_DT: 0.25, // 서버 틱 dt 상한(초) — 서버가 멈췄다 깨어나도 순간이동 방지
+  SPAWN_RADIUS_TILES: 4.5, // 허브 긴급 버튼 둘레 스폰 반지름
+  INTERACT_EMERGENCY_TILES: 3.4, // 긴급 버튼 상호작용 거리(중심 기준)
+  INTERACT_MISSION_TILES: 1.6, // 미션 지점 상호작용 거리
+  VIEW_HEIGHT_TILES: 15, // 화면 높이에 보이는 타일 수(카메라 줌)
+});
+
+/** 타일 코드 — 맵 데이터 문자열의 각 글자 */
+export const TILE_CODE = Object.freeze({
+  VOID: '0', // 선체 바깥 우주 (통과 불가, 시야 차단)
+  WALL: '1', // 벽 (통과 불가, 시야 차단)
+  ROOM: '2', // 방 바닥
+  HALL: '3', // 복도 바닥
+  PROP: '4', // 바닥 위 충돌 소품 (통과 불가, 시야는 통과)
 });
 
 /* ───────────── 방 설정 스키마 ─────────────
@@ -121,7 +151,7 @@ export const SETTINGS_SCHEMA = Object.freeze({
   maxPlayers: { type: 'int', default: 10, min: 4, max: 15, step: 1, label: '최대 인원', unit: '명' },
   mafiaCount: {
     type: 'int', default: 0, min: 0, max: 7, step: 1, label: '마피아 수', unit: '명',
-    hint: '0 = 인원에 맞춰 자동. 항상 전체 인원의 절반 미만으로 보정',
+    hint: '0 = 자동 · 항상 전체의 절반 미만',
   },
   moveSpeed: { type: 'float', default: 1, min: 0.75, max: 1.5, step: 0.25, label: '이동 속도 배율', unit: '배' },
   killCooldown: { type: 'int', default: 25, min: 10, max: 60, step: 5, label: '킬 쿨타임', unit: '초' },
@@ -133,16 +163,16 @@ export const SETTINGS_SCHEMA = Object.freeze({
       { value: 'long', label: '길게' },
     ],
   },
-  visionCitizen: { type: 'int', default: 7, min: 3, max: 15, step: 1, label: '시민 시야', unit: '타일' },
+  visionCrew: { type: 'int', default: 7, min: 3, max: 15, step: 1, label: '시민 시야', unit: '타일' },
   visionMafia: { type: 'int', default: 9, min: 3, max: 15, step: 1, label: '마피아 시야', unit: '타일' },
   missionsPerPlayer: { type: 'int', default: 4, min: 2, max: 8, step: 1, label: '플레이어당 미션 수', unit: '개' },
   emergencyCooldown: {
     type: 'int', default: 30, min: 10, max: 120, step: 5, label: '긴급 회의 쿨타임', unit: '초',
-    hint: '회의가 끝난 순간부터 모든 플레이어가 긴급 버튼을 쓸 수 없는 시간',
+    hint: '회의 종료 후 · 전원 공용',
   },
   emergencyInitialCooldown: {
     type: 'int', default: 15, min: 0, max: 60, step: 5, label: '긴급 회의 초기 쿨타임', unit: '초',
-    hint: '게임 시작 직후 적용',
+    hint: '게임 시작 직후',
   },
   discussTime: { type: 'int', default: 45, min: 15, max: 180, step: 15, label: '토론 시간', unit: '초' },
   voteTime: { type: 'int', default: 30, min: 15, max: 120, step: 15, label: '투표 시간', unit: '초' },
@@ -155,6 +185,14 @@ export const SETTINGS_SCHEMA = Object.freeze({
     ],
   },
 });
+
+/** 대기실 설정 패널의 그룹(탭) 구성 */
+export const SETTINGS_GROUPS = Object.freeze([
+  { id: 'flow', label: '진행', keys: ['maxPlayers', 'missionsPerPlayer'] },
+  { id: 'mafia', label: '마피아', keys: ['mafiaCount', 'killCooldown', 'killRange', 'mafiaWinMode'] },
+  { id: 'sight', label: '시야·속도', keys: ['moveSpeed', 'visionCrew', 'visionMafia'] },
+  { id: 'meeting', label: '회의', keys: ['emergencyCooldown', 'emergencyInitialCooldown', 'discussTime', 'voteTime', 'revealRoleOnEject'] },
+]);
 
 export const DEFAULT_SETTINGS = Object.freeze(
   Object.fromEntries(Object.entries(SETTINGS_SCHEMA).map(([k, s]) => [k, s.default])),

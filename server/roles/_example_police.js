@@ -23,6 +23,7 @@ export default {
   color: '#3498db',
   hasMissions: true,
   seesTeammates: false,
+  visionSetting: 'visionCrew', // 시야 반경 설정 키 (서버 시야 필터·클라 시야 마스크가 사용)
 
   abilities: [
     {

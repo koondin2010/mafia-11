@@ -1,0 +1,22 @@
+// 캔버스용 색상 — tokens.css의 CSS 변수를 읽어 온다(캔버스에서도 토큰 외 색 하드코딩 금지).
+const KEYS = [
+  'bg-0', 'bg-1', 'bg-2', 'line', 'line-strong', 'text-1', 'text-2', 'text-3', 'accent', 'accent-ink', 'mafia', 'crew', 'ok', 'warn', 'void',
+  'map-floor-a', 'map-floor-b', 'map-hall-a', 'map-hall-b', 'map-wall', 'map-wall-edge', 'map-guide', 'map-prop', 'map-prop-edge',
+  'map-prop-dark', 'map-crate', 'map-crate-edge', 'map-glass', 'map-plant', 'map-label', 'map-star', 'fog', 'vignette', 'font',
+];
+let cache = null;
+
+/** C.mapFloorA 처럼 camelCase로 접근 */
+export function colors() {
+  if (cache) return cache;
+  const cs = getComputedStyle(document.documentElement);
+  cache = {};
+  for (const k of KEYS) cache[k.replace(/-([a-z0-9])/g, (_, c) => c.toUpperCase())] = cs.getPropertyValue(`--${k}`).trim();
+  return cache;
+}
+
+/** 방 색조(tint, 레이아웃 데이터)에 알파를 붙인다 */
+export function withAlpha(hex, a) {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgba(${n >> 16}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
+}

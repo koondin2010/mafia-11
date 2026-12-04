@@ -1,52 +1,39 @@
-// 직업 공개 연출: 3초 카운트다운 → "당신은 ○○입니다" → (서버가 PLAYING으로 넘기면) 자리표시 화면.
+// 직업 공개: 암전 → 카운트다운 → 짧은 텍스트 등장 → 팀 색으로 가장자리만 은은하게 물듦.
+// 마피아는 동료를 가로 카드로 표시. 서버가 PLAYING으로 넘기면 게임 화면으로 전환된다.
 import { TIMING } from '/shared/constants.js';
 import { SHIP, LOCATIONS } from '/shared/theme.js';
 import { $, el, show } from '../dom.js';
-import { characterCanvas } from '../character.js';
+import { characterCanvas } from '../render/character.js';
 
 let timers = [];
-
-function clearTimers() {
-  timers.forEach(clearTimeout);
-  timers = [];
-}
+const clearTimers = () => { timers.forEach(clearTimeout); timers = []; };
 
 function showCard(ctx) {
   const { role, teammates } = ctx.state;
   show($('reveal-countdown'), false);
   show($('reveal-card'), true);
-  if (!role) {
-    $('reveal-role').textContent = '???';
-    return;
-  }
-  const roleEl = $('reveal-role');
-  roleEl.textContent = role.name;
-  roleEl.style.color = role.color;
+  const edge = $('reveal-edge');
+  if (!role) { $('reveal-role').textContent = '—'; return; }
+  $('reveal-role').textContent = role.name;
+  $('reveal-role').style.color = role.team === 'mafia' ? 'var(--mafia)' : 'var(--crew)';
   $('reveal-desc').textContent = role.description;
-  $('reveal-mates').replaceChildren(
-    ...(teammates.length
-      ? [el('p', { class: 'hint', style: { width: '100%' } }, '함께하는 동료'),
-        ...teammates.map((m) => el('div', { class: 'mate' }, characterCanvas(m.color, 44), m.name))]
-      : []),
-  );
+  edge.className = `reveal-edge team-${role.team === 'mafia' ? 'mafia' : 'citizen'}`;
+  requestAnimationFrame(() => edge.classList.add('is-on'));
+  $('reveal-mates').replaceChildren(...teammates.map((m) =>
+    el('div', { class: 'mate-card' }, characterCanvas(m.color, 32), el('span', {}, m.name), el('small', { class: 'hint' }, '동료'))));
   $('reveal-theme').textContent = `${SHIP.fullName} · 장소 ${LOCATIONS.length}곳`;
 }
 
 export function enter(ctx) {
   clearTimers();
   show($('reveal-card'), false);
+  $('reveal-edge').className = 'reveal-edge';
   const cd = $('reveal-countdown');
+  cd.textContent = '';
   show(cd, true);
   const countdownMs = ctx.state.phaseInfo?.data?.countdownMs ?? TIMING.ROLE_REVEAL_COUNTDOWN_MS;
   const steps = Math.round(countdownMs / 1000);
-  for (let i = 0; i < steps; i++) {
-    timers.push(setTimeout(() => {
-      cd.textContent = String(steps - i);
-      cd.style.animation = 'none';
-      void cd.offsetWidth;
-      cd.style.animation = '';
-    }, i * 1000));
-  }
+  for (let i = 0; i < steps; i++) timers.push(setTimeout(() => { cd.textContent = String(steps - i); }, i * 1000));
   timers.push(setTimeout(() => showCard(ctx), countdownMs));
 }
 

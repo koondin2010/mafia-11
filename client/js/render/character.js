@@ -1,5 +1,6 @@
 // 오리지널 캐릭터 도형: 둥근 물방울 몸통 + 큰 외눈 + 안테나.
-// 에셋 파일 없이 Canvas로만 그린다.
+// 에셋 파일 없이 Canvas로만 그린다. 로비(characterCanvas)와 인게임(drawCharacterPose)이 같은 drawCharacter를 쓴다.
+// ※ 캐릭터 모양은 바꾸지 않는다. 인게임 연출은 좌우 반전 + 걷기 바운스만.
 import { COLORS } from '/shared/constants.js';
 
 export function colorHex(colorId) {
@@ -14,7 +15,7 @@ function shade(hex, amt) {
 
 /** size px 정사각형 캔버스를 만들어 캐릭터를 그린다. */
 export function characterCanvas(colorId, size = 40) {
-  const dpr = window.devicePixelRatio || 1;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const cv = document.createElement('canvas');
   cv.width = size * dpr;
   cv.height = size * dpr;
@@ -68,4 +69,17 @@ export function drawCharacter(g, cx, cy, r, hex) {
   g.beginPath();
   g.arc(cx + r * 0.14, cy - r * 0.1, r * 0.06, 0, Math.PI * 2);
   g.fill();
+}
+
+/**
+ * 인게임용: 좌우 반전(facing -1 = 왼쪽) + 걷는 중 위아래 바운스.
+ * @param {number} walkPhase 걷기 위상(초 누적). moving이 false면 바운스 없음.
+ */
+export function drawCharacterPose(g, cx, cy, r, hex, facing = 1, moving = false, walkPhase = 0) {
+  const bounce = moving ? -Math.abs(Math.sin(walkPhase * 11)) * r * 0.16 : 0;
+  g.save();
+  g.translate(cx, cy + bounce);
+  if (facing < 0) g.scale(-1, 1);
+  drawCharacter(g, 0, 0, r, hex);
+  g.restore();
 }

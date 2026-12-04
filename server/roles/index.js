@@ -15,6 +15,7 @@ export const HOOK_NAMES = Object.freeze([
   'onVoteCast', 'onVoteResolved', 'onMissionComplete', 'onRoundStart',
 ]);
 const TARGET_TYPES = ['nearbyPlayer', 'player', 'self', 'none'];
+const VISION_SETTINGS = ['visionCrew', 'visionMafia'];
 const PHASES = Object.values(PHASE);
 
 const registry = new Map();
@@ -34,6 +35,7 @@ export function validateRoleDef(def) {
   need(typeof def.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(def.color), 'color(#rrggbb) 필요');
   need(typeof def.hasMissions === 'boolean', 'hasMissions(boolean) 필요');
   need(typeof def.seesTeammates === 'boolean', 'seesTeammates(boolean) 필요');
+  need(VISION_SETTINGS.includes(def.visionSetting), `visionSetting은 ${VISION_SETTINGS.join('|')} 중 하나`);
   need(Array.isArray(def.abilities), 'abilities(배열) 필요');
   for (const [i, a] of (def.abilities ?? []).entries()) {
     const at = `abilities[${i}]`;
@@ -83,6 +85,7 @@ export function serializeRole(role) {
     color: role.color,
     description: role.description,
     hasMissions: role.hasMissions,
+    visionSetting: role.visionSetting,
     abilities: role.abilities.map((a) => ({
       id: a.id, name: a.name, key: a.key, description: a.description ?? '',
       cooldown: a.cooldown, target: a.target, usableIn: a.usableIn, uses: a.uses ?? null,

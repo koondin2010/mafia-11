@@ -1,0 +1,143 @@
+// 레이아웃 데이터 → 런타임 맵(타일 그리드, 방 룩업, 오브젝트, 스폰).
+// 모든 좌표는 타일 단위(소수 가능). 물리 계산은 px(= 타일 × TILE)로 변환해서 쓴다.
+import { WORLD } from '../../shared/constants.js';
+import { LOCATIONS, MISSIONS } from '../../shared/theme.js';
+
+export const T = Object.freeze({ VOID: 0, WALL: 1, ROOM: 2, HALL: 3, PROP: 4 });
+
+export function inChamfer(dx, dy, w, h, cut) {
+  if (!cut) return false;
+  return dx + dy < cut || (w - 1 - dx) + dy < cut || dx + (h - 1 - dy) < cut || (w - 1 - dx) + (h - 1 - dy) < cut;
+}
+
+/** @returns {object} 런타임 맵 (검증은 validateMap) */
+export function buildMap(layout, { maxPlayers = 15 } = {}) {
+  const { width: W, height: H } = layout;
+  const tiles = new Uint8Array(W * H); // VOID
+  const roomGrid = new Int16Array(W * H).fill(-1);
+  const at = (x, y) => y * W + x;
+  const inside = (x, y) => x >= 0 && y >= 0 && x < W && y < H;
+  const problems = [];
+
+  const rooms = layout.rooms.map((r, idx) => {
+    const loc = LOCATIONS.find((l) => l.id === r.id);
+    if (!loc) problems.push(`theme.js에 없는 장소: ${r.id}`);
+    const { x, y, w, h } = r.rect;
+    for (let dy = 0; dy < h; dy++) {
+      for (let dx = 0; dx < w; dx++) {
+        if (inChamfer(dx, dy, w, h, r.cut)) continue;
+        if (!inside(x + dx, y + dy)) { problems.push(`${r.id}: 맵 밖`); continue; }
+        if (roomGrid[at(x + dx, y + dy)] !== -1) problems.push(`${r.id}: 다른 방과 겹침`);
+        tiles[at(x + dx, y + dy)] = T.ROOM;
+        roomGrid[at(x + dx, y + dy)] = idx;
+      }
+    }
+    return { id: r.id, name: loc?.name ?? r.id, x, y, w, h, cut: r.cut ?? 0, tint: r.tint ?? '#4A4E57', index: idx };
+  });
+
+  // 복도: 빈 공간만 복도 바닥으로 (방 바닥은 유지)
+  for (const c of layout.corridors) {
+    for (let y = c.y; y < c.y + c.h; y++) {
+      for (let x = c.x; x < c.x + c.w; x++) {
+        if (!inside(x, y)) { problems.push(`복도 ${c.id}: 맵 밖`); continue; }
+        if (tiles[at(x, y)] === T.VOID) tiles[at(x, y)] = T.HALL;
+      }
+    }
+  }
+
+  // 기둥(벽)
+  for (const r of layout.rooms) {
+    for (const [px, py, pw, ph] of r.pillars ?? []) {
+      for (let y = 0; y < ph; y++) for (let x = 0; x < pw; x++) tiles[at(r.rect.x + px + x, r.rect.y + py + y)] = T.WALL;
+    }
+  }
+
+  // 바닥에 닿은 빈 공간 → 벽
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      if (tiles[at(x, y)] !== T.VOID) continue;
+      let nearFloor = false;
+      for (let oy = -1; oy <= 1 && !nearFloor; oy++) {
+        for (let ox = -1; ox <= 1; ox++) {
+          const nx = x + ox, ny = y + oy;
+          if (inside(nx, ny) && (tiles[at(nx, ny)] === T.ROOM || tiles[at(nx, ny)] === T.HALL)) { nearFloor = true; break; }
+        }
+      }
+      if (nearFloor) tiles[at(x, y)] = T.WALL;
+    }
+  }
+  // 맵 가장자리는 무조건 막는다
+  for (let x = 0; x < W; x++) { if (tiles[at(x, 0)] > T.WALL) problems.push('맵 위쪽 가장자리에 바닥'); if (tiles[at(x, H - 1)] > T.WALL) problems.push('맵 아래쪽 가장자리에 바닥'); }
+
+  // 소품
+  const props = [];
+  for (const r of layout.rooms) {
+    for (const p of r.props ?? []) {
+      const prop = { kind: p.kind, x: r.rect.x + p.x, y: r.rect.y + p.y, w: p.w, h: p.h, solid: !!p.solid, roomId: r.id };
+      props.push(prop);
+      if (!prop.solid) continue;
+      for (let y = prop.y; y < prop.y + prop.h; y++) {
+        for (let x = prop.x; x < prop.x + prop.w; x++) {
+          const t = tiles[at(x, y)];
+          if (t !== T.ROOM && t !== T.HALL) problems.push(`${r.id}: 소품(${p.kind})이 바닥 밖 (${x},${y})`);
+          else tiles[at(x, y)] = T.PROP;
+        }
+      }
+    }
+  }
+  // 긴급 버튼 테이블
+  const [tx, ty, tw, th] = layout.emergencyTable;
+  for (let y = ty; y < ty + th; y++) for (let x = tx; x < tx + tw; x++) tiles[at(x, y)] = T.PROP;
+  props.push({ kind: 'emergencyTable', x: tx, y: ty, w: tw, h: th, solid: true, roomId: layout.hubRoomId });
+
+  // 오브젝트: 긴급 버튼 + 미션 지점
+  const objects = [{ id: 'emergency', type: 'emergency', x: layout.emergency.x, y: layout.emergency.y, roomId: layout.hubRoomId }];
+  for (const r of layout.rooms) {
+    const list = MISSIONS.filter((m) => m.locationId === r.id);
+    const spots = r.missionSpots ?? [];
+    if (list.length > spots.length) problems.push(`${r.id}: 미션 ${list.length}개인데 missionSpots ${spots.length}개`);
+    list.forEach((m, i) => {
+      const s = spots[i];
+      if (!s) return;
+      objects.push({ id: `mission:${m.id}`, type: 'mission', missionId: m.id, x: r.rect.x + s[0] + 0.5, y: r.rect.y + s[1] + 0.5, roomId: r.id });
+    });
+  }
+
+  // 스폰: 긴급 버튼 둘레 원형
+  const spawns = Array.from({ length: maxPlayers }, (_, i) => {
+    const a = (i / maxPlayers) * Math.PI * 2 - Math.PI / 2;
+    return { x: +(layout.emergency.x + Math.cos(a) * WORLD.SPAWN_RADIUS_TILES).toFixed(2), y: +(layout.emergency.y + Math.sin(a) * WORLD.SPAWN_RADIUS_TILES).toFixed(2) };
+  });
+
+  return {
+    id: layout.id, name: layout.name, width: W, height: H, tileSize: WORLD.TILE,
+    tiles, roomGrid, rooms,
+    corridors: layout.corridors.map((c) => ({ ...c })),
+    props, objects, spawns,
+    hubRoomId: layout.hubRoomId,
+    emergency: { ...layout.emergency },
+    buildProblems: problems,
+  };
+}
+
+/** 타일 좌표(정수)의 방 id. 복도/벽이면 null */
+export function roomIdAt(map, tx, ty) {
+  if (tx < 0 || ty < 0 || tx >= map.width || ty >= map.height) return null;
+  const idx = map.roomGrid[ty * map.width + tx];
+  return idx >= 0 ? map.rooms[idx].id : null;
+}
+
+/** 클라 전송용 직렬화 (타일/방 룩업은 문자열로 압축) */
+export function serializeMap(map) {
+  return {
+    id: map.id, name: map.name, width: map.width, height: map.height, tileSize: map.tileSize,
+    tiles: Array.from(map.tiles, (t) => String(t)).join(''),
+    roomGrid: Array.from(map.roomGrid, (i) => (i < 0 ? '.' : String.fromCharCode(97 + i))).join(''),
+    rooms: map.rooms.map(({ id, name, x, y, w, h, cut, tint }) => ({ id, name, x, y, w, h, cut, tint })),
+    corridors: map.corridors,
+    props: map.props,
+    objects: map.objects,
+    emergency: map.emergency,
+    hubRoomId: map.hubRoomId,
+  };
+}

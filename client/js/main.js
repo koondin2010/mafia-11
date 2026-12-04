@@ -2,21 +2,23 @@
 import { S2C, PHASE, GAME_NAME } from '/shared/constants.js';
 import { Net } from './net.js';
 import { $, show } from './dom.js';
+import { hydrateIcons, setIcon } from './icons.js';
+import { initOrientation, toggleFullscreen, isFullscreen, onLayoutChange } from './orientation.js';
+import { initStars, setStarsActive } from './render/stars.js';
 import * as title from './screens/title.js';
 import * as room from './screens/room.js';
 import * as roleReveal from './screens/roleReveal.js';
-import * as gamePlaceholder from './screens/gamePlaceholder.js';
+import * as game from './screens/game.js';
 
 document.title = GAME_NAME;
 
-const SCREENS = { title, room, roleReveal, gamePlaceholder };
+const SCREENS = { title, room, roleReveal, game };
 const SCREEN_NODES = {
   title: $('screen-title'),
   room: $('screen-room'),
   roleReveal: $('screen-reveal'),
-  gamePlaceholder: $('screen-game'),
+  game: $('screen-game'),
 };
-
 const TOKEN_KEY = 'mafia11.token';
 
 /** 클라 상태 (서버가 진실, 여기는 화면 표시용 사본) */
@@ -42,12 +44,13 @@ let toastTimer = null;
 function toast(text) {
   const t = $('toast');
   t.textContent = text;
+  show(t, false);
+  void t.offsetWidth; // 애니메이션 재시작
   show(t, true);
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => show(t, false), 2800);
+  toastTimer = setTimeout(() => show(t, false), 3000);
 }
 
-/** 세션 토큰 (localStorage). 재접속 복구는 이후 단계에서 사용. */
 function sessionToken() {
   let tok = localStorage.getItem(TOKEN_KEY);
   if (!tok) {
@@ -59,7 +62,9 @@ function sessionToken() {
 
 const ctx = {
   state,
-  send: (t, payload) => net.send(t, payload) || (toast('서버와 연결되어 있지 않아요.'), false),
+  net,
+  send: (t, payload) => net.send(t, payload) || (toast('서버와 연결되어 있지 않아요'), false),
+  sendQuiet: (t, payload) => net.send(t, payload),
   toast,
   token: sessionToken,
   serverNow: () => Date.now() + state.clockOffset,
@@ -72,7 +77,7 @@ function screenFor() {
   switch (state.phase) {
     case PHASE.LOBBY: return 'room';
     case PHASE.ROLE_REVEAL: return 'roleReveal';
-    default: return 'gamePlaceholder';
+    default: return 'game';
   }
 }
 
@@ -82,6 +87,7 @@ function route() {
     SCREENS[state.current]?.leave?.(ctx);
     for (const [name, node] of Object.entries(SCREEN_NODES)) show(node, name === next);
     state.current = next;
+    setStarsActive(next === 'title' || next === 'room');
     SCREENS[next].enter?.(ctx);
   }
   SCREENS[next].render?.(ctx);
@@ -128,6 +134,8 @@ net.on(S2C.PHASE_CHANGE, (m) => {
   route();
 });
 
+net.on(S2C.SNAPSHOT, (m) => game.onSnapshot?.(ctx, m));
+
 net.on(S2C.LEFT_ROOM, () => {
   state.room = null;
   state.phase = null;
@@ -137,7 +145,7 @@ net.on(S2C.LEFT_ROOM, () => {
 });
 
 net.on(S2C.ERROR, (m) => {
-  if (state.current === 'title') title.showMessage(m.msg);
+  if (state.current === 'title') title.showMessage(m.msg, m.code);
   else toast(m.msg);
 });
 
@@ -145,20 +153,16 @@ net.on(S2C.ERROR, (m) => {
 
 const banner = $('conn-banner');
 const STATUS_TEXT = {
-  failed: '서버에 연결할 수 없어요. 서버가 켜져 있는지, 주소가 맞는지 확인한 뒤 다시 연결해 주세요.',
-  lost: '서버와 연결이 끊어졌어요. 인터넷 연결을 확인한 뒤 다시 연결해 주세요. (방에서 나간 상태가 돼요)',
-  connecting: '서버에 연결하는 중…',
+  failed: '서버에 연결할 수 없어요. 주소와 인터넷 연결을 확인한 뒤 다시 연결해 주세요.',
+  lost: '서버와 연결이 끊어졌어요. 다시 연결하면 처음 화면으로 돌아갑니다.',
+  connecting: '서버에 연결하는 중',
 };
 net.onStatus((s) => {
-  if (s === 'open') {
-    show(banner, false);
-    return;
-  }
+  if (s === 'open') { show(banner, false); return; }
   $('conn-text').textContent = STATUS_TEXT[s] ?? '';
   show($('conn-retry'), s !== 'connecting');
   show(banner, true);
   if (s === 'lost' || s === 'failed') {
-    // 재접속 복구는 아직 없으므로 타이틀로 돌아간다.
     state.room = null;
     state.phase = null;
     route();
@@ -166,8 +170,24 @@ net.onStatus((s) => {
 });
 $('conn-retry').addEventListener('click', () => net.connect());
 
+/* ───── 전체화면 버튼 (모든 화면 공용) ───── */
+
+function syncFullscreenIcons() {
+  for (const b of document.querySelectorAll('[data-action="fullscreen"]')) {
+    setIcon(b, isFullscreen() ? 'exitFullscreen' : 'fullscreen');
+    b.setAttribute('aria-label', isFullscreen() ? '전체화면 종료' : '전체화면');
+  }
+}
+document.addEventListener('click', (e) => {
+  if (e.target.closest?.('[data-action="fullscreen"]')) toggleFullscreen();
+});
+
 /* ───── 시작 ───── */
 
+hydrateIcons();
+initOrientation();
+onLayoutChange(syncFullscreenIcons);
+initStars($('stars'));
 for (const s of Object.values(SCREENS)) s.init?.(ctx);
 route();
 net.connect();

@@ -3,8 +3,13 @@
 //   'phase'         { phase, prev, endsAt, data }
 //   'rolesAssigned' { }                (직업 배정 직후. 개별 전송은 lobby가 getVisibleRoleInfo로 필터)
 //   'ended'         { }                (LOBBY로 복귀 → 방이 Game을 정리)
+//   'snapshot'      { playerId, msg }  (PLAYING 중 20Hz, 수신자별로 시야 필터 적용)
 import { EventEmitter } from 'node:events';
-import { PHASE, PHASE_TRANSITIONS, TIMING, MEETING_CAUSE } from '../shared/constants.js';
+import { PHASE, PHASE_TRANSITIONS, TIMING, MEETING_CAUSE, WORLD, DEFAULT_MAP_ID, S2C } from '../shared/constants.js';
+import { makeGrid } from '../shared/physics.js';
+import { getMap } from './map/index.js';
+import { applyInput, stepMovement, placeAtSpawns } from './systems/movement.js';
+import { canSee, visionRadiusTiles } from './systems/vision.js';
 import { PhaseTimer } from './phaseTimer.js';
 import { assignRoles, getRole, callRoleHook } from './roles/index.js';
 import { initEmergency, onMeetingEnded, canCallEmergency, canReportBody, emergencyRemainingMs } from './emergency.js';
@@ -20,18 +25,30 @@ export class Game extends EventEmitter {
    * @param {object} [opts.clock]       { now, setTimeout, clearTimeout } — 테스트용 주입
    * @param {Function} [opts.rand]      직업 배정용 rand(n)
    * @param {object} [opts.log]         { info, warn }
+   * @param {object} [opts.map]         런타임 맵 (기본: 우주선)
    */
-  constructor({ players, settings, clock = {}, rand, log = console }) {
+  constructor({ players, settings, clock = {}, rand, log = console, map }) {
     super();
     this.settings = Object.freeze({ ...settings });
     this.clock = { now: clock.now ?? Date.now };
+    this._setTimeout = clock.setTimeout ?? setTimeout;
+    this._clearTimeout = clock.clearTimeout ?? clearTimeout;
     this.timer = new PhaseTimer(clock);
+    this.map = map ?? getMap(DEFAULT_MAP_ID);
+    this.grid = makeGrid(this.map);
+    this.tickNo = 0;
+    this.tickHandle = null;
+    this.lastTickAt = 0;
     this.rand = rand;
     this.log = log;
 
     /** @type {Map<string, {id,name,color,roleId,alive,connected,state:object}>} */
     this.players = new Map(
-      players.map((p) => [p.id, { id: p.id, name: p.name, color: p.color, roleId: null, alive: true, connected: true, state: {} }]),
+      players.map((p) => [p.id, {
+        id: p.id, name: p.name, color: p.color, roleId: null, alive: true, connected: true, state: {},
+        // 이동 상태 (px)
+        x: 0, y: 0, facing: 1, moving: false, roomId: null, input: { dx: 0, dy: 0 }, lastSeq: -1,
+      }]),
     );
     this.phase = PHASE.LOBBY;
     this.emergency = null; // { readyAt }
@@ -89,6 +106,7 @@ export class Game extends EventEmitter {
     }
     const prev = this.phase;
     this.timer.cancel();
+    if (prev === PHASE.PLAYING) this.stopTicker();
     this.phase = to;
     const enter = this.enterHandlers[to];
     const outData = enter.call(this, prev, data) ?? {};
@@ -121,8 +139,9 @@ export class Game extends EventEmitter {
       else if (prev === PHASE.MEETING_RESULT) onMeetingEnded(this, now); // 원인(신고/긴급) 무관
       this.meeting = null;
       this.round += 1;
+      placeAtSpawns(this); // 라운드 시작마다 허브 긴급 버튼 둘레에 원형 배치
       this.callHookAll('onRoundStart', { round: this.round });
-      // TODO(2단계): 이동/위치 동기화 틱 시작
+      this.startTicker();
       // TODO(3단계): 킬 쿨타임 초기화
       return { round: this.round, emergencyReadyAt: this.emergency.readyAt };
     },
@@ -216,22 +235,88 @@ export class Game extends EventEmitter {
     return this.transition(PHASE.GAME_OVER, { winner, reason });
   }
 
+  /* ───────── 이동 · 틱 · 스냅샷 ───────── */
+
+  /** input 메시지. PLAYING이 아니면 무시 */
+  handleInput(playerId, msg) {
+    if (this.phase !== PHASE.PLAYING) return false;
+    const p = this.players.get(playerId);
+    if (!p || !p.alive || !p.connected) return false;
+    return applyInput(p, msg);
+  }
+
+  startTicker() {
+    this.stopTicker();
+    this.lastTickAt = this.now();
+    const interval = 1000 / WORLD.TICK_HZ;
+    const loop = () => {
+      this.tickHandle = null;
+      if (this.disposed || this.phase !== PHASE.PLAYING) return;
+      this.tick();
+      if (!this.disposed && this.phase === PHASE.PLAYING && !this.tickHandle) this.tickHandle = this._setTimeout(loop, interval);
+    };
+    this.tick(); // 시작 위치를 바로 알려준다
+    this.tickHandle = this._setTimeout(loop, interval);
+  }
+
+  stopTicker() {
+    if (this.tickHandle !== null) this._clearTimeout(this.tickHandle);
+    this.tickHandle = null;
+  }
+
+  /** 서버 시간 dt로 한 틱 진행 + 수신자별 스냅샷 발행 */
+  tick() {
+    const now = this.now();
+    const dt = Math.min(WORLD.MAX_DT, Math.max(0, (now - this.lastTickAt) / 1000));
+    this.lastTickAt = now;
+    stepMovement(this, dt);
+    this.tickNo += 1;
+    for (const p of this.players.values()) {
+      if (!p.connected) continue;
+      this.emit('snapshot', { playerId: p.id, msg: this.buildSnapshot(p) });
+    }
+  }
+
+  /**
+   * 수신자별 스냅샷. 다른 플레이어는 시야(반경 + 벽 DDA) 안일 때만, 위치/방향/이동 여부만 담는다.
+   * 직업·미션 정보는 절대 넣지 않는다(직업은 roomState의 getVisibleRoleInfo 경유).
+   */
+  buildSnapshot(viewer) {
+    const r1 = (v) => Math.round(v * 10) / 10;
+    const role = this.getRoleOf(viewer);
+    const radius = role ? visionRadiusTiles(role, this.settings) : 0;
+    const others = [];
+    for (const p of this.players.values()) {
+      if (p.id === viewer.id || !p.connected || !p.alive) continue;
+      if (!canSee(this.grid, viewer, p, radius)) continue;
+      others.push({ id: p.id, x: r1(p.x), y: r1(p.y), facing: p.facing, moving: p.moving });
+    }
+    return {
+      t: S2C.SNAPSHOT,
+      tick: this.tickNo,
+      ack: viewer.lastSeq,
+      phase: this.phase,
+      self: { x: r1(viewer.x), y: r1(viewer.y), roomId: viewer.roomId },
+      others,
+    };
+  }
+
   /* ───────── 플레이어 이탈 / 정리 ───────── */
 
+  /** 2단계: 연결이 끊긴 플레이어는 게임에서 제거한다 (재접속 복구는 6단계) */
   removePlayer(id) {
-    const p = this.players.get(id);
-    if (!p) return;
-    p.connected = false;
-    p.alive = false;
-    // TODO(6단계): 이탈 처리 정책 + 승패 재판정
+    this.players.delete(id);
+    // TODO(6단계): 재접속 유예 + 승패 재판정
   }
 
   dispose() {
+    this.stopTicker();
     this.timer.cancel();
     this.disposed = true;
     this.removeAllListeners('phase');
     this.removeAllListeners('rolesAssigned');
     this.removeAllListeners('private');
     this.removeAllListeners('ended');
+    this.removeAllListeners('snapshot');
   }
 }

@@ -10,6 +10,7 @@ export default {
   color: '#e74c3c',
   hasMissions: false, // 가짜 미션 목록을 보여준다(4단계)
   seesTeammates: true,
+  visionSetting: 'visionMafia', // 시야 반경 설정 키 (서버 시야 필터·클라 시야 마스크가 사용)
 
   abilities: [
     {

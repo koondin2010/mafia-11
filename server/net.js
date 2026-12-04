@@ -18,6 +18,7 @@ export const MESSAGE_SCHEMA = Object.freeze({
   [C2S.START_GAME]: {},
   [C2S.BACK_TO_LOBBY]: {},
   [C2S.DEBUG]: { action: 'string' },
+  [C2S.INPUT]: { seq: 'number', dx: 'number', dy: 'number' },
 });
 
 const MAX_STRING = 256;
@@ -25,6 +26,7 @@ const MAX_STRING = 256;
 function typeOk(value, type) {
   if (type === 'object') return value !== null && typeof value === 'object' && !Array.isArray(value);
   if (type === 'string') return typeof value === 'string' && value.length <= MAX_STRING;
+  if (type === 'number') return typeof value === 'number' && Number.isFinite(value);
   return typeof value === type;
 }
 
@@ -51,6 +53,10 @@ export function parseMessage(raw) {
     out[key] = obj[key];
   }
   if (out.token !== undefined && out.token.length > LIMITS.TOKEN_MAX) return null;
+  if (out.t === C2S.INPUT) {
+    if (!Number.isInteger(out.seq) || out.seq < 0 || out.seq > 2 ** 31) return null;
+    if (Math.abs(out.dx) > 1.5 || Math.abs(out.dy) > 1.5) return null;
+  }
   return out;
 }
 
@@ -93,7 +99,9 @@ export function attachNet(wss, lobby, log = console) {
         if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg));
       },
     };
-    const limiter = new RateLimiter();
+    const limiter = new RateLimiter(); // 일반 메시지
+    const inputLimiter = new RateLimiter(LIMITS.INPUT_PER_SEC); // 이동 입력 전용 (초과분은 조용히 버림)
+    const rawLimiter = new RateLimiter(LIMITS.RATE_LIMIT_PER_SEC + LIMITS.INPUT_PER_SEC); // 파싱 전 총량
     let lastRateErrorAt = 0;
     ws.isAlive = true;
     ws.on('pong', () => { ws.isAlive = true; });
@@ -102,7 +110,13 @@ export function attachNet(wss, lobby, log = console) {
 
     ws.on('message', (data, isBinary) => {
       if (isBinary) return client.send({ t: S2C.ERROR, code: ERR.BAD_MESSAGE, msg: ERR_MSG.BAD_MESSAGE });
-      if (!limiter.hit()) {
+      const msg = parseMessage(data.toString());
+      if (msg?.t === C2S.INPUT) {
+        if (rawLimiter.hit() && inputLimiter.hit()) lobby.handle(client, msg);
+        else if (rawLimiter.strikes + inputLimiter.strikes >= LIMITS.RATE_LIMIT_KICK_STRIKES * 10) ws.close(1008, 'rate limit');
+        return;
+      }
+      if (!rawLimiter.hit() || !limiter.hit()) {
         if (limiter.strikes >= LIMITS.RATE_LIMIT_KICK_STRIKES) {
           log.warn?.(`[net] 레이트리밋 초과로 연결 종료 ${client.id}`);
           return ws.close(1008, 'rate limit');
@@ -114,7 +128,6 @@ export function attachNet(wss, lobby, log = console) {
         }
         return;
       }
-      const msg = parseMessage(data.toString());
       if (!msg) return client.send({ t: S2C.ERROR, code: ERR.BAD_MESSAGE, msg: ERR_MSG.BAD_MESSAGE });
       lobby.handle(client, msg);
     });

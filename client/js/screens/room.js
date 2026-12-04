@@ -1,78 +1,101 @@
-// 대기실: 참가자 목록, 색상, 준비/시작, 방장 설정 패널, 채팅.
-import { C2S, COLORS, LIMITS, SETTINGS_SCHEMA } from '/shared/constants.js';
+// 대기실: 좌측 참가자/색상/준비, 우측 상단 설정(그룹 탭), 우측 하단 채팅.
+import { C2S, COLORS, LIMITS, SETTINGS_SCHEMA, SETTINGS_GROUPS } from '/shared/constants.js';
 import { themeSummary } from '/shared/theme.js';
 import { $, el, show } from '../dom.js';
-import { characterCanvas, colorHex } from '../character.js';
+import { characterCanvas, colorHex } from '../render/character.js';
+import { iconSvg } from '../icons.js';
 
-const inputs = {}; // 설정 key → { row, input, value }
+const rows = {}; // 설정 key → { row, render(value, editable) }
+let activeGroup = SETTINGS_GROUPS[0].id;
 let lastChatSent = 0;
 
-function isHost(state) {
-  return state.room?.hostId === state.you;
-}
+const isHost = (state) => state.room?.hostId === state.you;
 
 function formatValue(key, v) {
   const s = SETTINGS_SCHEMA[key];
   if (key === 'mafiaCount' && v === 0) return '자동';
-  if (s.type === 'enum') return s.options.find((o) => o.value === v)?.label ?? v;
-  if (s.type === 'bool') return v ? '켜짐' : '꺼짐';
+  if (s.type === 'float') return `${v.toFixed(2).replace(/0$/, '')}${s.unit ?? ''}`;
   return `${v}${s.unit ?? ''}`;
 }
 
-/* ───── 설정 패널 (스키마로 자동 생성) ───── */
+/* ───── 설정: 스키마 → 컨트롤 자동 생성 ───── */
 
-function buildSettingsForm(ctx) {
+function iconButton(name, label, onclick) {
+  const b = el('button', { type: 'button', class: 'step', 'aria-label': label, onclick });
+  b.innerHTML = iconSvg(name);
+  return b;
+}
+
+function buildControl(ctx, key, s) {
+  const send = (v) => ctx.send(C2S.SET_SETTINGS, { settings: { [key]: v } });
+  if (s.type === 'int' || s.type === 'float') {
+    const value = el('span', { class: 'setting-value' });
+    let current = s.default;
+    const round = (v) => Math.round(v * 100) / 100;
+    const dec = iconButton('minus', `${s.label} 줄이기`, () => send(round(Math.max(s.min, current - s.step))));
+    const inc = iconButton('plus', `${s.label} 늘리기`, () => send(round(Math.min(s.max, current + s.step))));
+    return {
+      node: el('div', { class: 'stepper' }, dec, value, inc),
+      render(v, editable) {
+        current = v;
+        value.textContent = formatValue(key, v);
+        dec.disabled = !editable || v <= s.min;
+        inc.disabled = !editable || v >= s.max;
+      },
+    };
+  }
+  const options = s.type === 'bool' ? [{ value: false, label: '끔' }, { value: true, label: '켬' }] : s.options;
+  const btns = options.map((o) => el('button', { type: 'button', onclick: () => send(o.value) }, o.label));
+  return {
+    node: el('div', { class: 'seg', role: 'group', 'aria-label': s.label }, btns),
+    render(v, editable) {
+      btns.forEach((b, i) => {
+        b.setAttribute('aria-pressed', String(options[i].value === v));
+        b.disabled = !editable;
+      });
+    },
+  };
+}
+
+function buildSettings(ctx) {
+  const tabs = $('settings-tabs');
   const form = $('settings-form');
-  for (const [key, s] of Object.entries(SETTINGS_SCHEMA)) {
-    const value = el('span', { class: 'value' });
-    let input;
-    const sendValue = (v) => ctx.send(C2S.SET_SETTINGS, { settings: { [key]: v } });
-    if (s.type === 'int' || s.type === 'float') {
-      input = el('input', { type: 'range', min: s.min, max: s.max, step: s.step, id: `set-${key}` });
-      input.addEventListener('input', () => { value.textContent = formatValue(key, Number(input.value)); });
-      input.addEventListener('change', () => sendValue(Number(input.value)));
-    } else if (s.type === 'enum') {
-      input = el('select', { id: `set-${key}` }, s.options.map((o) => el('option', { value: o.value }, o.label)));
-      input.addEventListener('change', () => sendValue(input.value));
-    } else {
-      input = el('input', { type: 'checkbox', id: `set-${key}` });
-      input.addEventListener('change', () => sendValue(input.checked));
+  for (const group of SETTINGS_GROUPS) {
+    tabs.append(el('button', {
+      type: 'button', class: 'tab', role: 'tab', 'data-group': group.id,
+      onclick: () => { activeGroup = group.id; renderSettings(ctx.state); },
+    }, group.label));
+    for (const key of group.keys) {
+      const s = SETTINGS_SCHEMA[key];
+      const control = buildControl(ctx, key, s);
+      const row = el('div', { class: 'setting-row', 'data-group': group.id },
+        el('div', { class: 'setting-label' }, s.label, s.hint ? el('small', {}, s.hint) : null),
+        control.node);
+      form.append(row);
+      rows[key] = { row, render: control.render };
     }
-    const row = el('div', { class: 'setting-row' },
-      el('label', { for: `set-${key}` }, s.label),
-      s.type === 'int' || s.type === 'float' ? value : input,
-      s.type === 'int' || s.type === 'float' ? input : null,
-      s.hint ? el('p', { class: 'hint' }, s.hint) : null,
-    );
-    form.append(row);
-    inputs[key] = { row, input, value, schema: s };
   }
 }
 
 function renderSettings(state) {
-  const host = isHost(state);
-  $('settings-owner').textContent = host ? '(방장)' : '(방장만 변경 가능)';
-  for (const [key, { input, value, schema }] of Object.entries(inputs)) {
-    const v = state.settings?.[key];
-    if (v === undefined) continue;
-    input.disabled = !host;
-    if (document.activeElement === input && host) continue; // 조작 중이면 덮어쓰지 않음
-    if (schema.type === 'bool') input.checked = v;
-    else input.value = String(v);
-    value.textContent = formatValue(key, v);
+  const editable = isHost(state);
+  $('settings-owner').textContent = editable ? '방장' : '방장만 변경할 수 있어요';
+  for (const tab of $('settings-tabs').children) tab.setAttribute('aria-selected', String(tab.dataset.group === activeGroup));
+  for (const [key, { row, render }] of Object.entries(rows)) {
+    show(row, row.dataset.group === activeGroup);
+    if (state.settings?.[key] !== undefined) render(state.settings[key], editable);
   }
 }
 
 export function onSettings(ctx, msg) {
   renderSettings(ctx.state);
   for (const key of msg.corrected ?? []) {
-    const row = inputs[key]?.row;
+    const row = rows[key]?.row;
     if (!row) continue;
-    row.classList.remove('flash');
-    void row.offsetWidth;
-    row.classList.add('flash');
+    row.classList.add('is-flash');
+    setTimeout(() => row.classList.remove('is-flash'), 900);
   }
-  if (msg.corrected?.length && isHost(ctx.state)) ctx.toast('허용 범위에 맞게 설정이 보정됐어요.');
+  if (msg.corrected?.length && isHost(ctx.state)) ctx.toast('허용 범위에 맞게 보정했어요.');
 }
 
 /* ───── 참가자 / 색상 / 준비 ───── */
@@ -80,15 +103,15 @@ export function onSettings(ctx, msg) {
 function renderPlayers(state) {
   const { room } = state;
   $('player-count').textContent = `${room.players.length} / ${room.settings.maxPlayers}`;
-  const list = $('player-list');
-  list.replaceChildren(...room.players.map((p) => el('li', { class: `player-item${p.id === state.you ? ' me' : ''}` },
-    characterCanvas(p.color, 38),
-    el('div', { class: 'player-meta' },
-      el('span', { class: 'player-name' }, p.name),
-      el('span', { class: 'player-tags' },
-        p.isHost ? el('span', { class: 'tag-host' }, '★ 방장') : p.ready ? el('span', { class: 'tag-ready' }, '✓ 준비') : '대기 중'),
-    ),
-  )));
+  const ch = Math.round(Math.min(40, Math.max(26, window.innerHeight / 22)));
+  $('player-list').replaceChildren(...room.players.map((p) => {
+    const name = el('span', { class: 'player-name' }, p.name);
+    if (p.isHost) name.insertAdjacentHTML('beforeend', iconSvg('host'));
+    const stateText = p.isHost ? ['방장', 'is-host'] : p.ready ? ['준비 완료', 'is-ready'] : ['대기 중', ''];
+    return el('li', { class: `player-item${p.id === state.you ? ' is-me' : ''}` },
+      characterCanvas(p.color, ch),
+      el('div', { class: 'player-meta' }, name, el('span', { class: `player-state ${stateText[1]}` }, stateText[0])));
+  }));
 }
 
 function renderColors(ctx) {
@@ -96,7 +119,8 @@ function renderColors(ctx) {
   const mine = room.players.find((p) => p.id === you)?.color;
   const taken = new Set(room.players.filter((p) => p.id !== you).map((p) => p.color));
   $('color-picker').replaceChildren(...COLORS.map((c) => el('button', {
-    class: `color-swatch${c.id === mine ? ' mine' : ''}`,
+    type: 'button', role: 'radio', 'aria-checked': String(c.id === mine),
+    class: `color-swatch${c.id === mine ? ' is-mine' : ''}`,
     style: { background: c.hex },
     title: taken.has(c.id) ? `${c.name} (사용 중)` : c.name,
     'aria-label': c.name,
@@ -111,8 +135,8 @@ function renderActions(state) {
   const me = room.players.find((p) => p.id === you);
   const ready = $('btn-ready');
   show(ready, !host);
-  ready.textContent = me?.ready ? '✓ 준비 완료 (취소)' : '준비';
-  ready.classList.toggle('on', !!me?.ready);
+  ready.textContent = me?.ready ? '준비 완료' : '준비';
+  ready.classList.toggle('is-on', !!me?.ready);
 
   const start = $('btn-start');
   show(start, host);
@@ -120,19 +144,15 @@ function renderActions(state) {
   const enough = room.players.length >= LIMITS.MIN_PLAYERS;
   start.disabled = !(enough && notReady === 0);
   $('start-hint').textContent = !enough
-    ? `최소 ${LIMITS.MIN_PLAYERS}명이 필요해요. (현재 ${room.players.length}명)`
-    : notReady > 0
-      ? `${notReady}명이 아직 준비하지 않았어요.`
-      : host ? '모두 준비됐어요! 출발할까요?' : '방장이 게임을 시작하길 기다리는 중…';
+    ? `최소 ${LIMITS.MIN_PLAYERS}명 필요 (현재 ${room.players.length}명)`
+    : notReady > 0 ? `${notReady}명 준비 대기 중` : host ? '전원 준비 완료' : '방장의 시작을 기다리는 중';
 }
 
 /* ───── 채팅 ───── */
 
 function chatItem(m) {
   if (m.system) return el('li', { class: 'sys' }, m.text);
-  return el('li', {},
-    el('span', { class: 'chat-name', style: { color: colorHex(m.from.color) } }, m.from.name),
-    el('span', {}, m.text));
+  return el('li', {}, el('span', { class: 'chat-name', style: { color: colorHex(m.from.color) } }, m.from.name), el('span', {}, m.text));
 }
 
 export function onChat(ctx, msg) {
@@ -143,33 +163,26 @@ export function onChat(ctx, msg) {
   log.scrollTop = log.scrollHeight;
 }
 
-/* ───── 화면 생명주기 ───── */
+/* ───── 생명주기 ───── */
 
 export function init(ctx) {
-  buildSettingsForm(ctx);
+  buildSettings(ctx);
   $('room-theme').textContent = themeSummary();
-
   $('btn-ready').addEventListener('click', () => {
     const me = ctx.state.room?.players.find((p) => p.id === ctx.state.you);
     ctx.send(C2S.SET_READY, { ready: !me?.ready });
   });
   $('btn-start').addEventListener('click', () => ctx.send(C2S.START_GAME));
   $('btn-leave').addEventListener('click', () => ctx.send(C2S.LEAVE_ROOM));
-  $('room-code').addEventListener('click', async () => {
-    try {
-      await navigator.clipboard.writeText(ctx.state.room.code);
-      ctx.toast('방 코드를 복사했어요.');
-    } catch { /* 클립보드 권한 없음: 무시 */ }
+  $('btn-copy').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(ctx.state.room.code); ctx.toast('방 코드를 복사했어요'); } catch { ctx.toast('복사할 수 없어요. 직접 입력해 주세요'); }
   });
   $('chat-form').addEventListener('submit', (e) => {
     e.preventDefault();
     const input = $('chat-input');
     const text = input.value.trim();
     if (!text) return;
-    if (Date.now() - lastChatSent < LIMITS.CHAT_INTERVAL_MS) {
-      ctx.toast('채팅은 1초에 한 번만 보낼 수 있어요.');
-      return;
-    }
+    if (Date.now() - lastChatSent < LIMITS.CHAT_INTERVAL_MS) { ctx.toast('채팅은 1초에 한 번 보낼 수 있어요'); return; }
     lastChatSent = Date.now();
     if (ctx.send(C2S.CHAT, { text: text.slice(0, LIMITS.CHAT_MAX) })) input.value = '';
   });
