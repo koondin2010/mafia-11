@@ -245,6 +245,206 @@ export function drawStation(g, st, ts, status, time, C = colors()) {
   g.restore();
 }
 
+
+/* ───────── 방 꾸밈 (표시 전용 — 충돌·시야와 무관, 청크 캐시에 함께 그린다) ─────────
+ * 레이아웃 rooms[].deco: { floor, edge?, wall: [...] } · 색은 방 tint(옅게) + 토큰. 전체 지도·미니맵은 그대로 */
+
+/** 바닥 재질 한 타일 */
+function drawFloorTile(g, kind, x, y, px, py, ts, tint, C) {
+  const h = hash(x * 3 + 1, y * 7 + 5);
+  switch (kind) {
+    case 'hex': { // 육각 판: 엇갈린 줄
+      const cx = px + ts / 2 + (y % 2 ? ts / 2 : 0), cy = py + ts / 2, r = ts * 0.5;
+      g.strokeStyle = C.mapDecoDark; g.lineWidth = 1.5;
+      g.beginPath();
+      for (let i = 0; i <= 6; i++) { const a = Math.PI / 6 + (i * Math.PI) / 3; g[i ? 'lineTo' : 'moveTo'](cx + Math.cos(a) * r, cy + Math.sin(a) * r * 0.9); }
+      g.stroke();
+      if (h % 5 === 0) { g.fillStyle = withAlpha(tint, 0.12); g.fill(); }
+      break;
+    }
+    case 'grate': { // 철망 그레이팅: 가는 홈 + 판 테두리
+      g.fillStyle = C.mapDecoDark;
+      for (let i = 4; i < ts; i += 6) g.fillRect(px + i, py + 3, 1.5, ts - 6);
+      g.strokeStyle = C.mapDecoLight; g.lineWidth = 1; g.strokeRect(px + 1.5, py + 1.5, ts - 3, ts - 3);
+      break;
+    }
+    case 'tile': { // 큰 타일 + 줄눈, 가끔 방 색 타일
+      g.strokeStyle = C.mapDecoDark; g.lineWidth = 1.5; g.strokeRect(px + 0.75, py + 0.75, ts - 1.5, ts - 1.5);
+      if ((x + y * 3) % 7 === 0) { g.fillStyle = withAlpha(tint, 0.16); g.fillRect(px + 2, py + 2, ts - 4, ts - 4); }
+      g.fillStyle = C.mapDecoLight; g.fillRect(px + 3, py + 3, ts * 0.4, 2);
+      break;
+    }
+    case 'carpet': { // 카펫: 방 색 결 + 가는 줄
+      g.fillStyle = withAlpha(tint, 0.13); g.fillRect(px, py, ts, ts);
+      g.fillStyle = C.mapDecoLight;
+      for (let i = 2; i < ts; i += 5) g.fillRect(px, py + i, ts, 1);
+      break;
+    }
+    case 'plate': { // 미끄럼 방지 철판: 엇갈린 짧은 홈
+      g.strokeStyle = C.mapDecoDark; g.lineWidth = 2; g.lineCap = 'round';
+      g.beginPath();
+      for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) {
+        const ox = px + 8 + i * 16, oy = py + 8 + j * 16, d = (i + j) % 2 ? 1 : -1;
+        g.moveTo(ox - 3, oy - 3 * d); g.lineTo(ox + 3, oy + 3 * d);
+      }
+      g.stroke(); g.lineCap = 'butt';
+      break;
+    }
+    case 'circuit': { // 회로 기판: 가끔 꺾인 선 + 단자
+      g.strokeStyle = withAlpha(tint, 0.35); g.lineWidth = 1.5; g.fillStyle = withAlpha(tint, 0.5);
+      if (h % 3 === 0) {
+        const a = 6 + (h % 20), b = 6 + ((h >> 5) % 20);
+        g.beginPath(); g.moveTo(px, py + a); g.lineTo(px + b, py + a); g.lineTo(px + b, py + ts); g.stroke();
+        g.beginPath(); g.arc(px + b, py + a, 2, 0, Math.PI * 2); g.fill();
+      }
+      g.fillStyle = C.mapDecoDark; g.fillRect(px, py, ts, 1);
+      break;
+    }
+    case 'lanes': { // 화물칸: 큰 판 + 바닥 노란 통로선(4줄마다)
+      g.strokeStyle = C.mapDecoDark; g.lineWidth = 1;
+      if (x % 2 === 0 && y % 2 === 0) g.strokeRect(px + 0.5, py + 0.5, ts * 2 - 1, ts * 2 - 1);
+      if (y % 4 === 0 && x % 2 === 0) { g.fillStyle = C.mapHazard; g.globalAlpha = 0.35; g.fillRect(px + 2, py + ts / 2 - 1.5, ts - 4, 3); g.globalAlpha = 1; }
+      break;
+    }
+    default:
+  }
+  // 바닥 작은 흔적: 배수구 · 볼트 · 긁힌 자국 (타일 해시로 고정)
+  const d = h % 41;
+  if (d === 0) { // 배수구
+    g.fillStyle = C.mapPropDark; g.beginPath(); g.arc(px + ts / 2, py + ts / 2, 6, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = C.mapGuide; g.lineWidth = 1; g.beginPath(); for (let i = -3; i <= 3; i += 3) { g.moveTo(px + ts / 2 + i, py + ts / 2 - 4); g.lineTo(px + ts / 2 + i, py + ts / 2 + 4); } g.stroke();
+  } else if (d === 1 || d === 2) { // 볼트 네 개
+    g.fillStyle = C.mapDecoLight;
+    for (const [ox, oy] of [[4, 4], [ts - 6, 4], [4, ts - 6], [ts - 6, ts - 6]]) g.fillRect(px + ox, py + oy, 2, 2);
+  } else if (d === 3) { // 긁힌 자국
+    g.strokeStyle = C.mapDecoDark; g.lineWidth = 1; g.beginPath(); g.moveTo(px + 6, py + 20); g.quadraticCurveTo(px + 16, py + 12, px + 27, py + 16); g.stroke();
+  }
+}
+
+/** 벽(바닥 위쪽 벽면) 장식 하나 — 타일 (px,py) 안, 아래가 방 바닥 */
+function drawWallDeco(g, kind, px, py, ts, tint, C, seed) {
+  g.save();
+  g.lineWidth = 1.5;
+  switch (kind) {
+    case 'lamp': { // 벽 조명 + 바닥으로 떨어지는 옅은 빛(평평한 단색)
+      g.fillStyle = C.mapPropDark; g.fillRect(px + 6, py + ts - 10, ts - 12, 7);
+      g.fillStyle = C.mapLamp; g.fillRect(px + 8, py + ts - 8, ts - 16, 3);
+      g.globalAlpha = 0.07; g.beginPath(); g.moveTo(px + 6, py + ts); g.lineTo(px + ts - 6, py + ts); g.lineTo(px + ts + 6, py + ts * 2.2); g.lineTo(px - 6, py + ts * 2.2); g.closePath(); g.fill();
+      break;
+    }
+    case 'screen': { // 벽 모니터: 화면 + 글줄
+      g.fillStyle = C.mapPropDark; g.fillRect(px + 3, py + 6, ts - 6, ts - 9);
+      g.fillStyle = C.mapScreen; g.globalAlpha = 0.55; g.fillRect(px + 5, py + 8, ts - 10, ts - 14);
+      g.globalAlpha = 1; g.fillStyle = C.mapGlass;
+      for (let i = 0; i < 3; i++) g.fillRect(px + 8, py + 11 + i * 4, 6 + ((seed >> i) % 10), 1.5);
+      g.strokeStyle = C.mapPropEdge; g.strokeRect(px + 3, py + 6, ts - 6, ts - 9);
+      break;
+    }
+    case 'pipe': { // 벽을 따라 지나는 배관 두 줄 + 플랜지
+      g.fillStyle = C.mapGuide; g.fillRect(px, py + 10, ts, 5); g.fillRect(px, py + 19, ts, 4);
+      g.fillStyle = withAlpha(tint, 0.8); g.fillRect(px + ts - 6, py + 8, 3, 9);
+      g.fillStyle = C.mapPropEdge; g.fillRect(px + 4, py + 18, 3, 6);
+      break;
+    }
+    case 'gauge': { // 압력계
+      g.fillStyle = C.mapPropDark; g.fillRect(px + 6, py + 6, ts - 12, ts - 10);
+      g.fillStyle = C.mapGlass; g.beginPath(); g.arc(px + ts / 2, py + ts / 2 + 2, 8, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = C.mapPropEdge; g.stroke();
+      const a = -Math.PI * 0.8 + ((seed % 100) / 100) * Math.PI * 0.9;
+      g.strokeStyle = withAlpha(tint, 1); g.lineWidth = 2;
+      g.beginPath(); g.moveTo(px + ts / 2, py + ts / 2 + 2); g.lineTo(px + ts / 2 + Math.cos(a) * 6, py + ts / 2 + 2 + Math.sin(a) * 6); g.stroke();
+      break;
+    }
+    case 'vent': { // 환기 그릴
+      g.fillStyle = C.mapPropDark; g.fillRect(px + 5, py + 8, ts - 10, ts - 12);
+      g.fillStyle = C.mapGuide; for (let i = 0; i < 4; i++) g.fillRect(px + 7, py + 10 + i * 4.5, ts - 14, 2);
+      break;
+    }
+    case 'sign': { // 방 색 표지판 + 줄무늬
+      g.fillStyle = withAlpha(tint, 0.85); g.fillRect(px + 4, py + 9, ts - 8, ts - 16);
+      g.fillStyle = C.mapPropDark; g.fillRect(px + 7, py + 12, ts - 14, 2); g.fillRect(px + 7, py + 16, (ts - 14) * 0.6, 2);
+      break;
+    }
+    case 'shelf': { // 선반 + 병·화분
+      g.fillStyle = C.mapPropEdge; g.fillRect(px + 2, py + ts - 9, ts - 4, 3);
+      const cols = [C.mapPlant, withAlpha(tint, 0.9), C.mapScreen, C.mapCrate];
+      for (let i = 0; i < 3; i++) { g.fillStyle = cols[(seed + i) % cols.length]; g.fillRect(px + 5 + i * 8, py + ts - 9 - (6 + ((seed >> i) % 5)), 5, 6 + ((seed >> i) % 5)); }
+      break;
+    }
+    case 'window': { // 우주 창: 유리 + 별
+      g.fillStyle = C.void; g.fillRect(px + 3, py + 5, ts - 6, ts - 9);
+      g.fillStyle = C.mapStar; for (let i = 0; i < 4; i++) g.fillRect(px + 5 + ((seed >> (i * 3)) % (ts - 10)), py + 7 + ((seed >> (i * 2 + 1)) % (ts - 14)), 1.5, 1.5);
+      g.strokeStyle = C.mapWallEdge; g.strokeRect(px + 3, py + 5, ts - 6, ts - 9);
+      g.beginPath(); g.moveTo(px + ts / 2, py + 5); g.lineTo(px + ts / 2, py + ts - 4); g.stroke();
+      break;
+    }
+    case 'rack': { // 무기·공구 거치대
+      g.fillStyle = C.mapPropDark; g.fillRect(px + 3, py + 5, ts - 6, ts - 8);
+      g.fillStyle = C.mapPropEdge; for (let i = 0; i < 4; i++) g.fillRect(px + 7 + i * 5.5, py + 8, 2.5, ts - 14);
+      g.fillStyle = withAlpha(tint, 0.9); g.fillRect(px + 3, py + 5, ts - 6, 2);
+      break;
+    }
+    case 'cross': { // 의무실 표시
+      g.fillStyle = C.mapPropDark; g.fillRect(px + 5, py + 6, ts - 10, ts - 10);
+      g.fillStyle = C.mapCross; g.fillRect(px + ts / 2 - 2.5, py + 9, 5, ts - 16); g.fillRect(px + 9, py + ts / 2 - 0.5, ts - 18, 5);
+      break;
+    }
+    case 'cable': { // 늘어진 케이블 묶음
+      g.strokeStyle = withAlpha(tint, 0.9); g.lineWidth = 2;
+      g.beginPath(); g.moveTo(px, py + 12); g.quadraticCurveTo(px + ts / 2, py + 24, px + ts, py + 12); g.stroke();
+      g.strokeStyle = C.mapGuide; g.beginPath(); g.moveTo(px, py + 16); g.quadraticCurveTo(px + ts / 2, py + 27, px + ts, py + 16); g.stroke();
+      break;
+    }
+    default:
+  }
+  g.restore();
+}
+
+/** 청크 안 방 꾸밈: 바닥 색조·재질·벽 쪽 테두리, 위쪽 벽면 장식 */
+function drawRoomDecor(g, map, tx0, ty0, tx1, ty1, ts, code, C) {
+  const roomAt = (x, y) => (x < 0 || y < 0 || x >= map.width || y >= map.height ? -1 : map.roomGrid[y * map.width + x]);
+  const isWallish = (c) => c === TILE_CODE.WALL || c === TILE_CODE.VOID;
+  for (let y = ty0; y < ty1; y++) {
+    for (let x = tx0; x < tx1; x++) {
+      const c = code(x, y);
+      const px = x * ts, py = y * ts;
+      const ri = roomAt(x, y);
+      if (ri >= 0 && c !== TILE_CODE.WALL) {
+        const r = map.rooms[ri];
+        if (!r.deco) continue;
+        g.fillStyle = withAlpha(r.tint, 0.07); g.fillRect(px, py, ts, ts); // 방마다 다른 바닥 색조
+        drawFloorTile(g, r.deco.floor, x, y, px, py, ts, r.tint, C);
+        // 벽과 맞닿은 바닥 가장자리: 방 색 띠(걸레받이) / 경고 줄무늬
+        const sides = [[0, -1], [0, 1], [-1, 0], [1, 0]].filter(([ox, oy]) => isWallish(code(x + ox, y + oy)));
+        for (const [ox, oy] of sides) {
+          const hz = r.deco.edge === 'hazard';
+          const t = hz ? 7 : 4; // 띠 두께
+          const bx = ox === 1 ? px + ts - t : px, by = oy === 1 ? py + ts - t : py;
+          const bw = ox ? t : ts, bh = oy ? t : ts;
+          if (hz) {
+            g.save(); g.beginPath(); g.rect(bx, by, bw, bh); g.clip();
+            g.fillStyle = C.mapPropDark; g.fillRect(bx, by, bw, bh);
+            g.fillStyle = C.mapHazard; g.globalAlpha = 0.6;
+            g.beginPath(); for (let i = -ts; i < ts * 2; i += 10) { g.moveTo(px + i, py); g.lineTo(px + i + 5, py); g.lineTo(px + i + 5 - ts, py + ts); g.lineTo(px + i - ts, py + ts); } g.fill();
+            g.restore();
+          } else {
+            g.fillStyle = withAlpha(r.tint, 0.45); g.fillRect(bx, by, bw, bh);
+          }
+        }
+      } else if (c === TILE_CODE.WALL) {
+        // 바로 아래가 방 바닥인 벽 = 정면으로 보이는 벽면 → 장식 (해시로 고정)
+        const below = roomAt(x, y + 1);
+        if (below < 0 || code(x, y + 1) === TILE_CODE.WALL) continue;
+        const r = map.rooms[below];
+        if (!r.deco?.wall?.length) continue;
+        const h = hash(x * 13 + 7, y * 5 + 3);
+        if (r.deco.wall.includes('pipe') && h % 2 === 0) drawWallDeco(g, 'pipe', px, py, ts, r.tint, C, h); // 배관은 길게 이어지도록 자주
+        else if (h % 5 !== 0) drawWallDeco(g, r.deco.wall[(x + (h >> 4)) % r.deco.wall.length], px, py, ts, r.tint, C, h); // 다섯 중 넷 꼴
+      }
+    }
+  }
+}
+
 /* ───────── 청크 ───────── */
 
 function renderChunk(map, cx, cy, res) {
@@ -289,6 +489,9 @@ function renderChunk(map, cx, cy, res) {
       }
     }
   }
+  // 1-2) 방 꾸밈 (바닥 재질·색조·벽면 장식) — 레이아웃 deco
+  drawRoomDecor(g, map, tx0, ty0, tx1, ty1, ts, code, C);
+
   // 벽 윗면 밝은 선(바닥과 맞닿은 변)
   g.fillStyle = C.mapWallEdge;
   for (let y = ty0; y < ty1; y++) {

@@ -17,6 +17,9 @@
 //      색 있는 소품: plant(화분) · planter(화단) · crate(상자, color: 'orange'|'blue'|'green') · barrel(드럼통) · tank(배양 탱크)
 //  - rooms[].stations: 미션 단계 지점 { "<missionId>:<stepIndex>": [x, y] } (방 기준 상대 타일).
 //      theme.js의 모든 미션 단계마다 정확히 하나, 그 단계의 roomId 방 안에 있어야 한다. 지점은 밟고 지나갈 수 있다(막지 않음)
+//  - rooms[].deco: 표시 전용 꾸밈(충돌·검증과 무관) { floor: 'hex'|'grate'|'tile'|'carpet'|'plate'|'circuit'|'lanes',
+//      edge?: 'hazard'(벽 쪽 경고 줄무늬), wall: ['lamp'|'screen'|'pipe'|'gauge'|'vent'|'sign'|'shelf'|'window'|'rack'|'cross'|'cable', ...] }
+//      색은 방 tint를 옅게 쓰고 나머지는 토큰. 전체 지도·미니맵에는 그리지 않는다
 //  - corridors: 복도 직사각형(절대 좌표). 방과 겹치게 그어 연결한다. 폭은 최소 3
 //  - vents: 벤트 { id, room, at: [x, y](방 기준 상대 타일), links: [연결된 벤트 id] }. 연결은 양방향으로 적는다(검증 ⑦).
 //      벤트는 직업 속성 canVent가 true인 직업(마피아·기계공)만 쓴다. 밟고 지나갈 수 있다
@@ -43,6 +46,7 @@ export default {
     /* ── 위 ── */
     {
       id: 'reactor', rect: { x: 12, y: 4, w: 14, h: 13 }, cut: 3, tint: '#B5843E',
+      deco: { floor: 'hex', edge: 'hazard', wall: ['gauge', 'pipe', 'lamp', 'sign'] },
       props: [
         { kind: 'reactor', x: 5, y: 4, w: 4, h: 4, solid: true },
         { kind: 'console', x: 2, y: 1, w: 3, h: 1, solid: true },
@@ -54,6 +58,7 @@ export default {
     },
     {
       id: 'power', rect: { x: 29, y: 9, w: 12, h: 11 }, cut: 2, tint: '#9AAE4A',
+      deco: { floor: 'grate', wall: ['gauge', 'vent', 'lamp', 'cable'] },
       props: [
         { kind: 'locker', x: 2, y: 0, w: 3, h: 1, solid: true },
         { kind: 'locker', x: 7, y: 0, w: 3, h: 1, solid: true },
@@ -65,6 +70,7 @@ export default {
     },
     {
       id: 'galley', rect: { x: 44, y: 7, w: 14, h: 12 }, cut: 2, tint: '#C2734A',
+      deco: { floor: 'tile', wall: ['shelf', 'lamp', 'screen', 'shelf'] },
       props: [
         { kind: 'console', x: 4, y: 0, w: 6, h: 1, solid: true },
         { kind: 'table', x: 2, y: 3, w: 3, h: 2, solid: true },
@@ -78,6 +84,7 @@ export default {
     },
     {
       id: 'comms', rect: { x: 61, y: 4, w: 10, h: 10 }, cut: 2, tint: '#4A9AC2',
+      deco: { floor: 'circuit', wall: ['screen', 'screen', 'lamp', 'cable'] },
       props: [
         { kind: 'antenna', x: 1, y: 1, w: 3, h: 2, solid: true },
         { kind: 'console', x: 6, y: 1, w: 3, h: 1, solid: true },
@@ -87,6 +94,7 @@ export default {
     },
     {
       id: 'lounge', rect: { x: 72, y: 11, w: 13, h: 9 }, cut: 3, tint: '#6A7FD0',
+      deco: { floor: 'carpet', wall: ['window', 'lamp', 'window', 'shelf'] },
       props: [
         { kind: 'window', x: 3, y: 0, w: 7, h: 1 },
         { kind: 'bench', x: 2, y: 3, w: 1, h: 4, solid: true },
@@ -100,6 +108,7 @@ export default {
     /* ── 가운데 ── */
     {
       id: 'engine', rect: { x: 3, y: 24, w: 13, h: 16 }, cut: 3, tint: '#C25A4A',
+      deco: { floor: 'grate', edge: 'hazard', wall: ['pipe', 'gauge', 'vent', 'pipe'] },
       props: [
         { kind: 'engine', x: 1, y: 3, w: 3, h: 4, solid: true },
         { kind: 'engine', x: 1, y: 9, w: 3, h: 4, solid: true },
@@ -112,6 +121,7 @@ export default {
     },
     {
       id: 'security', rect: { x: 21, y: 26, w: 12, h: 12 }, cut: 2, tint: '#8A5AC2',
+      deco: { floor: 'plate', wall: ['screen', 'screen', 'lamp', 'sign'] },
       props: [
         { kind: 'screen', x: 2, y: 0, w: 6, h: 1, solid: true },
         { kind: 'table', x: 4, y: 4, w: 3, h: 2, solid: true },
@@ -122,6 +132,7 @@ export default {
     },
     {
       id: 'hub', rect: { x: 40, y: 24, w: 20, h: 16 }, cut: 3, tint: '#C29A4A',
+      deco: { floor: 'plate', wall: ['lamp', 'sign', 'screen', 'window'] },
       pillars: [[4, 3, 1, 1], [15, 12, 2, 1]],
       props: [
         { kind: 'console', x: 4, y: 0, w: 3, h: 1, solid: true },
@@ -134,6 +145,7 @@ export default {
     },
     {
       id: 'bridge', rect: { x: 78, y: 25, w: 16, h: 14 }, cut: 5, tint: '#4AB0C2',
+      deco: { floor: 'carpet', wall: ['window', 'screen', 'window', 'lamp'] },
       props: [
         { kind: 'console', x: 13, y: 5, w: 1, h: 4, solid: true },
         { kind: 'window', x: 15, y: 5, w: 1, h: 4 },
@@ -146,6 +158,7 @@ export default {
     /* ── 아래 ── */
     {
       id: 'fuel', rect: { x: 9, y: 45, w: 13, h: 12 }, cut: 3, tint: '#C2B04A',
+      deco: { floor: 'grate', edge: 'hazard', wall: ['pipe', 'gauge', 'sign', 'pipe'] },
       props: [
         { kind: 'tank', x: 1, y: 4, w: 3, h: 3, solid: true },
         { kind: 'tank', x: 8, y: 7, w: 3, h: 3, solid: true },
@@ -156,6 +169,7 @@ export default {
     },
     {
       id: 'oxygen', rect: { x: 25, y: 44, w: 11, h: 11 }, cut: 2, tint: '#5AC27A',
+      deco: { floor: 'hex', wall: ['shelf', 'vent', 'gauge', 'shelf'] },
       props: [
         { kind: 'planter', x: 1, y: 7, w: 3, h: 2, solid: true },
         { kind: 'planter', x: 7, y: 7, w: 3, h: 2, solid: true },
@@ -166,6 +180,7 @@ export default {
     },
     {
       id: 'cargo', rect: { x: 39, y: 45, w: 17, h: 13 }, cut: 2, tint: '#B08A5A',
+      deco: { floor: 'lanes', wall: ['sign', 'lamp', 'vent', 'rack'] },
       props: [
         { kind: 'crate', x: 1, y: 2, w: 2, h: 2, solid: true, color: 'orange' },
         { kind: 'crate', x: 3, y: 2, w: 2, h: 2, solid: true, color: 'blue' },
@@ -180,6 +195,7 @@ export default {
     },
     {
       id: 'medbay', rect: { x: 59, y: 44, w: 12, h: 10 }, cut: 2, tint: '#4AC2A8',
+      deco: { floor: 'tile', wall: ['cross', 'screen', 'lamp', 'shelf'] },
       props: [
         { kind: 'bed', x: 2, y: 1, w: 2, h: 3, solid: true },
         { kind: 'bed', x: 5, y: 1, w: 2, h: 3, solid: true },
@@ -190,6 +206,7 @@ export default {
     },
     {
       id: 'armory', rect: { x: 74, y: 42, w: 11, h: 10 }, cut: 2, tint: '#C24A6A',
+      deco: { floor: 'plate', wall: ['rack', 'rack', 'lamp', 'sign'] },
       props: [
         { kind: 'locker', x: 2, y: 0, w: 4, h: 1, solid: true },
         { kind: 'shield', x: 5, y: 5, w: 3, h: 3, solid: true },
@@ -200,6 +217,7 @@ export default {
     },
     {
       id: 'airlock', rect: { x: 64, y: 55, w: 10, h: 7 }, cut: 2, tint: '#8A93A3',
+      deco: { floor: 'grate', edge: 'hazard', wall: ['sign', 'lamp', 'gauge', 'window'] },
       props: [
         { kind: 'locker', x: 2, y: 6, w: 3, h: 1, solid: true },
         { kind: 'door', x: 9, y: 2, w: 1, h: 3 },

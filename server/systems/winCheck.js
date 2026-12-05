@@ -32,7 +32,7 @@ export const WIN_RULES = [
     return mafia >= citizen ? { winner: 'mafia', reason: 'parity' } : null;
   },
 
-  // (미래) 중립 진영 규칙은 여기에 추가
+  // 중립(사이코패스)의 단독 승리는 직업 훅이 game.declareWin으로 선언한다 — 판정 때 이 규칙들보다 먼저 적용
 ];
 
 export const WIN_REASON_LABEL = Object.freeze({
@@ -42,6 +42,7 @@ export const WIN_REASON_LABEL = Object.freeze({
   parity: '마피아가 시민과 같은 수가 됐어요',
   mafiaLeft: '마피아 전원이 나갔어요',
   debug: '디버그로 강제 종료됐어요',
+  psychoEjected: '사이코패스가 투표로 추방되어 혼자 승리했어요',
 });
 
 /**

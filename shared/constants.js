@@ -102,7 +102,7 @@ export const MEETING_CAUSE = Object.freeze({
 export const TEAM = Object.freeze({
   MAFIA: 'mafia',
   CITIZEN: 'citizen',
-  NEUTRAL: 'neutral', // 미래 확장용
+  NEUTRAL: 'neutral', // 중립 — 자기만의 승리 조건(사이코패스). 승패 집계는 직업 countsAs를 따른다
 });
 export const TEAMS = Object.freeze(Object.values(TEAM));
 
@@ -164,7 +164,18 @@ export const RANGE_PRESETS = Object.freeze({ short: 1.5, normal: 2.2, long: 3.2 
 
 export const KILL = Object.freeze({
   FAIL_COOLDOWN_MS: 3000, // 방어형 직업이 킬을 막았을 때 킬러에게 걸리는 짧은 쿨타임
-  TELEPORT: true, // 킬 성공 시 킬러를 시체 위치로 옮긴다
+  TELEPORT: true, // 킬 성공 시 킬러를 시체 위치로 옮긴다 (능력 정의 teleport: false면 제자리 — 총잡이)
+});
+
+/** 총격 연출(능력 fx: 'shot') */
+export const SHOT = Object.freeze({
+  FX_MS: 600, // 스냅샷에 연출을 싣는 시간
+  HEAR_TILES: 22, // 이 거리 안이면 총소리가 들린다(가까울수록 크게)
+});
+
+/** 역병(시체 감염 → 신고자 감염 → 다음 회의 시작 때 사망) */
+export const INFECTION = Object.freeze({
+  INFECT_RANGE_TILES: 2.2, // 시체 감염 사거리
 });
 
 /* ───────────── 미션 ───────────── */
@@ -205,6 +216,16 @@ export function resolveRangeTiles(range, settings) {
     if (typeof v === 'string' && Object.hasOwn(RANGE_PRESETS, v)) return RANGE_PRESETS[v];
   }
   return Infinity;
+}
+
+/** 능력의 실제 사거리(타일) = range + rangeBonus. 서버 판정과 클라 대상 표시가 같은 함수를 쓴다 */
+export function abilityRangeTiles(ability, settings) {
+  return resolveRangeTiles(ability.range, settings) + (ability.rangeBonus ?? 0);
+}
+
+/** 능력 쿨타임(ms) = cooldown × cooldownScale (총잡이: 킬 쿨타임 × 2) */
+export function abilityCooldownMs(ability, settings) {
+  return resolveSecondsMs(ability.cooldown, settings) * (ability.cooldownScale ?? 1);
 }
 
 /** 능력 정의의 cooldown/initialCooldown(설정 키(초) | 초 | null) → ms */
@@ -277,6 +298,9 @@ export const SETTINGS_SCHEMA = Object.freeze({
   roleGoose: { type: 'int', default: 0, min: 0, max: 3, step: 1, label: '캐나다 거위', unit: '명', hint: '죽으면 죽인 사람이 즉시 신고' },
   roleMechanic: { type: 'int', default: 0, min: 0, max: 3, step: 1, label: '기계공', unit: '명', hint: '벤트 사용' },
   roleVigilante: { type: 'int', default: 0, min: 0, max: 3, step: 1, label: '자경단', unit: '명', hint: '게임당 킬 1번' },
+  roleGunner: { type: 'int', default: 0, min: 0, max: 3, step: 1, label: '총잡이', unit: '명', hint: '먼 거리 원격 킬 · 쿨타임 2배' },
+  rolePlague: { type: 'int', default: 0, min: 0, max: 3, step: 1, label: '역병의사', unit: '명', hint: '킬 1번 · 시체 감염' },
+  rolePsycho: { type: 'int', default: 0, min: 0, max: 1, step: 1, label: '사이코패스', unit: '명', hint: '투표로 추방되면 단독 승리' },
   killInitialCooldown: {
     type: 'int', default: 15, min: 0, max: 60, step: 5, label: '첫 킬 대기', unit: '초',
     hint: '게임 시작 직후',
@@ -295,11 +319,12 @@ export const SETTINGS_SCHEMA = Object.freeze({
 export const SETTINGS_GROUPS = Object.freeze([
   { id: 'flow', label: '진행', keys: ['maxPlayers', 'missionsPerPlayer', 'missionBarMode', 'ghostSeesRoles'] },
   {
-    id: 'roles', label: '직업', keys: ['mafiaCount', 'roleGoose', 'roleMechanic', 'roleVigilante'],
-    // 탭 안 소제목. 시민팀 특수 직업을 채우고 남은 시민팀 자리는 일반 시민
+    id: 'roles', label: '직업', keys: ['mafiaCount', 'roleGunner', 'rolePlague', 'roleGoose', 'roleMechanic', 'roleVigilante', 'rolePsycho'],
+    // 탭 안 소제목. 팀 특수 직업을 채우고 남은 자리는 일반 마피아 / 일반 시민. 중립은 시민팀 자리에서 뽑는다
     sections: [
-      { label: '마피아팀', team: 'mafia', keys: ['mafiaCount'], note: ' ' },
+      { label: '마피아팀', team: 'mafia', keys: ['mafiaCount', 'roleGunner', 'rolePlague'], note: ' ' },
       { label: '시민팀', team: 'citizen', keys: ['roleGoose', 'roleMechanic', 'roleVigilante'], note: '나머지 자리는 일반 시민' },
+      { label: '중립', team: 'neutral', keys: ['rolePsycho'], note: '시민팀 자리에서 뽑아요' },
     ],
   },
   { id: 'mafia', label: '마피아', keys: ['killCooldown', 'killInitialCooldown', 'killRange', 'mafiaWinMode'] },

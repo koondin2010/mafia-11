@@ -97,10 +97,15 @@ function roleSummary(state) {
   const st = state.settings ?? {};
   const mafia = resolveMafiaCount(Math.max(n, 3), st.mafiaCount ?? 0);
   const citizenSlots = Math.max(0, Math.max(n, 3) - mafia);
-  const special = (st.roleGoose ?? 0) + (st.roleMechanic ?? 0) + (st.roleVigilante ?? 0);
+  // 특수 직업 인원은 설정 탭의 소제목(sections)에서 읽는다 — 마피아팀은 mafiaCount 제외, 시민팀 자리는 시민 + 중립
+  const sum = (team) => (SETTINGS_GROUPS.find((g) => g.id === 'roles')?.sections ?? [])
+    .filter((sec) => sec.team === team).flatMap((sec) => sec.keys).filter((k) => k !== 'mafiaCount')
+    .reduce((a, k) => a + (st[k] ?? 0), 0);
+  const special = sum('citizen') + sum('neutral');
   const plain = Math.max(0, citizenSlots - special);
   const over = special > citizenSlots;
-  return { n, mafia, citizenSlots, plain, over };
+  const mafiaSpecial = sum('mafia');
+  return { n, mafia, citizenSlots, plain, over, plainMafia: Math.max(0, mafia - mafiaSpecial), mafiaOver: mafiaSpecial > mafia };
 }
 
 function renderSettings(state) {
@@ -122,7 +127,10 @@ function renderSettings(state) {
         : `지금 ${sum.n}명 기준 · 일반 시민 ${sum.plain}명`;
       note.classList.toggle('is-warn', sum.over);
     } else if (note.dataset.team === 'mafia') {
-      note.textContent = `지금 ${sum.n}명 기준 · 마피아 ${sum.mafia}명`;
+      note.textContent = sum.mafiaOver
+        ? `마피아 자리 ${sum.mafia}개보다 많아요 · 앞에서부터 채워요`
+        : `지금 ${sum.n}명 기준 · 마피아 ${sum.mafia}명 (일반 마피아 ${sum.plainMafia}명)`;
+      note.classList.toggle('is-warn', sum.mafiaOver);
     }
   }
 }

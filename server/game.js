@@ -9,7 +9,7 @@
 //   'voteStatus'    { votedIds }       (누가 투표했는지만)
 //   'meetingResult' { result }         (집계·추방 결과 — 공개 규칙 적용 후)
 import { EventEmitter } from 'node:events';
-import { PHASE, PHASE_TRANSITIONS, TIMING, MEETING_CAUSE, WORLD, DEFAULT_MAP_ID, S2C } from '../shared/constants.js';
+import { PHASE, PHASE_TRANSITIONS, TIMING, MEETING_CAUSE, WORLD, DEFAULT_MAP_ID, S2C, SHOT } from '../shared/constants.js';
 import { makeGrid } from '../shared/physics.js';
 import { getMap } from './map/index.js';
 import { applyInput, stepMovement, placeAtSpawns, initMovementState } from './systems/movement.js';
@@ -23,6 +23,7 @@ import { performKill, clearBodies } from './systems/kill.js';
 import { reportBody, callEmergency, beginMeeting, castVote, checkAllVoted, resolveMeeting, publicResult, requestSkipDiscuss, checkDiscussSkip, emitDiscussSkip } from './systems/meeting.js';
 import { ventAction, exitAllVents, pruneVentFx } from './systems/vents.js';
 import { checkGameEnd } from './systems/gameEnd.js';
+import { plagueDeaths, advanceInfections, infectionVisibleTo, isSick } from './systems/infection.js';
 import {
   assignMissions, startMission, submitMission, cancelMissionSession, tickMissionSessions,
   removePlayerMissions, progressForSnapshot,
@@ -67,6 +68,7 @@ export class Game extends EventEmitter {
           missions: [], missionSession: null, missionStarts: [], // 미션 (systems/missions.js)
           abilityUses: {}, // { abilityId: 사용 횟수 } — 능력 uses 제한
           vent: null, ventAt: -Infinity, // 벤트 안이면 벤트 id (systems/vents.js)
+          infection: null, // { stage: 'incubating' | 'sick' } (systems/infection.js)
           stats: { kills: 0, missionsDone: 0 }, // 결과 화면 통계
           x: 0, y: 0, facing: 1, roomId: null, // 이동 상태 (px)
         };
@@ -78,6 +80,9 @@ export class Game extends EventEmitter {
     this.emergency = null; // { readyAt }
     this.meeting = null; // { cause, callerId, bodyId, bodyRoomId, startedAt, votes: Map, earlyEnd, outcome } (systems/meeting.js)
     this.ventFx = []; // 벤트 열림 연출 [{x,y,at}]
+    this.shotFx = []; // 총격 연출 [{id,x1,y1,x2,y2,at}] (능력 fx 'shot')
+    this.shotSeq = 0;
+    this.declaredWin = null; // 직업 훅이 선언한 승리(사이코패스 추방 등) — 다음 승패 판정에서 우선
     this.round = 0;
     /** @type {Array<{id,playerId,color,x,y,roomId}>} 시체 (스냅샷엔 시야 안의 것만, 색·좌표만) */
     this.bodies = [];
@@ -190,11 +195,13 @@ export class Game extends EventEmitter {
       } else if (prev === PHASE.MEETING_RESULT) {
         onMeetingEnded(this, now); // 긴급 공용 쿨타임 시작 — 원인(신고/긴급) 무관
         resetAbilityCooldowns(this, { onlyAbility: 'kill' }, now); // 킬 쿨타임은 일반 쿨타임(killCooldown)으로 재시작
+        advanceInfections(this); // 이번 회의에서 감염된 사람은 이제 발병(초록 연출)
         clearBodies(this);
       }
       this.meeting = null;
       exitAllVents(this);
       this.ventFx = [];
+      this.shotFx = [];
       this.round += 1;
       placeAtSpawns(this); // 라운드 시작마다 허브 긴급 버튼 둘레에 원형 배치
       this.callHookAll('onRoundStart', { round: this.round });
@@ -228,6 +235,7 @@ export class Game extends EventEmitter {
 
     [PHASE.GAME_OVER](prev, data) {
       this.result = { winner: data.winner ?? null, reason: data.reason ?? null };
+      if (data.winnerIds) { this.result.winnerIds = data.winnerIds; this.result.winnerName = data.winnerName ?? null; } // 중립 단독 승리
       return { ...this.result };
     },
 
@@ -257,7 +265,10 @@ export class Game extends EventEmitter {
     }
     const caller = this.getPlayer(callerId);
     if (!caller || !caller.alive) return { ok: false, reason: 'notAlive' };
-    this.transition(PHASE.MEETING_DISCUSS, { cause, callerId, bodyId: extra.bodyId });
+    // 역병 발병자는 회의가 열리는 순간 쓰러진다. 그걸로 승패가 나면 회의 대신 GAME_OVER
+    const plague = plagueDeaths(this);
+    if (plague.length && checkGameEnd(this)) return { ok: true, gameOver: true };
+    this.transition(PHASE.MEETING_DISCUSS, { cause, callerId, bodyId: extra.bodyId, plagueDeathIds: plague.map((p) => p.id) });
     if (this.phase === PHASE.MEETING_DISCUSS && this.settings.discussTime === 0) this.transition(PHASE.MEETING_VOTE);
     return { ok: true };
   }
@@ -304,7 +315,16 @@ export class Game extends EventEmitter {
     return { ...this.missionStats };
   }
 
+  /**
+   * 직업 훅이 승리를 선언한다(예: 사이코패스 추방). 바로 끝내지 않고 다음 checkGameEnd에서 우선 적용된다
+   * (추방이면 결과 화면을 보여 준 뒤). @param {{winner, reason, winnerIds?, winnerName?}} win
+   */
+  declareWin(win) {
+    if (!this.declaredWin) this.declaredWin = { ...win };
+  }
+
   evaluateWin() {
+    if (this.declaredWin) return this.declaredWin;
     return checkWin({
       aliveByCamp: countAliveByCamp(this.playerList(), getRole),
       totalByCamp: countTotalByCamp(this.playerList(), getRole),
@@ -350,6 +370,11 @@ export class Game extends EventEmitter {
     return cancelMissionSession(this, this.getPlayer(playerId), 'cancelled');
   }
 
+  /** 총격 연출(능력 fx 'shot'): 쏜 사람 → 맞은 사람. 스냅샷 shots로 근처 사람에게 */
+  addShotFx(from, to) {
+    this.shotFx.push({ id: ++this.shotSeq, x1: from.x, y1: from.y, x2: to.x, y2: to.y, at: this.now() });
+  }
+
   /** 킬 파이프라인 (능력 정의의 use에서 호출) */
   kill(killer, victim, ability) {
     return performKill(this, killer, victim, ability);
@@ -387,6 +412,7 @@ export class Game extends EventEmitter {
     stepMovement(this, dt, now);
     tickMissionSessions(this, now);
     pruneVentFx(this, now);
+    if (this.shotFx.length) this.shotFx = this.shotFx.filter((f) => now - f.at < SHOT.FX_MS);
     this.tickNo += 1;
     this.lastTickNow = now;
     for (const p of this.players.values()) {
@@ -415,6 +441,7 @@ export class Game extends EventEmitter {
       if (!p.alive) o.ghost = true; // 유령 수신자에게만 도달한다
       if (p.vent) o.inVent = true; // 벤트 안 — 유령 수신자에게만 도달한다
       if (p.missionSession) o.busy = true; // "작업 중" — 진짜/가짜 구분 없음
+      if (isSick(p)) o.infected = true; // 역병 발병 — 모두에게 보이는 초록 연출
       others.push(o);
     }
     const bodies = [];
@@ -423,11 +450,23 @@ export class Game extends EventEmitter {
       const out = { id: b.id, color: b.color, x: r1(b.x), y: r1(b.y) };
       // 방금 생긴 시체: 클라가 튀김 연출을 한다 (그 순간 시체가 보이는 사람에게만 — 시체와 같은 시야 규칙)
       if (now - (b.createdAt ?? -Infinity) < KILL_FX_MS) out.fresh = true;
+      if (infectionVisibleTo(this, viewer, b)) out.infected = true; // 감염 표식은 감염시킨 팀에게만
       bodies.push(out);
     }
     const ventFx = [];
     for (const f of this.ventFx) {
       if (ghostView || canSee(this.grid, viewer, f, radius)) ventFx.push({ x: r1(f.x), y: r1(f.y), age: Math.round(now - f.at) });
+    }
+    // 총격: 들리는 거리 안이면 소리용 거리(d, 타일)만, 양 끝 중 하나라도 보이면 좌표까지(유령은 전부)
+    const shots = [];
+    const ts = WORLD.TILE;
+    for (const f of this.shotFx) {
+      const d = Math.hypot(f.x1 - viewer.x, f.y1 - viewer.y) / ts;
+      const seen = ghostView || canSee(this.grid, viewer, { x: f.x1, y: f.y1 }, radius) || canSee(this.grid, viewer, { x: f.x2, y: f.y2 }, radius);
+      if (!seen && d > SHOT.HEAR_TILES) continue;
+      const s = { id: f.id, age: Math.round(now - f.at), d: Math.round(d * 10) / 10 };
+      if (seen) Object.assign(s, { x1: r1(f.x1), y1: r1(f.y1), x2: r1(f.x2), y2: r1(f.y2) });
+      shots.push(s);
     }
     const snap = {
       t: S2C.SNAPSHOT,
@@ -438,12 +477,14 @@ export class Game extends EventEmitter {
       self: {
         x: r1(viewer.x), y: r1(viewer.y), roomId: viewer.roomId, alive: viewer.alive,
         cooldowns: cooldownRemaining(viewer, now), uses: usesLeft(this, viewer), vent: viewer.vent,
+        ...(isSick(viewer) ? { infected: true } : {}),
       },
       others,
       bodies,
       emergencyRemainingMs: Math.round(emergencyRemainingMs(this, now)), // 공용 정보(누출 아님)
     };
     if (ventFx.length) snap.ventFx = ventFx;
+    if (shots.length) snap.shots = shots;
     const progress = progressForSnapshot(this); // missionBarMode에 따라 (숨김이면 없음)
     if (progress) snap.progress = progress;
     return snap;

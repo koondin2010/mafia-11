@@ -8,6 +8,7 @@ export default {
   team: TEAM.MAFIA,
   countsAs: TEAM.MAFIA,
   description: '승무원 사이에 숨어든 침입자. 들키지 않게 승무원을 하나씩 제거하세요.',
+  iconId: 'roleMafia', // 직업 아이콘 (client/js/icons.js)
   color: '#e74c3c',
   hasMissions: false, // 진짜 미션 없음 (진행도에 기여하지 않는다)
   fakeMissions: true, // 가짜 미션 목록(진행도에 영향 없음, 겉모습은 진짜와 같음)

@@ -480,6 +480,7 @@ export class Lobby {
         resultMs: Math.round(game.scaled(TIMING.MEETING_RESULT_MS)),
         anonymousVotes: !!s.anonymousVotes,
         skipNeeded: discussSkipNeeded(game), // 토론 건너뛰기에 필요한 수 (산 사람 - 1)
+        plagueDeaths: (m.plagueDeathIds ?? []).map((id) => ({ id, name: game.getPlayer(id)?.name ?? '' })), // 역병으로 쓰러진 사람
         canVote: viewer.alive,
         serverNow: this.now(),
       });
@@ -493,6 +494,7 @@ export class Lobby {
       winner: data?.winner ?? null,
       reason: data?.reason ?? null,
       reasonText: data?.reason ? WIN_REASON_LABEL[data.reason] ?? '' : '',
+      ...(data?.winnerIds ? { winnerIds: data.winnerIds, winnerName: data.winnerName ?? null } : {}), // 중립 단독 승리
       players: game.playerList().map((gp) => ({
         id: gp.id, name: gp.name, color: gp.color, alive: gp.alive,
         role: getVisibleRoleInfo(null, gp, { revealAll: true }),

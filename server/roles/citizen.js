@@ -7,6 +7,7 @@ export default {
   team: TEAM.CITIZEN,
   countsAs: TEAM.CITIZEN,
   description: '우주선의 승무원. 미션을 완수하고 회의에서 침입자를 찾아내세요.',
+  iconId: 'roleCitizen', // 직업 아이콘 (client/js/icons.js)
   color: '#1abc9c',
   hasMissions: true,
   fakeMissions: false, // 가짜 미션 목록(진행도에 영향 없음, 겉모습은 진짜와 같음)

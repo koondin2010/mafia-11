@@ -9,14 +9,17 @@ import citizen from './citizen.js';
 import goose from './goose.js';
 import mechanic from './mechanic.js';
 import vigilante from './vigilante.js';
+import gunner from './gunner.js';
+import plague from './plague.js';
+import psycho from './psycho.js';
 
 /** ▼ 등록된 직업 목록 — 새 직업은 여기에 추가 */
-const ROLE_DEFS = [mafia, citizen, goose, mechanic, vigilante];
+const ROLE_DEFS = [mafia, gunner, plague, citizen, goose, mechanic, vigilante, psycho];
 
 /**
  * 훅 이름. 반환값은 onKillAttempt만 의미가 있다({ cancel: true, reason }이면 킬 취소). 나머지 훅의 반환값은 무시한다.
  *  - onKillAttempt(ctx: { killer, victim })  피해자 직업에서 호출
- *  - onDeath(ctx: { killer, cause })          피해자 직업에서 호출
+ *  - onDeath(ctx: { killer, cause, body? })   피해자 직업에서 호출 (cause: 'kill' | 'eject' | 'plague')
  *  - onKill(ctx: { victim })                  킬러 직업에서 호출
  *  - onMeetingStart(ctx: { meeting })         전원(회의 시작 직후)
  *  - onVoteCast(ctx: { target })              투표한 사람 직업에서 (target = playerId | 'skip')
@@ -27,7 +30,8 @@ export const HOOK_NAMES = Object.freeze([
   'onVoteCast', 'onVoteResolved', 'onMissionComplete', 'onRoundStart',
 ]);
 const TARGET_HINTS = ['any', 'notTeammates'];
-const TARGET_TYPES = ['nearbyPlayer', 'player', 'anyAlivePlayer', 'self', 'none'];
+const TARGET_TYPES = ['nearbyPlayer', 'nearbyBody', 'player', 'anyAlivePlayer', 'self', 'none'];
+const ABILITY_FX = ['shot'];
 const PHASE_KEYS = Object.keys(ABILITY_PHASES); // 'playing' | 'meeting'
 const VISION_SETTINGS = ['visionCrew', 'visionMafia'];
 const PHASES = Object.values(PHASE);
@@ -53,6 +57,7 @@ export function validateRoleDef(def) {
   need(VISION_SETTINGS.includes(def.visionSetting), `visionSetting은 ${VISION_SETTINGS.join('|')} 중 하나`);
   need(def.voteWeight === undefined || (typeof def.voteWeight === 'number' && def.voteWeight >= 0 && def.voteWeight <= 10), 'voteWeight는 0~10 숫자(선택, 기본 1)');
   need(def.canVent === undefined || typeof def.canVent === 'boolean', 'canVent는 boolean(선택, 기본 false)');
+  need(def.iconId === undefined || typeof def.iconId === 'string', 'iconId는 문자열(선택, 클라 icons.js의 직업 아이콘)');
   need(def.countSetting === undefined || (typeof def.countSetting === 'string' && SETTINGS_SCHEMA[def.countSetting]?.type === 'int'), 'countSetting은 int 설정 키(선택)');
   need(Array.isArray(def.abilities), 'abilities(배열) 필요');
   for (const [i, a] of (def.abilities ?? []).entries()) {
@@ -71,7 +76,12 @@ export function validateRoleDef(def) {
     need(!a || a.initialCooldown === undefined || a.initialCooldown === null || typeof a.initialCooldown === 'string' || typeof a.initialCooldown === 'number', `${at}.initialCooldown은 설정키|숫자|null`);
     need(!a || a.iconId === undefined || typeof a.iconId === 'string', `${at}.iconId는 문자열(선택)`);
     need(!a || a.targetHint === undefined || TARGET_HINTS.includes(a.targetHint), `${at}.targetHint는 ${TARGET_HINTS.join('|')}`);
-    need(!a || a.target !== 'nearbyPlayer' || a.range !== undefined, `${at}: target 'nearbyPlayer'는 range 필요`);
+    need(!a || !['nearbyPlayer', 'nearbyBody'].includes(a.target) || a.range !== undefined, `${at}: target 'nearbyPlayer'|'nearbyBody'는 range 필요`);
+    need(!a || a.rangeBonus === undefined || (typeof a.rangeBonus === 'number' && a.rangeBonus >= 0 && a.rangeBonus <= 10), `${at}.rangeBonus는 0~10 타일(선택)`);
+    need(!a || a.cooldownScale === undefined || (typeof a.cooldownScale === 'number' && a.cooldownScale > 0 && a.cooldownScale <= 10), `${at}.cooldownScale은 0 초과 10 이하(선택, 기본 1)`);
+    need(!a || a.teleport === undefined || typeof a.teleport === 'boolean', `${at}.teleport는 boolean(선택, 기본 KILL.TELEPORT)`);
+    need(!a || a.fx === undefined || ABILITY_FX.includes(a.fx), `${at}.fx는 ${ABILITY_FX.join('|')}(선택)`);
+    need(!a || a.slot === undefined || typeof a.slot === 'string', `${at}.slot은 문자열(선택 — 같은 slot 능력은 버튼 하나를 나눠 쓴다)`);
     need(a && typeof a.use === 'function', `${at}.use(함수) 필요`);
   }
   need(def.hooks === undefined || (def.hooks && typeof def.hooks === 'object'), 'hooks는 객체');
@@ -134,6 +144,7 @@ export function serializeRole(role) {
     team: role.team,
     color: role.color,
     description: role.description,
+    iconId: role.iconId ?? null,
     hasMissions: role.hasMissions,
     visionSetting: role.visionSetting,
     canVent: role.canVent,
@@ -142,7 +153,8 @@ export function serializeRole(role) {
       id: a.id, name: a.name, label: a.name, key: a.key, description: a.description ?? '',
       iconId: a.iconId ?? 'dot',
       cooldown: a.cooldown, cooldownKey: typeof a.cooldown === 'string' ? a.cooldown : null,
-      target: a.target, range: a.range ?? null, targetHint: a.targetHint ?? 'any',
+      target: a.target, range: a.range ?? null, rangeBonus: a.rangeBonus ?? 0, cooldownScale: a.cooldownScale ?? 1,
+      slot: a.slot ?? null, targetHint: a.targetHint ?? 'any',
       usableIn: a.usableIn, phases: a.phases, uses: a.uses ?? null,
     })),
   };
@@ -187,7 +199,7 @@ export function assignRoles(players, settings, opts = {}) {
 }
 
 /**
- * 방 설정의 직업별 인원(직업 정의의 countSetting) → { team: [{ roleId, count }] }.
+ * 방 설정의 직업별 인원(직업 정의의 countSetting) → { camp(countsAs): [{ roleId, count }] }.
  * 직업 ID로 분기하지 않는다: countSetting 속성이 있는 직업만 본다(등록 순서 = 우선순위).
  */
 export function roleCountsFromSettings(settings) {
@@ -195,7 +207,7 @@ export function roleCountsFromSettings(settings) {
   for (const r of registry.values()) {
     if (!r.countSetting) continue;
     const count = settings?.[r.countSetting] ?? 0;
-    if (count > 0) (out[r.team] ??= []).push({ roleId: r.id, count });
+    if (count > 0) (out[r.countsAs] ??= []).push({ roleId: r.id, count }); // 자리는 승패 집계 진영(countsAs)에서 — 중립 사이코패스는 시민팀 자리
   }
   return out;
 }
@@ -214,7 +226,7 @@ export function roleCountsFromSettings(settings) {
 export function getVisibleRoleInfo(viewer, target, opts = {}) {
   if (!target?.roleId) return null;
   const tRole = getRole(target.roleId);
-  const info = { id: tRole.id, name: tRole.name, team: tRole.team, color: tRole.color };
+  const info = { id: tRole.id, name: tRole.name, team: tRole.team, color: tRole.color, iconId: tRole.iconId ?? null };
   if (opts.revealAll) return info;
   if (!viewer?.roleId) return null;
   if (viewer.id === target.id) return info;

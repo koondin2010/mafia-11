@@ -8,6 +8,7 @@ export default {
   team: TEAM.CITIZEN,
   countsAs: TEAM.CITIZEN,
   description: '킬을 당해 직접 죽으면, 죽인 대상이 당신을 즉시 신고하게 됩니다.',
+  iconId: 'roleGoose', // 직업 아이콘 (client/js/icons.js)
   color: '#c98a3e',
   hasMissions: true,
   fakeMissions: false,

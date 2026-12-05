@@ -4,6 +4,8 @@ import { TIMING } from '/shared/constants.js';
 import { SHIP, LOCATIONS } from '/shared/theme.js';
 import { $, el, show } from '../dom.js';
 import { characterCanvas } from '../render/character.js';
+import { teamColor } from '../hud.js';
+import { iconSvg } from '../icons.js';
 
 let timers = [];
 const clearTimers = () => { timers.forEach(clearTimeout); timers = []; };
@@ -15,9 +17,10 @@ function showCard(ctx) {
   const edge = $('reveal-edge');
   if (!role) { $('reveal-role').textContent = '—'; return; }
   $('reveal-role').textContent = role.name;
-  $('reveal-role').style.color = role.team === 'mafia' ? 'var(--mafia)' : 'var(--crew)';
+  $('reveal-role').style.color = teamColor(role.team); // 마피아 빨강 · 시민 청록 · 중립 노랑
+  $('reveal-role').insertAdjacentHTML('afterbegin', `<span class="reveal-icon">${iconSvg(role.iconId ?? 'dot')}</span>`);
   $('reveal-desc').textContent = role.description;
-  edge.className = `reveal-edge team-${role.team === 'mafia' ? 'mafia' : 'citizen'}`;
+  edge.className = `reveal-edge team-${['mafia', 'neutral'].includes(role.team) ? role.team : 'citizen'}`;
   requestAnimationFrame(() => edge.classList.add('is-on'));
   $('reveal-mates').replaceChildren(...teammates.map((m) =>
     el('div', { class: 'mate-card' }, characterCanvas(m.color, 32), el('span', {}, m.name), el('small', { class: 'hint' }, '동료'))));

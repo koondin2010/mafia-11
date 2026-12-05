@@ -1,26 +1,54 @@
-// 능력 버튼 — 서버가 보낸 직업 메타(abilities: {id,key,label,iconId,cooldownKey,target,range,targetHint})로 자동 생성.
+// 능력 버튼 — 서버가 보낸 직업 메타(abilities: {id,key,label,iconId,cooldownKey,target,range,rangeBonus,slot,targetHint})로 자동 생성.
 // 직업 ID로 분기하지 않는다. 대상 선택은 화면 표시용이고, 판정은 서버가 다시 한다.
-import { resolveRangeTiles } from '/shared/constants.js';
+import { abilityRangeTiles } from '/shared/constants.js';
 import { hasLineOfSight } from '/shared/physics.js';
 import { el } from './dom.js';
 import { iconSvg } from './icons.js';
 
-/** 클라가 HUD 버튼으로 다루는 능력: 플레이 중 · 가까운 플레이어 대상 (회의 중 능력은 회의 카드에) */
+/** 클라가 HUD 버튼으로 다루는 능력: 플레이 중 · 가까운 플레이어/시체 대상 (회의 중 능력은 회의 카드에) */
 export function buttonAbilities(role) {
-  return (role?.abilities ?? []).filter((a) => a.target === 'nearbyPlayer' && (a.phases ?? ['playing']).includes('playing'));
+  return (role?.abilities ?? []).filter((a) => (a.target === 'nearbyPlayer' || a.target === 'nearbyBody') && (a.phases ?? ['playing']).includes('playing'));
 }
 
-/** #ability-bar 안에 버튼을 다시 만든다. 반환: id → button */
+/**
+ * 버튼 묶음: 같은 slot의 능력은 버튼 하나를 나눠 쓴다(역병의사: 감염/킬). slot이 없으면 능력마다 버튼.
+ * @returns {Array<{ key: string, abilities: object[] }>}
+ */
+export function abilityGroups(role) {
+  const groups = [];
+  const bySlot = new Map();
+  for (const a of buttonAbilities(role)) {
+    const key = a.slot ?? `a:${a.id}`;
+    let g = bySlot.get(key);
+    if (!g) { g = { key, abilities: [] }; bySlot.set(key, g); groups.push(g); }
+    g.abilities.push(a);
+  }
+  return groups;
+}
+
+/** 버튼 안의 아이콘·이름을 능력에 맞춘다(같은 slot에서 보이는 능력이 바뀔 때) */
+export function setButtonAbility(b, a) {
+  if (b.dataset.ability === a.id) return;
+  b.dataset.ability = a.id;
+  b.querySelector('svg.icon')?.remove();
+  b.insertAdjacentHTML('afterbegin', iconSvg(a.iconId));
+  b.querySelector('.act-label').textContent = a.label;
+  b.querySelector('.act-key').textContent = (a.key ?? '').toUpperCase();
+  b.setAttribute('aria-label', `${a.label} (${(a.key ?? '').toUpperCase()})`);
+  b.classList.toggle('is-infect', a.target === 'nearbyBody');
+}
+
+/** #ability-bar 안에 버튼을 다시 만든다. 반환: groupKey → button. onPress(groupKey) */
 export function buildAbilityButtons(bar, role, onPress) {
   const buttons = new Map();
   bar.replaceChildren();
-  for (const a of buttonAbilities(role)) {
-    const b = el('button', { class: 'act-btn ability-btn is-dim', 'aria-label': `${a.label} (${(a.key ?? '').toUpperCase()})` });
-    b.insertAdjacentHTML('afterbegin', iconSvg(a.iconId));
-    b.append(el('span', { class: 'act-label' }, a.label), el('span', { class: 'cd num' }), el('kbd', { class: 'act-key' }, (a.key ?? '').toUpperCase()));
-    b.addEventListener('click', () => onPress(a));
+  for (const g of abilityGroups(role)) {
+    const b = el('button', { class: 'act-btn ability-btn is-dim' });
+    b.append(el('span', { class: 'act-label' }), el('span', { class: 'cd num' }), el('kbd', { class: 'act-key' }));
+    setButtonAbility(b, g.abilities.at(-1)); // 기본 모습 = slot의 마지막 능력(킬)
+    b.addEventListener('click', () => onPress(g.key));
     bar.append(b);
-    buttons.set(a.id, b);
+    buttons.set(g.key, b);
   }
   return buttons;
 }
@@ -31,7 +59,7 @@ export function buildAbilityButtons(bar, role, onPress) {
  * @param {(id:string)=>boolean} isTeammate
  */
 export function pickTarget(ability, self, others, { grid, settings, isTeammate }) {
-  const range = resolveRangeTiles(ability.range, settings) * grid.ts;
+  const range = abilityRangeTiles(ability, settings) * grid.ts;
   let best = null, bestD = Infinity;
   for (const o of others) {
     if (o.ghost) continue;
@@ -40,6 +68,20 @@ export function pickTarget(ability, self, others, { grid, settings, isTeammate }
     if (d > range || d >= bestD) continue;
     if (!hasLineOfSight(grid, self.x, self.y, o.x, o.y)) continue;
     best = o; bestD = d;
+  }
+  return best;
+}
+
+/** 시체 대상(nearbyBody): 사거리 + 벽 + 아직 감염 안 된 것(서버가 표식을 보내 준 경우) */
+export function pickBody(ability, self, bodies, { grid, settings }) {
+  const range = abilityRangeTiles(ability, settings) * grid.ts;
+  let best = null, bestD = Infinity;
+  for (const b of bodies) {
+    if (b.infected) continue;
+    const d = Math.hypot(b.x - self.x, b.y - self.y);
+    if (d > range || d >= bestD) continue;
+    if (!hasLineOfSight(grid, self.x, self.y, b.x, b.y)) continue;
+    best = b; bestD = d;
   }
   return best;
 }

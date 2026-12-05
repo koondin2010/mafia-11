@@ -155,7 +155,8 @@
           <canvas id="minimap" class="minimap"></canvas>
         </div>
         <div class="hud-bl">
-          <span id="hud-role" class="role-badge"></span>
+          <button id="hud-role" class="role-btn" type="button" aria-label="내 직업 보기" aria-expanded="false" data-quiet><span class="role-btn-icon"></span><span class="role-alert" aria-hidden="true">!</span></button>
+          <div id="role-pop" class="role-pop hidden" role="status"><b id="role-pop-name"></b><span id="role-pop-desc"></span></div>
         </div>
         <div class="hud-br">
           <div class="action-row">

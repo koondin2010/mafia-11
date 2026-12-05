@@ -8,6 +8,7 @@ export default {
   team: TEAM.CITIZEN,
   countsAs: TEAM.CITIZEN,
   description: '딱 한 번, 가까이 있는 사람을 제거할 수 있습니다. 신중하게 고르세요.',
+  iconId: 'roleVigilante', // 직업 아이콘 (client/js/icons.js)
   color: '#8e4ec6',
   hasMissions: true,
   fakeMissions: false,

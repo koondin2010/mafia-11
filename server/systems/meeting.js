@@ -13,6 +13,7 @@ import { cancelAllMissionSessions, snapshotProgressForMeeting } from './missions
 import { exitAllVents } from './vents.js';
 import { killPlayer } from './kill.js';
 import { tallyVotes } from './vote.js';
+import { spreadOnReport } from './infection.js';
 
 /* ───────── 트리거 ───────── */
 
@@ -51,7 +52,7 @@ export function callEmergency(game, playerId) {
 
 /* ───────── 시작 (MEETING_DISCUSS 진입, 한 틱 안에서) ───────── */
 
-export function beginMeeting(game, { cause, callerId = null, bodyId = null } = {}) {
+export function beginMeeting(game, { cause, callerId = null, bodyId = null, plagueDeathIds = [] } = {}) {
   const body = bodyId ? game.bodies.find((b) => b.id === bodyId) : null;
   game.meeting = {
     cause,
@@ -62,6 +63,7 @@ export function beginMeeting(game, { cause, callerId = null, bodyId = null } = {
     startedAt: game.now(),
     votes: new Map(),
     skipDiscuss: new Set(), // 토론 건너뛰기를 누른 산 사람
+    plagueDeathIds, // 이 회의가 열리면서 역병으로 쓰러진 사람(callMeeting이 처리)
     earlyEnd: false,
     outcome: null,
   };
@@ -76,7 +78,9 @@ export function beginMeeting(game, { cause, callerId = null, bodyId = null } = {
   // 2) 미니게임 강제 종료 + 진행도 고정(missionBarMode='meeting')
   cancelAllMissionSessions(game, 'meeting');
   snapshotProgressForMeeting(game);
-  // 3) 훅
+  // 3) 감염된 시체를 다른 팀이 신고했으면 신고자 감염 (systems/infection.js)
+  if (cause === MEETING_CAUSE.REPORT) spreadOnReport(game, callerId, bodyId);
+  // 4) 훅
   game.callHookAll('onMeetingStart', { meeting: game.meeting });
   return game.meeting;
 }

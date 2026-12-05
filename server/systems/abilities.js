@@ -1,7 +1,7 @@
 // 직업 능력 공통 처리 — 검증 · 쿨타임. 직업 ID로 분기하지 않고 능력 정의의 속성만 본다.
 //   target: 'nearbyPlayer'  → 대상 생존 · 자기 자신 아님 · canTarget · 사거리(range) · 벽 없음(타일 DDA)
 //   cooldown / initialCooldown → 플레이어별 { abilityId: readyAt } (서버만 안다, 스냅샷엔 남은 ms만)
-import { PHASE, WORLD, resolveRangeTiles, resolveSecondsMs } from '../../shared/constants.js';
+import { PHASE, WORLD, abilityRangeTiles, abilityCooldownMs, resolveSecondsMs } from '../../shared/constants.js';
 import { hasLineOfSight } from './vision.js';
 
 /** 게임 시작 시: 능력마다 initialCooldown(없으면 0)으로 쿨타임 시작 */
@@ -22,7 +22,7 @@ export function resetAbilityCooldowns(game, { onlyAbility } = {}, now = game.now
     const role = game.getRoleOf(p);
     for (const a of role?.abilities ?? []) {
       if (onlyAbility && a.id !== onlyAbility) continue;
-      p.cooldowns[a.id] = now + resolveSecondsMs(a.cooldown, game.settings) / game.timeScale;
+      p.cooldowns[a.id] = now + abilityCooldownMs(a, game.settings) / game.timeScale;
     }
   }
 }
@@ -74,16 +74,23 @@ export function useAbility(game, playerId, { id, targetId }) {
     if (target.id === player.id) return { ok: false, reason: 'self' };
     if (ability.canTarget && !ability.canTarget(ctx, target)) return { ok: false, reason: 'invalidTarget' };
     if (ability.target === 'nearbyPlayer') {
-      const rangePx = resolveRangeTiles(ability.range, game.settings) * WORLD.TILE;
+      const rangePx = abilityRangeTiles(ability, game.settings) * WORLD.TILE;
       if (Math.hypot(target.x - player.x, target.y - player.y) > rangePx) return { ok: false, reason: 'range' };
       if (!hasLineOfSight(game.grid, player.x, player.y, target.x, target.y)) return { ok: false, reason: 'blocked' };
     }
+  } else if (ability.target === 'nearbyBody') {
+    // 시체 대상(역병의사 감염): 존재 · canTarget · 사거리 · 벽 없음
+    target = typeof targetId === 'string' ? game.bodies.find((b) => b.id === targetId) ?? null : null;
+    if (!target) return { ok: false, reason: 'noTarget' };
+    if (ability.canTarget && !ability.canTarget(ctx, target)) return { ok: false, reason: 'invalidTarget' };
+    if (Math.hypot(target.x - player.x, target.y - player.y) > abilityRangeTiles(ability, game.settings) * WORLD.TILE) return { ok: false, reason: 'range' };
+    if (!hasLineOfSight(game.grid, player.x, player.y, target.x, target.y)) return { ok: false, reason: 'blocked' };
   }
   if (!ability.canUse(ctx, target)) return { ok: false, reason: 'cannotUse' };
 
   const result = ability.use(ctx, target, ability);
   // use가 쿨타임을 직접 다루지 않았으면 기본 쿨타임을 건다
-  if (!result?.cooldownHandled) setCooldown(player, id, resolveSecondsMs(ability.cooldown, game.settings) / game.timeScale, now);
+  if (!result?.cooldownHandled) setCooldown(player, id, abilityCooldownMs(ability, game.settings) / game.timeScale, now);
   if (result && result.ok === false) return { ok: false, reason: result.reason ?? 'cancelled' };
   player.abilityUses[id] = (player.abilityUses[id] ?? 0) + 1; // 성공한 사용만 센다
   return { ok: true };

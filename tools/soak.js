@@ -1,4 +1,4 @@
-// 장시간 안정성 검사 — 서버를 하나 띄우고 봇 7명 게임(--aggressive --missions --meetings)을 연달아 돌린다.
+// 장시간 안정성 검사 — 서버를 하나 띄우고 봇 7명 게임(--aggressive --missions --meetings, 짝수 판은 + --roles 특수 직업)을 연달아 돌린다.
 // 모든 게임이 GAME_OVER에 도달해야 통과. 개발 전용 시간 배속(MAFIA_TIME_SCALE)으로 회의·쿨타임을 줄인다.
 //   npm run soak                      ← 20게임, 4개씩 동시에
 //   node tools/soak.js --games 5 --parallel 2 --scale 4
@@ -33,7 +33,7 @@ function waitForServer() {
 function runGame(n) {
   return new Promise((resolve) => {
     const started = Date.now();
-    const bot = spawn(process.execPath, [path.join(root, 'tools/botClient.js'), '--create', '--count', '7', '--aggressive', '--missions', '--meetings', '--url', `ws://localhost:${PORT}/ws`], { stdio: ['ignore', 'pipe', 'pipe'] });
+    const bot = spawn(process.execPath, [path.join(root, 'tools/botClient.js'), '--create', '--count', '7', '--aggressive', '--missions', '--meetings', ...(n % 2 === 0 ? ['--roles'] : []), '--url', `ws://localhost:${PORT}/ws`], { stdio: ['ignore', 'pipe', 'pipe'] });
     let out = '';
     bot.stdout.on('data', (d) => { out += d; });
     bot.stderr.on('data', (d) => { out += d; });

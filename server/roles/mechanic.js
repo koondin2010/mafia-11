@@ -7,6 +7,7 @@ export default {
   team: TEAM.CITIZEN,
   countsAs: TEAM.CITIZEN,
   description: '벤트를 드나들 수 있는 승무원. 벤트로 빠르게 이동하며 미션을 완수하세요.',
+  iconId: 'roleMechanic', // 직업 아이콘 (client/js/icons.js)
   color: '#4a7fb5',
   hasMissions: true,
   fakeMissions: false,

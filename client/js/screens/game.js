@@ -2,7 +2,7 @@
 // + 3단계: 능력 버튼(킬) · 대상 링 · 시체 · 유령 화면 · 사망 연출 · 결과 화면.
 // + 4단계: 미션 스테이션(내 기준 상태) · 미션 목록 · 미니게임 모달 · 진행 바 · 지도 마커 · 미션 중 아이콘.
 // + 5단계: 신고 · 긴급 버튼(공용 쿨타임 표시) · 회의 화면(screens/meeting.js) · 벤트(화살표 이동) · 효과음 · 결과 통계.
-import { C2S, PHASE, WORLD, DEFAULT_MAP_ID, REPORT_RANGE_TILES } from '/shared/constants.js';
+import { C2S, PHASE, WORLD, DEFAULT_MAP_ID, REPORT_RANGE_TILES, SHOT } from '/shared/constants.js';
 import { hasLineOfSight } from '/shared/physics.js';
 import { $, el, show } from '../dom.js';
 import { iconSvg, ICON_PATHS } from '../icons.js';
@@ -12,9 +12,9 @@ import { isTouch, onLayoutChange } from '../orientation.js';
 import { loadMap, createWorld, predict, applySnapshot, sampleOthers, resetPrediction, roomAt, cooldownLeft } from '../world.js';
 import { createCamera, fitCamera, updateCamera, applyCamera, worldToScreen } from '../render/camera.js';
 import { createMapRenderer, drawStation } from '../render/mapRender.js';
-import { drawPlayer, drawBody, drawTargetRing, drawSplat, SPLAT_MS } from '../render/playerRender.js';
+import { drawPlayer, drawBody, drawTargetRing, drawSplat, SPLAT_MS, drawInfectAura, drawBodyInfectMark, drawShot, SHOT_MS } from '../render/playerRender.js';
 import { colors } from '../render/palette.js';
-import { buildAbilityButtons, buttonAbilities, pickTarget, paintAbilityButton } from '../abilities.js';
+import { buildAbilityButtons, abilityGroups, setButtonAbility, pickTarget, pickBody, paintAbilityButton } from '../abilities.js';
 import { createFog, createVignette } from '../render/fog.js';
 import { createMinimap, createFullMap } from '../render/minimap.js';
 import { createInput } from '../input.js';
@@ -36,7 +36,8 @@ let canvas, g;
 let pendingSnaps = [];
 let fps = { frames: 0, acc: 0, value: 0 };
 let nearTarget = null;
-let abilityButtons = new Map(); // abilityId → button
+let abilityButtons = new Map(); // groupKey(slot) → button
+const activeAbility = new Map(); // groupKey → 지금 버튼에 보이는 능력 (같은 slot이면 대상이 있는 능력)
 let abilityRoleKey = ''; // 버튼을 만든 직업 (바뀌면 다시 만든다)
 const abilityTargets = new Map(); // abilityId → 현재 대상 { id, x, y } | null
 const cooldownTotals = new Map(); // abilityId → 이번 쿨타임의 전체 길이(ms, 게이지용)
@@ -57,7 +58,7 @@ let ventArrowKey = '';
 let ventKeyLatch = false; // 벤트 안에서 방향키: 한 번 누를 때 한 번만 이동
 let pendingVent = 0;
 let shake = { until: 0, mag: 0 };
-let lastVent = null, lastVentChange = -1e9, lastFoot = 0;
+let lastVent = null, lastVentChange = -1e9, lastFoot = 0, lastInfected = false;
 
 /* ───── 캔버스 크기 ───── */
 
@@ -297,6 +298,12 @@ function missionMarkers() {
   return out;
 }
 
+/** 버튼/키: 그 묶음에서 지금 보이는 능력을 쓴다 */
+function pressGroup(key) {
+  const a = activeAbility.get(key);
+  if (a) useAbility(a);
+}
+
 /** 능력 사용: 표시 중인 대상에게 useAbility. 판정은 서버. */
 function useAbility(a) {
   if (ctx.state.phase !== PHASE.PLAYING || !world?.alive || world.vent || modal?.isOpen()) return;
@@ -304,7 +311,7 @@ function useAbility(a) {
   if (cooldownLeft(world, a.id, performance.now()) > 0) return;
   const target = abilityTargets.get(a.id);
   if (!target) return;
-  sfx('ability');
+  sfx(a.target === 'nearbyBody' ? 'infect' : 'ability');
   ctx.sendQuiet(C2S.USE_ABILITY, { id: a.id, targetId: target.id });
 }
 
@@ -317,8 +324,9 @@ function report() {
 function onKey(code) {
   if (ctx.state.phase !== PHASE.PLAYING || modal?.isOpen()) return false;
   if (code === 'KeyR') { report(); return true; }
-  for (const a of buttonAbilities(ctx.state.role)) {
-    if (a.key && code === `Key${a.key.toUpperCase()}`) { useAbility(a); return true; }
+  for (const g of abilityGroups(ctx.state.role)) {
+    const a = activeAbility.get(g.key) ?? g.abilities.at(-1);
+    if (a.key && code === `Key${a.key.toUpperCase()}`) { pressGroup(g.key); return true; }
   }
   return false;
 }
@@ -339,29 +347,43 @@ function updateAbilities(now) {
   const key = `${state.role?.id ?? ''}`;
   if (key !== abilityRoleKey) {
     abilityRoleKey = key;
-    abilityButtons = buildAbilityButtons($('ability-bar'), state.role, useAbility);
+    abilityButtons = buildAbilityButtons($('ability-bar'), state.role, pressGroup);
+    activeAbility.clear();
+    abilityTargets.clear();
   }
   const alive = world.alive && !world.vent && state.phase === PHASE.PLAYING;
   show($('ability-bar'), world.alive);
   const others = [];
   for (const [id, e] of world.others) others.push({ id, x: e.x, y: e.y, ghost: e.ghost });
-  for (const a of buttonAbilities(state.role)) {
-    const b = abilityButtons.get(a.id);
+  const opts = { grid: world.map.grid, settings: state.settings, isTeammate };
+  for (const g of abilityGroups(state.role)) {
+    const b = abilityButtons.get(g.key);
     if (!b) continue;
-    const left = cooldownLeft(world, a.id, now);
-    if (left <= 0) cooldownTotals.delete(a.id);
-    else if (left > (cooldownTotals.get(a.id) ?? 0)) cooldownTotals.set(a.id, left);
-    const target = alive ? pickTarget(a, world.draw, others, { grid: world.map.grid, settings: state.settings, isTeammate }) : null;
-    abilityTargets.set(a.id, target);
-    const uses = world.uses?.[a.id];
-    paintAbilityButton(b, { leftMs: left, totalMs: cooldownTotals.get(a.id) ?? 0, hasTarget: !!target && uses !== 0 });
+    // 묶음 안 능력마다 대상·쿨타임·횟수 → 대상이 있고 쓸 수 있는 앞의 능력, 없으면 마지막(기본, 보통 킬)
+    let shown = null;
+    for (const a of g.abilities) {
+      const left = cooldownLeft(world, a.id, now);
+      if (left <= 0) cooldownTotals.delete(a.id);
+      else if (left > (cooldownTotals.get(a.id) ?? 0)) cooldownTotals.set(a.id, left);
+      const target = !alive ? null : a.target === 'nearbyBody' ? pickBody(a, world.draw, world.bodies, opts) : pickTarget(a, world.draw, others, opts);
+      abilityTargets.set(a.id, target);
+      if (!shown && target && left <= 0 && world.uses?.[a.id] !== 0) shown = a;
+    }
+    shown ??= g.abilities.at(-1);
+    for (const a of g.abilities) if (a !== shown) abilityTargets.set(a.id, null); // 대상 링은 보이는 능력 것만
+    if (activeAbility.get(g.key) !== shown && activeAbility.has(g.key) && shown.target === 'nearbyBody') sfx('prompt');
+    activeAbility.set(g.key, shown);
+    setButtonAbility(b, shown);
+    const left = cooldownLeft(world, shown.id, now);
+    const uses = world.uses?.[shown.id];
+    paintAbilityButton(b, { leftMs: left, totalMs: cooldownTotals.get(shown.id) ?? 0, hasTarget: !!abilityTargets.get(shown.id) && uses !== 0 });
     b.disabled = !alive || uses === 0;
     let u = b.querySelector('.uses');
     if (uses !== undefined) {
       if (!u) { u = el('span', { class: 'uses num' }); b.append(u); }
       const txt = `${uses}회`;
       if (u.textContent !== txt) u.textContent = txt;
-    }
+    } else u?.remove();
   }
 }
 
@@ -459,7 +481,10 @@ function frame(t) {
   }
 
   // 시체 (서버가 보이는 것만 보냄. 유령에게는 전부)
-  for (const b of world.bodies) drawBody(g, b.x, b.y, b.color, b.id);
+  for (const b of world.bodies) {
+    drawBody(g, b.x, b.y, b.color, b.id);
+    if (b.infected) drawBodyInfectMark(g, b.x, b.y, time); // 감염 표식 (서버가 감염시킨 팀에게만 보낸다)
+  }
 
   // 능력 대상 링 (발밑)
   updateAbilities(now);
@@ -471,6 +496,7 @@ function frame(t) {
     if (p && e.inVent) g.globalAlpha = 0.35; // 유령 시점: 벤트 안 플레이어는 흐리게
     if (p) drawPlayer(g, e.x, e.y, p.color, e.facing, e.moving, e.walk, p.name, { pose: e.ghost ? 'ghost' : 'alive', time, nameColor: nameColor(p, C) });
     g.globalAlpha = 1;
+    if (p && e.infected && !e.ghost) drawInfectAura(g, e.x, e.y, time, id.length); // 역병 발병자
     if (p && e.busy) drawBusyIcon(g, e.x, e.y, C);
   }
 
@@ -479,6 +505,20 @@ function frame(t) {
   for (const sp of world.splats) {
     if (!sp.sounded) { sp.sounded = true; if (now - sp.at < 200) { sfx('kill'); shake = { until: now + 260, mag: 10 }; } }
     drawSplat(g, sp, now);
+  }
+
+  // 총격: 소리는 거리에 따라(가까우면 크게 + 화면 흔들림), 섬광·탄도는 보이는 경우(서버가 좌표를 보냈을 때)만
+  world.shots = world.shots.filter((s) => now - s.at < SHOT_MS);
+  for (const s of world.shots) {
+    if (s.fresh) {
+      s.fresh = false;
+      if (now - s.at < 400) {
+        const near = Math.max(0, 1 - s.d / SHOT.HEAR_TILES);
+        sfx('gunshot', { volume: 0.06 + near ** 1.6 * 0.94 });
+        if (s.d < 10) shake = { until: now + 200, mag: 4 + (10 - s.d) * 0.8 };
+      }
+    }
+    drawShot(g, s, now);
   }
 
   // 시야 마스크 + 비네팅 (화면 좌표). 유령은 마스크 없이 옅은 어두운 틴트만
@@ -500,7 +540,12 @@ function frame(t) {
   const me = nameOf(state.you);
   if (world.vent) g.globalAlpha = 0.4; // 벤트 안: 나만 흐리게 보인다(다른 사람에겐 안 보임)
   drawPlayer(g, selfX, selfY, me?.color ?? 'silver', world.facing, world.moving, world.walk, me?.name, { pose: ghostView ? 'ghost' : 'alive', time, nameColor: nameColor(me, C) });
+  if (world.infected && !ghostView) drawInfectAura(g, selfX, selfY, time);
   g.globalAlpha = 1;
+  if (world.infected !== lastInfected) {
+    lastInfected = world.infected;
+    if (world.infected) { ctx.toast('역병에 감염됐어요. 다음 회의가 열리면 쓰러집니다'); sfx('plague'); }
+  }
   g.setTransform(1, 0, 0, 1, 0, 0);
   cam.x -= shx; cam.y -= shy;
 
@@ -568,7 +613,14 @@ function updatePhaseHud() {
   show($('hud-phase'), false); // 회의 표시는 회의 화면(meeting.js)이 한다
 }
 
-const WINNER_TEXT = { mafia: '마피아 팀 승리', citizen: '시민 팀 승리' };
+/** 결과 표의 작은 직업 아이콘 (SVG는 코드 고정 문자열) */
+function roleIconEl(iconId) {
+  const s = el('span', { class: 'go-role-icon' });
+  s.innerHTML = iconSvg(iconId);
+  return s;
+}
+
+const WINNER_TEXT = { mafia: '마피아 팀 승리', citizen: '시민 팀 승리', neutral: '중립 승리' };
 
 function renderPhaseOverlay() {
   const { phase, phaseInfo, gameOver, you } = ctx.state;
@@ -581,13 +633,16 @@ function renderPhaseOverlay() {
   show(table, over && !!gameOver);
   if (!over) return;
   const w = gameOver?.winner ?? phaseInfo?.data?.winner;
-  $('phase-title').textContent = WINNER_TEXT[w] ?? '게임 종료';
-  $('phase-title').style.color = w === 'mafia' ? 'var(--mafia)' : w === 'citizen' ? 'var(--crew)' : 'var(--text-1)';
+  const winnerIds = gameOver?.winnerIds ?? phaseInfo?.data?.winnerIds ?? null; // 중립 단독 승리
+  const winnerName = gameOver?.winnerName ?? phaseInfo?.data?.winnerName;
+  $('phase-title').textContent = winnerIds && winnerName ? `${winnerName} 승리` : WINNER_TEXT[w] ?? '게임 종료';
+  $('phase-title').style.color = w ? hud.teamColor(w) : 'var(--text-1)';
   $('gameover-band').className = `gameover-band${w ? ` is-${w}` : ''}`;
   $('phase-sub').textContent = gameOver?.reasonText ?? phaseInfo?.reasonText ?? '';
-  const rows = (gameOver?.players ?? []).map((p) => el('tr', { class: `${p.alive ? '' : 'is-dead'} ${p.id === you ? 'is-you' : ''} ${p.role?.team === w ? 'is-winner' : ''}` },
+  const isWinner = (p) => (winnerIds ? winnerIds.includes(p.id) : p.role?.team === w);
+  const rows = (gameOver?.players ?? []).map((p) => el('tr', { class: `${p.alive ? '' : 'is-dead'} ${p.id === you ? 'is-you' : ''} ${isWinner(p) ? 'is-winner' : ''}` },
     el('td', {}, el('span', { class: 'swatch', style: { background: colorHex(p.color) } }), p.name),
-    el('td', {}, el('b', { style: { color: p.role?.team === 'mafia' ? 'var(--mafia)' : 'var(--crew)' } }, p.role?.name ?? '-')),
+    el('td', {}, el('b', { class: 'go-role', style: { color: hud.teamColor(p.role?.team) } }, p.role?.iconId ? roleIconEl(p.role.iconId) : null, p.role?.name ?? '-')),
     el('td', {}, p.alive ? '생존' : '사망'),
     el('td', { class: 'num' }, String(p.stats?.kills ?? 0)),
     el('td', { class: 'num' }, String(p.stats?.missionsDone ?? 0))));
@@ -680,6 +735,7 @@ export function init(c) {
 export async function enter() {
   running = true;
   lastVent = null;
+  lastInfected = false;
   hud.resetHud();
   cam = createCamera();
   pendingSnaps = [];

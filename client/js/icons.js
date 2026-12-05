@@ -24,6 +24,17 @@ const P = {
   skip: '<path d="M5 6l7 6-7 6zM12 6l7 6-7 6z"/>',
   arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
   list: '<path d="M8 6h12M8 12h12M8 18h12"/><path d="M4 6h.01M4 12h.01M4 18h.01"/>',
+  gun: '<path d="M3 8h16v4h-8l-1.5 1.5V17a1 1 0 0 1-1 1H6.5a1 1 0 0 1-1-1.2L6.5 12H3z"/><path d="M19 9.5h2M12 12v2.5"/>',
+  biohazard: '<circle cx="12" cy="12.5" r="1.8"/><circle cx="12" cy="6.5" r="3.5"/><circle cx="7" cy="15.5" r="3.5"/><circle cx="17" cy="15.5" r="3.5"/>',
+  /* 직업 아이콘 (직업 정의의 iconId) */
+  roleMafia: '<path d="M3 16.5c3 2.2 15 2.2 18 0"/><path d="M6 16l1.5-8.2c.3-1.4 2-1.8 3-.8L12 8.5 13.5 7c1-1 2.7-.6 3 .8L18 16"/><path d="M6.6 13h10.8"/>',
+  roleCitizen: '<circle cx="12" cy="11" r="7"/><path d="M8 10.5a4 3 0 0 1 8 0v1a4 2.5 0 0 1-8 0z"/><path d="M8 18.3l-1 2.7h10l-1-2.7"/>',
+  roleGoose: '<path d="M8 21c0-4.5 1.5-6.5 3.5-8.5S14 9 14 7a3 3 0 0 0-6 0"/><path d="M14 6.2l4.5 1.3-4.5 1.2"/><circle cx="11" cy="6" r=".7"/><path d="M5 21h11"/>',
+  roleMechanic: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
+  roleVigilante: '<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4"/>',
+  roleGunner: '<path d="M3 8h16v4h-8l-1.5 1.5V17a1 1 0 0 1-1 1H6.5a1 1 0 0 1-1-1.2L6.5 12H3z"/><path d="M19 9.5h2M12 12v2.5"/>',
+  rolePlague: '<path d="M4 8.5h12"/><path d="M6 8.5V7a4 4 0 0 1 8 0v1.5"/><path d="M6 10.5c0 4 1.5 7 4.5 7 1.5 0 2.8-1.3 4-3l6 .5-5.5-3.5c-.5-.6-1-1-1-1.5"/><circle cx="9.5" cy="11.5" r="1.4"/>',
+  rolePsycho: '<path d="M5 5c4-1.5 10-1.5 14 0v6a7 7 0 0 1-14 0z"/><path d="M8 9.5l2.2 1M16 9.5l-2.2 1"/><path d="M8.5 14c2 2.2 5 2.2 7 0"/>',
 };
 
 /** 캔버스용(Path2D) 아이콘 경로 — 24×24 기준, stroke로 그린다 */

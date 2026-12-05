@@ -61,6 +61,9 @@ export function createWorld(map) {
     emergencyAt: 0,
     ventFx: [], // 시야 안 벤트 열림 연출 [{x,y,at(로컬)}]
     ventFxSeen: new Set(),
+    shots: [], // 총격 연출 [{id, x1,y1,x2,y2 | 없음(소리만), d, at, fresh}]
+    shotSeen: new Set(),
+    infected: false, // 내가 역병 발병 상태(모두에게 초록 연출)
     progress: null, // 미션 진행도 {done,total} — 설정(missionBarMode)이 hidden이면 null
   };
 }
@@ -133,6 +136,13 @@ export function applySnapshot(world, snap, now, moveSpeed) {
     world.ventFx.push({ x: f.x, y: f.y, at: now - f.age, fresh: true });
   }
   if (world.ventFxSeen.size > 200) world.ventFxSeen.clear();
+  for (const f of snap.shots ?? []) {
+    if (world.shotSeen.has(f.id)) continue;
+    world.shotSeen.add(f.id);
+    world.shots.push({ ...f, at: now - f.age, fresh: true });
+  }
+  if (world.shotSeen.size > 100) world.shotSeen = new Set([...world.shotSeen].slice(-50));
+  world.infected = !!snap.self.infected;
 
   // ── 내 캐릭터: 서버 위치에서 ack 이후 입력을 다시 적용 (같은 STEP으로 계산하므로 보통 오차 0) ──
   const p = { x: snap.self.x, y: snap.self.y };
@@ -167,6 +177,7 @@ function applyOthers(world, snap) {
     e.ghost = !!o.ghost;
     e.busy = !!o.busy; // 미션 중(진짜/가짜 구분 없음)
     e.inVent = !!o.inVent; // 벤트 안 (유령 시점에만 온다)
+    e.infected = !!o.infected; // 역병 발병 — 초록 연출
     const last = e.buf[e.buf.length - 1];
     if (last && Math.hypot(last.x - o.x, last.y - o.y) > SNAP_DIST) e.buf.length = 0; // 순간이동 → 보간 없이
     e.buf.push({ t: st, x: o.x, y: o.y, facing: o.facing, moving: o.moving });
@@ -213,5 +224,7 @@ export function resetPrediction(world) {
   world.bodies = [];
   world.splats = [];
   world.splatSeen.clear();
+  world.shots = [];
+  world.infected = false;
   world.progress = null;
 }

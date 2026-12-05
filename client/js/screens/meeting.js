@@ -8,6 +8,7 @@ import { $, el, show } from '../dom.js';
 import { iconSvg } from '../icons.js';
 import { characterCanvas, colorHex } from '../render/character.js';
 import { sfx } from '../sound.js';
+import { teamColor } from '../hud.js';
 
 const BANNER_MS = 1700;
 const CHIPS_MS = 2600; // 결과: 표 칩을 먼저 보여 주고, 그 뒤 추방 연출
@@ -16,7 +17,7 @@ const REASON_TEXT = {
   skip: '건너뛰기가 많아 아무도 추방되지 않았어요',
   none: '아무도 투표하지 않았어요',
 };
-const TEAM_LABEL = { mafia: '마피아', citizen: '시민' };
+const TEAM_LABEL = { mafia: '마피아', citizen: '시민', neutral: '중립' };
 
 let ctx = null;
 let m = null; // 현재 회의 상태
@@ -88,6 +89,11 @@ export function onStart(c, msg) {
   $('meeting-title').textContent = report ? '시체 발견 회의' : '긴급 회의';
   const where = msg.bodyRoomName ? ` · 발견 장소: ${msg.bodyRoomName}` : '';
   $('meeting-where').textContent = `소집: ${msg.callerName || '-'}${where}`;
+  // 역병으로 쓰러진 사람 — 채팅 맨 위 시스템 줄(이름은 textContent)
+  for (const d of msg.plagueDeaths ?? []) {
+    $('meeting-chat-list').append(el('li', { class: 'mc-item is-system' }, el('span', { class: 'mc-text' }, `${d.name}님이 역병으로 쓰러졌어요`)));
+  }
+  if (msg.plagueDeaths?.length) setTimeout(() => sfx('plague'), BANNER_MS);
   renderCards();
   sync(c);
   cancelAnimationFrame(raf);
@@ -270,7 +276,6 @@ function renderCards() {
 
   const cards = m.players.map((p, i) => {
     const isYou = p.id === you;
-    const mafia = p.role?.team === 'mafia';
     const cls = ['meeting-card'];
     if (!p.alive) cls.push('is-dead');
     if (isYou) cls.push('is-you');
@@ -301,7 +306,7 @@ function renderCards() {
     },
     el('div', { class: 'mcard-avatar' }, characterCanvas(p.color, 40), p.alive ? null : el('span', { class: 'mcard-x', 'aria-hidden': 'true' })),
     el('div', { class: 'mcard-text' },
-      el('span', { class: 'mcard-name', style: mafia ? { color: 'var(--mafia)' } : {} }, p.name, isYou ? el('small', {}, ' (나)') : null),
+      el('span', { class: 'mcard-name', style: p.role && p.role.team !== 'citizen' ? { color: teamColor(p.role.team) } : {} }, p.name, isYou ? el('small', {}, ' (나)') : null),
       el('span', { class: 'mcard-sub' }, !p.alive ? '사망' : p.role && !isYou ? p.role.name : isYou && p.role ? p.role.name : '')),
     badges,
     chips(p.id));
@@ -376,9 +381,12 @@ function showEject() {
   if (ejected) {
     title.textContent = `${ejected.name} 추방`;
     if (r.ejectedRole) {
-      const mafia = r.ejectedRole.team === 'mafia';
-      sub.textContent = mafia ? '마피아였습니다' : '시민이었습니다';
-      sub.style.color = mafia ? 'var(--mafia)' : 'var(--crew)';
+      const team = r.ejectedRole.team;
+      const nm = r.ejectedRole.name ?? '';
+      const last = nm.charCodeAt(nm.length - 1);
+      const batchim = last >= 0xac00 && last <= 0xd7a3 && (last - 0xac00) % 28 !== 0;
+      sub.textContent = team === 'mafia' ? '마피아였습니다' : team === 'neutral' ? `${nm}${batchim ? '이었' : '였'}습니다` : '시민이었습니다';
+      sub.style.color = teamColor(team);
     } else {
       sub.textContent = '직업은 공개되지 않아요';
       sub.style.color = 'var(--text-2)';

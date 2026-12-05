@@ -88,3 +88,82 @@ export function drawTargetRing(g, x, y, time) {
   g.beginPath(); g.ellipse(x, y + BODY_R * 0.95, BODY_R * 1.25 * pulse, BODY_R * 0.48 * pulse, 0, 0, Math.PI * 2); g.stroke();
   g.restore();
 }
+
+/* ───── 역병 · 총격 연출 ───── */
+
+/** 역병 발병자: 발밑 초록 얼룩 + 몸 주위로 피어오르는 초록 방울 (모두에게 보인다) */
+export function drawInfectAura(g, x, y, time, seed = 0) {
+  const C = colors();
+  g.save();
+  g.globalAlpha = 0.28 + Math.sin(time * 3 + seed) * 0.08;
+  g.fillStyle = C.infect;
+  g.beginPath(); g.ellipse(x, y + BODY_R * 0.95, BODY_R * 1.35, BODY_R * 0.55, 0, 0, Math.PI * 2); g.fill();
+  for (let i = 0; i < 6; i++) {
+    const ph = (time * 0.7 + i / 6 + seed * 0.13) % 1; // 0→1 위로 올라가며 사라짐
+    const ang = i * 2.1 + seed;
+    const px = x + Math.cos(ang) * BODY_R * 0.9 + Math.sin(time * 2 + i) * 2;
+    const py = y + BODY_R * 0.6 - ph * BODY_R * 2.6;
+    g.globalAlpha = (1 - ph) * 0.75;
+    g.fillStyle = i % 2 ? C.infect : C.splatDark;
+    g.beginPath(); g.arc(px, py, 1.6 + (1 - ph) * 2.2, 0, Math.PI * 2); g.fill();
+  }
+  g.restore();
+}
+
+/** 감염된 시체 표식 (감염시킨 팀에게만 서버가 infected를 보낸다): 초록 점선 고리 + 위로 떠오르는 방울 */
+export function drawBodyInfectMark(g, x, y, time) {
+  const C = colors();
+  g.save();
+  g.strokeStyle = C.infect;
+  g.lineWidth = 2;
+  g.setLineDash([4, 4]);
+  g.lineDashOffset = -time * 12;
+  g.globalAlpha = 0.85;
+  g.beginPath(); g.ellipse(x, y + 4, BODY_R * 1.6, BODY_R * 0.75, 0, 0, Math.PI * 2); g.stroke();
+  g.setLineDash([]);
+  for (let i = 0; i < 3; i++) {
+    const ph = (time * 0.6 + i / 3) % 1;
+    g.globalAlpha = (1 - ph) * 0.8;
+    g.fillStyle = C.infect;
+    g.beginPath(); g.arc(x - 8 + i * 8, y - 6 - ph * 18, 2 + (1 - ph) * 1.5, 0, Math.PI * 2); g.fill();
+  }
+  g.restore();
+}
+
+export const SHOT_MS = 320;
+
+/** 총격: 총구 섬광 + 탄도선(빠르게 사라짐) + 맞은 자리 작은 파편 */
+export function drawShot(g, s, now) {
+  const C = colors();
+  const k = Math.min(1, (now - s.at) / SHOT_MS);
+  if (k >= 1 || s.x1 === undefined) return;
+  const fade = 1 - k;
+  g.save();
+  g.lineCap = 'round';
+  g.strokeStyle = C.shot;
+  g.globalAlpha = fade;
+  g.lineWidth = 3 * fade + 0.5;
+  g.beginPath(); g.moveTo(s.x1, s.y1); g.lineTo(s.x2, s.y2); g.stroke();
+  // 총구 섬광 (앞쪽 70ms만 크게)
+  const flash = Math.max(0, 1 - (now - s.at) / 90);
+  if (flash > 0) {
+    const ang = Math.atan2(s.y2 - s.y1, s.x2 - s.x1);
+    g.globalAlpha = flash;
+    g.fillStyle = C.shot;
+    g.beginPath();
+    g.moveTo(s.x1 + Math.cos(ang) * 30, s.y1 + Math.sin(ang) * 30);
+    g.lineTo(s.x1 + Math.cos(ang + 1.2) * 10, s.y1 + Math.sin(ang + 1.2) * 10);
+    g.lineTo(s.x1 + Math.cos(ang - 1.2) * 10, s.y1 + Math.sin(ang - 1.2) * 10);
+    g.closePath(); g.fill();
+    g.beginPath(); g.arc(s.x1, s.y1, 9 * flash + 3, 0, Math.PI * 2); g.fill();
+  }
+  // 맞은 자리 파편
+  g.globalAlpha = fade;
+  g.fillStyle = C.shot;
+  for (let i = 0; i < 5; i++) {
+    const a = i * 1.26 + s.id;
+    const r = 4 + k * 16;
+    g.beginPath(); g.arc(s.x2 + Math.cos(a) * r, s.y2 + Math.sin(a) * r, 1.6 * fade + 0.4, 0, Math.PI * 2); g.fill();
+  }
+  g.restore();
+}

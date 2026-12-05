@@ -3,12 +3,14 @@
 //   node tools/botClient.js --create --count 7 --aggressive   ← 봇 1이 방을 만들고 모두 준비되면 시작 (브라우저 없이 끝까지)
 //   node tools/botClient.js --create --count 7 --missions     ← 시민 봇이 미션을 전부 풀어 시민 미션 승리까지
 // --aggressive: 마피아 봇은 보이는 시민을 쫓아가 킬(Q)을 시도, 시민 봇은 그냥 배회.
+// --roles:      방장 봇이 총잡이·역병의사·사이코패스를 1명씩 넣는다(마피아 자리 2개 이상이면 둘 다 특수 마피아).
+//               역병의사 봇은 보이는 시체 근처에서 감염을 쓴다.
 // --meetings:   보이는 시체를 신고하고, 회의에서는 무작위로 투표(가끔 건너뛰기)·가끔 채팅.
 // --missions:   시민 봇은 타일 BFS로 내 현재 단계 스테이션까지 걸어가 미션을 시작 → 받은 퍼즐을 풀어 제출(서버 최소 시간 지킴).
 //               마피아 봇은 가짜 미션 몇 개를 같은 방식으로 "하는 척"한다(서버는 목록만 체크).
 // 봇은 서버가 보내 주는 정보(스냅샷 시야, 자기 직업 메타, 자기 미션 목록·퍼즐)만 쓴다 — 실제 클라와 같은 조건.
 import WebSocket from 'ws';
-import { C2S, S2C, PHASE, WORLD, DEFAULT_MAP_ID, resolveRangeTiles } from '../shared/constants.js';
+import { C2S, S2C, PHASE, WORLD, DEFAULT_MAP_ID, abilityRangeTiles } from '../shared/constants.js';
 import { makeGrid } from '../shared/physics.js';
 
 const argv = process.argv.slice(2);
@@ -123,7 +125,10 @@ function startBot(i, { host = false, onRoom } = {}) {
     switch (m.t) {
       case S2C.ROOM_STATE: {
         settings = m.settings;
-        if (host && m.code && !room) { room = m.code; onRoom?.(room); }
+        if (host && m.code && !room) {
+          room = m.code; onRoom?.(room);
+          if (flag('roles')) send(C2S.SET_SETTINGS, { settings: { roleGunner: 1, rolePlague: 1, rolePsycho: 1 } });
+        }
         const me = m.players.find((p) => p.id === m.you);
         if (m.phase === PHASE.LOBBY && !host && !me?.ready) send(C2S.SET_READY, { ready: true });
         if (host && m.phase === PHASE.LOBBY && !started && m.players.length >= count && m.players.every((p) => p.isHost || p.ready)) {
@@ -188,6 +193,12 @@ function startBot(i, { host = false, onRoom } = {}) {
         // 벽에 막혀 제자리면 방향을 바꾼다
         if (last && Math.hypot(m.self.x - last.x, m.self.y - last.y) < 0.5 && (dir.dx || dir.dy)) stuck += 1; else stuck = 0;
         last = m.self; self = m.self; others = m.others;
+        // 시체 감염 능력(target 'nearbyBody')이 있으면 가까운 감염 안 된 시체에 쓴다
+        if (alive && phase === PHASE.PLAYING) {
+          const ib = role?.abilities?.find((a) => a.target === 'nearbyBody');
+          const b = ib && (m.bodies ?? []).find((x) => !x.infected && Math.hypot(x.x - m.self.x, x.y - m.self.y) < abilityRangeTiles(ib, settings) * TS);
+          if (b && !(m.self.cooldowns?.[ib.id] > 0) && Date.now() - lastTry > 400) { lastTry = Date.now(); send(C2S.USE_ABILITY, { id: ib.id, targetId: b.id }); }
+        }
         // 보이는 시체 신고 (서버가 시야 안만 보낸 정당한 정보)
         if (meetingsMode && alive && phase === PHASE.PLAYING && Date.now() - lastReport > 1000) {
           if ((m.bodies ?? []).some((b) => Math.hypot(b.x - m.self.x, b.y - m.self.y) < TS * 2.2)) { lastReport = Date.now(); send(C2S.REPORT); }
@@ -215,7 +226,7 @@ function startBot(i, { host = false, onRoom } = {}) {
         chasing = true;
         dir = { dx: (best.x - self.x) / bd, dy: (best.y - self.y) / bd };
         nextTurn = Date.now() + 600;
-        const range = resolveRangeTiles(ka.range, settings) * TS;
+        const range = abilityRangeTiles(ka, settings) * TS;
         if (bd <= range && Date.now() - lastTry > 400) {
           lastTry = Date.now();
           send(C2S.USE_ABILITY, { id: ka.id, targetId: best.id });

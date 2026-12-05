@@ -6,6 +6,7 @@ import { getPref } from './prefs.js';
 let ac = null;
 let master = null;
 const lastPlayed = new Map();
+let gainMul = 1; // sfx(name, { volume }) — 거리에 따라 작게 (총소리)
 
 function ctx() {
   if (ac) return ac;
@@ -47,7 +48,7 @@ function tone(a, { f0, f1 = f0, dur = 0.15, type = 'sine', v = 0.3, at = 0, atta
   o.frequency.setValueAtTime(f0, t);
   if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
   gn.gain.setValueAtTime(0.0001, t);
-  gn.gain.exponentialRampToValueAtTime(v, t + attack);
+  gn.gain.exponentialRampToValueAtTime(Math.max(0.0002, v * gainMul), t + attack);
   gn.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   o.connect(gn).connect(master);
   o.start(t);
@@ -70,7 +71,7 @@ function noise(a, { dur = 0.2, v = 0.3, at = 0, freq = 1200, q = 0.8, type = 'ba
   if (sweep) f.frequency.exponentialRampToValueAtTime(sweep, t + dur);
   const gn = a.createGain();
   gn.gain.setValueAtTime(0.0001, t);
-  gn.gain.exponentialRampToValueAtTime(v, t + 0.01);
+  gn.gain.exponentialRampToValueAtTime(Math.max(0.0002, v * gainMul), t + 0.01);
   gn.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   src.connect(f).connect(gn).connect(master);
   src.start(t, Math.random() * 0.5);
@@ -136,12 +137,23 @@ const SOUNDS = {
   send: (a) => tone(a, { f0: 600, f1: 900, dur: 0.06, type: 'sine', v: 0.08 }),
   ready: (a) => { tone(a, { f0: 660, dur: 0.07, type: 'triangle', v: 0.12 }); tone(a, { f0: 990, dur: 0.1, type: 'triangle', v: 0.12, at: 0.08 }); },
   reveal: (a) => { tone(a, { f0: 110, f1: 55, dur: 1.2, type: 'sine', v: 0.3 }); noise(a, { dur: 0.9, v: 0.12, freq: 200, sweep: 3000, q: 0.8 }); },
+  // 총소리: 날카로운 파열 + 낮은 쿵 + 짧은 잔향(먼 거리에서는 volume으로 작게)
+  gunshot: (a) => {
+    noise(a, { dur: 0.09, v: 0.9, freq: 2600, q: 0.6, type: 'highpass' });
+    noise(a, { dur: 0.35, v: 0.55, freq: 900, sweep: 160, q: 0.7, type: 'lowpass' });
+    tone(a, { f0: 140, f1: 38, dur: 0.3, type: 'sine', v: 0.6 });
+    noise(a, { dur: 0.5, v: 0.12, freq: 600, sweep: 200, q: 0.6, type: 'lowpass', at: 0.12 });
+  },
+  infect: (a) => { [0, 0.07, 0.15].forEach((at, i) => tone(a, { f0: 180 + i * 60, f1: 90, dur: 0.12, type: 'sine', v: 0.14, at })); noise(a, { dur: 0.3, v: 0.12, freq: 500, sweep: 250, q: 3, type: 'lowpass' }); },
+  plague: (a) => { tone(a, { f0: 220, f1: 110, dur: 0.8, type: 'sawtooth', v: 0.08 }); tone(a, { f0: 233, f1: 104, dur: 0.8, type: 'sawtooth', v: 0.08 }); noise(a, { dur: 0.6, v: 0.1, freq: 400, q: 2, type: 'lowpass' }); },
+  rolePop: (a) => tone(a, { f0: 880, f1: 1320, dur: 0.08, type: 'triangle', v: 0.1 }),
   win: (a) => [523, 659, 784, 1047, 1319].forEach((f, i) => tone(a, { f0: f, dur: 0.35, type: 'triangle', v: 0.16, at: i * 0.11 })),
   lose: (a) => [392, 349, 311, 262].forEach((f, i) => tone(a, { f0: f, dur: 0.45, type: 'triangle', v: 0.16, at: i * 0.18 })),
 };
 
 /** 효과음 재생. 같은 소리는 60ms 안에 겹쳐 울리지 않는다 */
-export function sfx(name) {
+/** @param {{ volume?: number }} [opt] volume 0~1 (기본 1) */
+export function sfx(name, opt) {
   if (getPref('muted')) return;
   const fn = SOUNDS[name];
   if (!fn) return;
@@ -150,5 +162,7 @@ export function sfx(name) {
   const now = performance.now();
   if (now - (lastPlayed.get(name) ?? -1e9) < 60) return;
   lastPlayed.set(name, now);
+  gainMul = Math.max(0, Math.min(1, opt?.volume ?? 1));
   try { fn(a); } catch { /* 오디오 실패는 게임에 영향 없음 */ }
+  gainMul = 1;
 }

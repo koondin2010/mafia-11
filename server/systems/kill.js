@@ -2,7 +2,7 @@
 //   ① (검증 통과) → ② 피해자 직업 onKillAttempt (cancel이면 짧은 쿨타임만) → ③ 사망·유령 전환
 //   → ④ 시체 생성 + 킬러를 시체 위치로 → ⑤ 킬러 쿨타임 → ⑥ onDeath(피해자) · onKill(킬러) → ⑦ 승패 판정
 // 다른 플레이어에게 킬 사실을 직접 알리는 메시지는 없다. 시야 안에 시체가 나타나는 것만 보인다.
-import { KILL, resolveSecondsMs } from '../../shared/constants.js';
+import { KILL, abilityCooldownMs } from '../../shared/constants.js';
 import { callRoleHook } from '../roles/index.js';
 import { setCooldown } from './abilities.js';
 import { checkGameEnd } from './gameEnd.js';
@@ -12,6 +12,7 @@ import { cancelMissionSession } from './missions.js';
 export function killPlayer(game, victim, { createBody = true, cause = 'kill' } = {}) {
   cancelMissionSession(game, victim, 'died'); // 진행 중이던 미션은 취소 (유령이 되어 다시 할 수 있다)
   victim.vent = null;
+  victim.infection = null; // 죽으면 감염 상태도 끝
   victim.alive = false;
   victim.ghost = true;
   victim.moving = false;
@@ -43,13 +44,14 @@ export function performKill(game, killer, victim, ability) {
   }
   // ③④ 사망 + 시체 + 킬러 이동
   const body = killPlayer(game, victim);
-  if (KILL.TELEPORT && body) {
+  if (ability.fx === 'shot') game.addShotFx(killer, victim); // 총격 연출 + 총소리 (원격 킬)
+  if ((ability.teleport ?? KILL.TELEPORT) && body) {
     killer.x = body.x;
     killer.y = body.y;
     killer.roomId = body.roomId;
   }
   // ⑤ 쿨타임 + 통계
-  setCooldown(killer, ability.id, resolveSecondsMs(ability.cooldown, game.settings) / game.timeScale, now);
+  setCooldown(killer, ability.id, abilityCooldownMs(ability, game.settings) / game.timeScale, now);
   killer.stats.kills += 1;
   // ⑥ 훅 (onDeath의 body: 캐나다 거위처럼 "내 시체"가 필요한 직업용)
   callRoleHook(victim.roleId, 'onDeath', game.ctxFor(victim, { killer, cause: 'kill', body }));

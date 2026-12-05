@@ -16,9 +16,13 @@
   --accent-hover: #F0B154;
   --mafia-soft: rgba(217, 79, 79, 0.12);
   --crew-soft: rgba(79, 179, 169, 0.12);
+  --neutral-soft: rgba(224, 180, 58, 0.14);
   --void: #07090C; /* 선체 바깥 / 시야 밖 */
   --mafia: #D94F4F;
   --crew: #4FB3A9;
+  --neutral: #E0B43A; /* 중립 직업(사이코패스) */
+  --shot: #FFE3A3; /* 총격 섬광·탄도 */
+  --infect: #8BD957; /* 역병 감염 표식·발병 연출 */
   --ok: #7FB77E;
   --warn: #D9A441;
   --scrim: rgba(5, 7, 10, 0.72); /* 오버레이 배경 (blur 없음) */
@@ -62,6 +66,13 @@
   --map-vent: #2A2D31; /* 벤트 철망 */
   --map-vent-edge: #8A9098;
   --map-label: rgba(232, 230, 225, 0.38);
+  /* 방 꾸밈(표시 전용): 벽 장식·바닥 재질. 방 색은 레이아웃 tint를 옅게 */
+  --map-lamp: #F2D59A; /* 벽 조명 */
+  --map-screen: #5FB9C9; /* 벽 모니터 화면 */
+  --map-deco-dark: rgba(10, 12, 15, 0.22); /* 바닥 재질 홈·그레이팅 */
+  --map-deco-light: rgba(232, 230, 225, 0.07); /* 바닥 재질 하이라이트 */
+  --map-hazard: #D9A441; /* 경고 줄무늬 */
+  --map-cross: #E5484D; /* 의무실 표시 */
   --map-star: rgba(232, 230, 225, 0.35);
   --fog: rgba(5, 7, 10, 0.94);
   --vignette: rgba(0, 0, 0, 0.32);

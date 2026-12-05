@@ -193,7 +193,8 @@ net.on(S2C.MISSION_RESULT, (m) => game.onMissionResult?.(ctx, m));
 net.on(S2C.GAME_OVER, (m) => {
   state.gameOver = m;
   const myTeam = m.players?.find((p) => p.id === state.you)?.role?.team;
-  sfx(myTeam && myTeam === m.winner ? 'win' : 'lose');
+  const won = m.winnerIds ? m.winnerIds.includes(state.you) : !!myTeam && myTeam === m.winner; // 중립 단독 승리는 winnerIds
+  sfx(won ? 'win' : 'lose');
   if (state.current === 'game') game.render?.(ctx);
 });
 

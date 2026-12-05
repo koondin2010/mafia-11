@@ -1,7 +1,8 @@
 // 게임 HUD — 현재 방 라벨, 직업 배지, 상호작용 프롬프트, 지도/설정 오버레이, 터치/키 안내.
 // 미션 진행 바와 긴급 회의 쿨타임 표시는 자리만 만들어 숨겨 둔다(4·5단계에서 채움).
 import { $, show } from './dom.js';
-import { setIcon } from './icons.js';
+import { setIcon, iconSvg } from './icons.js';
+import { sfx } from './sound.js';
 import { getPref, setPref } from './prefs.js';
 import { isTouch, setForceRotate } from './orientation.js';
 import { worldToScreen } from './render/camera.js';
@@ -25,11 +26,40 @@ export function resetHud() {
   show($('prompt'), false);
 }
 
+/** 팀 → 색 토큰 (마피아 빨강 · 시민 청록 · 중립 노랑) */
+export function teamColor(team) {
+  return team === 'mafia' ? 'var(--mafia)' : team === 'neutral' ? 'var(--neutral)' : 'var(--crew)';
+}
+
+let badgeRole = null;
+/**
+ * 왼쪽 아래 직업 아이콘. 새 직업(게임)마다 느낌표가 뜨고, 누르면 "직업 이름 : 설명"이 열리며 느낌표가 사라진다.
+ * 다시 누르거나 바깥을 누르면 닫힌다.
+ */
 export function setRoleBadge(role) {
   const b = $('hud-role');
-  if (!role) { b.textContent = ''; return; }
-  b.textContent = role.name;
-  b.style.color = role.team === 'mafia' ? 'var(--mafia)' : 'var(--crew)';
+  show(b, !!role);
+  if (role === badgeRole) return;
+  badgeRole = role;
+  show($('role-pop'), false);
+  b.setAttribute('aria-expanded', 'false');
+  if (!role) return;
+  b.classList.remove('is-seen', 'team-mafia', 'team-neutral', 'team-citizen');
+  b.classList.add(`team-${role.team}`);
+  b.querySelector('.role-btn-icon').innerHTML = iconSvg(role.iconId ?? 'dot');
+  b.setAttribute('aria-label', `내 직업 보기 (${role.name})`);
+  $('role-pop-name').textContent = role.name;
+  $('role-pop-name').style.color = teamColor(role.team);
+  $('role-pop-desc').textContent = role.description ?? '';
+  $('role-pop').style.color = teamColor(role.team);
+}
+
+function toggleRolePop(open) {
+  const pop = $('role-pop');
+  const next = open ?? pop.classList.contains('hidden');
+  show(pop, next);
+  $('hud-role').setAttribute('aria-expanded', String(next));
+  if (next) { $('hud-role').classList.add('is-seen'); sfx('rolePop'); }
 }
 
 /** 터치 기기면 조이스틱/액션 버튼, 아니면 키 안내 */
@@ -57,6 +87,8 @@ export function isOverlayOpen(id) {
 }
 
 export function initHud({ onMapToggle, onLowSpec, onBack, onDebug }) {
+  $('hud-role').addEventListener('click', (e) => { e.stopPropagation(); toggleRolePop(); });
+  document.addEventListener('pointerdown', (e) => { if (!e.target.closest?.('#hud-role, #role-pop')) toggleRolePop(false); });
   setTouchMode(isTouch());
   $('btn-map').addEventListener('click', onMapToggle);
   $('btn-map-close').addEventListener('click', onMapToggle);

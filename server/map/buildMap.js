@@ -42,7 +42,7 @@ export function buildMap(layout, { maxPlayers = 15 } = {}) {
         roomGrid[at(x + dx, y + dy)] = idx;
       }
     }
-    return { id: r.id, name: loc?.name ?? r.id, x, y, w, h, cut: r.cut ?? 0, tint: r.tint ?? '#4A4E57', index: idx };
+    return { id: r.id, name: loc?.name ?? r.id, x, y, w, h, cut: r.cut ?? 0, tint: r.tint ?? '#4A4E57', deco: r.deco ?? null, index: idx };
   });
 
   // 복도: 빈 공간만 복도 바닥으로 (방 바닥은 유지)
@@ -174,7 +174,7 @@ export function serializeMap(map) {
     id: map.id, name: map.name, width: map.width, height: map.height, tileSize: map.tileSize,
     tiles: Array.from(map.tiles, (t) => String(t)).join(''),
     roomGrid: Array.from(map.roomGrid, (i) => (i < 0 ? '.' : String.fromCharCode(97 + i))).join(''),
-    rooms: map.rooms.map(({ id, name, x, y, w, h, cut, tint }) => ({ id, name, x, y, w, h, cut, tint })),
+    rooms: map.rooms.map(({ id, name, x, y, w, h, cut, tint, deco }) => ({ id, name, x, y, w, h, cut, tint, deco })), // deco = 꾸밈(표시 전용)
     corridors: map.corridors,
     props: map.props,
     objects: map.objects,
