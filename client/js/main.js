@@ -10,6 +10,7 @@ import * as room from './screens/room.js';
 import * as roleReveal from './screens/roleReveal.js';
 import * as game from './screens/game.js';
 import * as meeting from './screens/meeting.js';
+import * as sideChat from './sideChat.js';
 import { sfx } from './sound.js';
 import { setMusic } from './music.js';
 import * as help from './help.js';
@@ -141,6 +142,8 @@ net.on(S2C.RESUMED, (m) => {
   const sameRole = state.role && m.role?.role && state.role.id === m.role.role.id && state.room?.code === m.room.code;
   state.role = sameRole ? state.role : m.role?.role ?? null; // 같은 판이면 직업 배지 "!" 상태 유지
   state.teammates = m.role?.teammates ?? [];
+  state.lover = m.lover ?? m.role?.lover ?? null;
+  sideChat.restore(m);
   state.missions = m.missions ?? [];
   state.gameOver = m.gameOver ?? null;
   state.chat = [...(m.chat ?? [])];
@@ -187,7 +190,7 @@ net.on(S2C.ROOM_STATE, (m) => {
   state.you = m.you;
   state.settings = m.settings;
   state.phase = m.phase;
-  if (m.phase === PHASE.LOBBY) { state.role = null; state.teammates = []; state.gameOver = null; state.missions = []; }
+  if (m.phase === PHASE.LOBBY) { state.role = null; state.teammates = []; state.gameOver = null; state.missions = []; state.lover = null; }
   route();
 });
 
@@ -198,7 +201,9 @@ net.on(S2C.SETTINGS, (m) => {
 });
 
 net.on(S2C.CHAT_MSG, (m) => {
+  if (m.channel === 'ghost' || m.channel === 'belly') sideChat.onChat(ctx, m); // 유령 기록은 회의 안팎으로 이어진다
   if (m.meeting) { meeting.onChat(ctx, m); return; } // 회의 채팅은 대기실 기록과 분리
+  if (m.channel) return; // 게임 중 유령·배 속 채팅
   if (m.history) state.chat = [...m.messages];
   else state.chat.push(...m.messages);
   if (state.chat.length > 100) state.chat.splice(0, state.chat.length - 100);
@@ -208,6 +213,8 @@ net.on(S2C.CHAT_MSG, (m) => {
 net.on(S2C.ROLE_REVEAL, (m) => {
   state.role = m.role;
   state.teammates = m.teammates;
+  state.lover = m.lover ?? null; // 연인: 내 짝 { id, name, color } — 분홍으로 표시
+  sideChat.reset();
   sfx('reveal');
 });
 
@@ -256,6 +263,7 @@ net.on(S2C.MEETING_START, (m) => { state.clockOffset = m.serverNow - Date.now();
 net.on(S2C.VOTE_STATUS, (m) => meeting.onVoteStatus(ctx, m));
 net.on(S2C.MEETING_RESULT, (m) => meeting.onResult(ctx, m));
 net.on(S2C.DISCUSS_SKIP, (m) => meeting.onDiscussSkip(ctx, m));
+net.on(S2C.WHISTLE, (m) => meeting.onWhistle(ctx, m)); // 휘슬블로어: 나에게만 범인
 
 net.on(S2C.YOU_DIED, (m) => game.onDied?.(ctx, m?.cause));
 
@@ -354,6 +362,7 @@ onLayoutChange(syncFullscreenIcons);
 initStars($('stars'));
 for (const s of Object.values(SCREENS)) s.init?.(ctx);
 meeting.init(ctx);
+sideChat.init(ctx);
 help.init(ctx);
 route();
 net.connect();

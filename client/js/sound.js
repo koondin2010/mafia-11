@@ -132,6 +132,10 @@ const SOUNDS = {
   wireGrab: (a) => tone(a, { f0: 420, dur: 0.04, type: 'square', v: 0.06 }),
   wireOk: (a) => { tone(a, { f0: 880, dur: 0.05, type: 'square', v: 0.07 }); noise(a, { dur: 0.06, v: 0.12, freq: 5000, q: 2 }); },
   wireBad: (a) => { noise(a, { dur: 0.14, v: 0.2, freq: 1800, q: 4 }); tone(a, { f0: 140, dur: 0.12, type: 'sawtooth', v: 0.07 }); },
+  // 삼키기(꿀꺽): 낮게 떨어지는 사인 + 젖은 저역 잡음
+  gulp: (a) => { tone(a, { f0: 260, f1: 70, dur: 0.32, type: 'sine', v: 0.32 }); noise(a, { dur: 0.25, v: 0.22, freq: 380, sweep: 120, q: 3, type: 'lowpass' }); tone(a, { f0: 140, f1: 60, dur: 0.18, type: 'triangle', v: 0.18, at: 0.22 }); },
+  // 휘파람: 위로 미끄러지는 두 음 (휘슬블로어 — 범인을 알게 된 한 명에게만)
+  whistle: (a) => { tone(a, { f0: 1500, f1: 2300, dur: 0.22, type: 'sine', v: 0.16, attack: 0.02 }); tone(a, { f0: 1700, f1: 2900, dur: 0.38, type: 'sine', v: 0.18, at: 0.26, attack: 0.02 }); noise(a, { dur: 0.6, v: 0.03, freq: 2600, q: 6 }); },
   // 스위치(딸깍)·필터 뽑기(쉭) — 미니게임
   switchOn: (a) => { tone(a, { f0: 1500, dur: 0.025, type: 'square', v: 0.07 }); tone(a, { f0: 700, dur: 0.05, type: 'triangle', v: 0.08, at: 0.02 }); },
   switchOff: (a) => { tone(a, { f0: 1100, dur: 0.025, type: 'square', v: 0.06 }); tone(a, { f0: 420, dur: 0.05, type: 'triangle', v: 0.07, at: 0.02 }); },

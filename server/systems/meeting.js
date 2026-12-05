@@ -6,7 +6,7 @@
 //
 // 직업 ID로 분기하지 않는다: 투표 가중치는 직업 voteWeight, 이벤트는 훅(onMeetingStart/onVoteCast/onVoteResolved).
 import { crisisBlocksEmergency } from './sabotage.js';
-import { PHASE, WORLD, MEETING_CAUSE, REPORT_RANGE_TILES, TIMING } from '../../shared/constants.js';
+import { PHASE, WORLD, MEETING_CAUSE, REPORT_RANGE_TILES, TIMING, S2C } from '../../shared/constants.js';
 import { hasLineOfSight } from '../../shared/physics.js';
 import { callRoleHook } from '../roles/index.js';
 import { canCallEmergency, emergencyRemainingMs } from '../emergency.js';
@@ -24,6 +24,7 @@ export function reportBody(game, playerId) {
   if (!p || !p.connected) return { ok: false, reason: 'noPlayer' };
   if (game.phase !== PHASE.PLAYING) return { ok: false, reason: 'phase' };
   if (!p.alive) return { ok: false, reason: 'dead' };
+  if (p.eatenBy) return { ok: false, reason: 'eaten' };
   if (p.vent) return { ok: false, reason: 'vent' };
   const range = REPORT_RANGE_TILES * WORLD.TILE;
   let best = null, bd = Infinity, blocked = false;
@@ -44,6 +45,7 @@ export function callEmergency(game, playerId) {
   if (!p || !p.connected) return { ok: false, reason: 'noPlayer' };
   if (game.phase !== PHASE.PLAYING) return { ok: false, reason: 'phase' };
   if (!p.alive) return { ok: false, reason: 'dead' };
+  if (p.eatenBy) return { ok: false, reason: 'eaten' };
   if (p.vent) return { ok: false, reason: 'vent' };
   const e = game.map.emergency;
   if (Math.hypot(e.x * WORLD.TILE - p.x, e.y * WORLD.TILE - p.y) > WORLD.INTERACT_EMERGENCY_TILES * WORLD.TILE) return { ok: false, reason: 'range' };
@@ -62,6 +64,8 @@ export function beginMeeting(game, { cause, callerId = null, bodyId = null, plag
     bodyId,
     bodyRoomId: body?.roomId ?? null,
     bodyPlayerId: body?.playerId ?? null,
+    bodyKillerId: body?.killerId ?? null, // 서버만 안다(휘슬블로어)
+    whistle: null, // { toId, killerId, victimId } — 투표 시작 때 정해진다
     startedAt: game.now(),
     votes: new Map(),
     skipDiscuss: new Set(), // 토론 건너뛰기를 누른 산 사람
@@ -85,6 +89,23 @@ export function beginMeeting(game, { cause, callerId = null, bodyId = null, plag
   // 4) 훅
   game.callHookAll('onMeetingStart', { meeting: game.meeting });
   return game.meeting;
+}
+
+/**
+ * 투표 시작: 신고된 시체의 직업이 whistleOnReport(휘슬블로어)면, 마피아팀(canSabotage)이 아니고 범인도 아닌
+ * 산 사람 한 명을 무작위로 골라 그 사람에게만 범인을 알린다. 직업 ID로 분기하지 않는다.
+ */
+export function whistleOnVote(game) {
+  const m = game.meeting;
+  if (!m || m.whistle || m.cause !== MEETING_CAUSE.REPORT || !m.bodyKillerId) return null;
+  const victim = game.getPlayer(m.bodyPlayerId);
+  if (!victim || !game.getRoleOf(victim)?.whistleOnReport) return null;
+  const pool = [...game.players.values()].filter((p) => p.alive && !p.eatenBy && p.id !== m.bodyKillerId && !game.getRoleOf(p)?.canSabotage);
+  if (!pool.length) return null;
+  const to = pool[game.randInt(pool.length)];
+  m.whistle = { toId: to.id, killerId: m.bodyKillerId, victimId: victim.id };
+  game.emit('private', { playerId: to.id, msg: { t: S2C.WHISTLE, killerId: m.bodyKillerId, victimId: victim.id } });
+  return m.whistle;
 }
 
 /* ───────── 투표 ───────── */

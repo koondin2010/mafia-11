@@ -16,6 +16,7 @@ import { emergencyRemainingMs } from './emergency.js';
 import { WIN_REASON_LABEL } from './systems/winCheck.js';
 import { discussSkipNeeded } from './systems/meeting.js';
 import { markVisibleTo } from './systems/marks.js';
+import { loverInfoFor } from './systems/lovers.js';
 
 const MEETING_PHASES = new Set([PHASE.MEETING_DISCUSS, PHASE.MEETING_VOTE, PHASE.MEETING_RESULT]);
 
@@ -63,6 +64,7 @@ class Room {
     this.chat = [];
     this.chatSeq = 0;
     this.meetingChat = []; // 이번 회의 채팅 [{msg, channel}] — 재접속 fullState용 (회의마다 비움)
+    this.ghostChat = []; // 유령 채팅(게임 내내 이어짐) — 재접속 fullState용 (게임마다 비움)
     this.locked = false; // 방장이 잠그면 신규 입장 불가
     this.kickedDevices = new Set(); // 강퇴된 기기 id (create/join의 token 필드) — 이 방 재입장 불가
     this.lastActive = 0; // 유휴 방 정리용
@@ -295,6 +297,11 @@ export class Lobby {
     out.role = this.roleRevealFor(game, gp);
     out.missions = publicList(gp);
     out.alive = gp.alive;
+    if (!gp.alive) out.ghostChat = room.ghostChat.slice(-LIMITS.MEETING_CHAT_KEEP); // 유령 채팅 기록
+    const bg = game.bellyGroup(playerId);
+    if (bg) out.bellyChat = (game.bellyChat.get(bg.eaterId) ?? []).slice(-LIMITS.MEETING_CHAT_KEEP);
+    const lover = loverInfoFor(game, gp);
+    if (lover) out.lover = lover;
     if (game.phase === PHASE.PLAYING) out.snapshot = game.buildSnapshot(gp);
     if (game.meeting && [PHASE.MEETING_DISCUSS, PHASE.MEETING_VOTE, PHASE.MEETING_RESULT].includes(game.phase)) {
       const m = game.meeting;
@@ -306,6 +313,7 @@ export class Lobby {
         skipNeeded: discussSkipNeeded(game),
         chat: room.meetingChat.filter((c) => c.channel === 'alive' || !gp.alive).slice(-LIMITS.MEETING_CHAT_KEEP).map((c) => c.msg),
         result: game.phase === PHASE.MEETING_RESULT ? game.lastMeetingResult : null,
+        ...(m.whistle?.toId === playerId ? { whistle: { killerId: m.whistle.killerId, victimId: m.whistle.victimId } } : {}),
       };
     }
     if (game.phase === PHASE.GAME_OVER && game.result) out.gameOver = this.buildGameOver(room, game, game.result);
@@ -576,6 +584,7 @@ export class Lobby {
     room.game = null;
     room.chat = [];
     room.meetingChat = [];
+    room.ghostChat = [];
     this.rooms.delete(room.code);
     this.log.info?.('[lobby] 방 삭제', { room: room.code, rooms: this.rooms.size });
   }
@@ -634,16 +643,25 @@ export class Lobby {
   }
 
   /**
-   * 채팅: 대기실 + 회의(토론·투표·결과) 중에만. 게임 플레이·종료 화면에선 불가.
-   *  - 회의 중 산 사람의 말 → 모두(산 사람 + 유령)
-   *  - 유령의 말 → 유령에게만 (서버에서 분리 — 산 사람에게는 아예 보내지 않는다)
+   * 채팅 — 채널은 서버가 말하는 사람 상태로 정한다(클라가 고르지 않는다):
+   *  - 대기실: 모두
+   *  - 회의(토론·투표·결과) 중 산 사람의 말 → 모두(산 사람 + 유령)       channel 'alive'
+   *  - 유령의 말(회의 중이든 게임 중이든) → 유령에게만                  channel 'ghost'
+   *    (서버에서 분리 — 산 사람에게는 아예 보내지 않는다. 게임 내내 이어지는 기록 room.ghostChat)
+   *  - 게임 중 배 속(삼킨 사람 + 삼켜진 사람)의 말 → 그 무리에게만         channel 'belly' (회의마다 비움)
+   *  - 그 밖(게임 중 산 사람·결과 화면)은 불가
    * 회의 채팅은 대기실 기록(room.chat)에 남기지 않는다.
    */
   chat(client, msg) {
     const room = this.requireRoom(client);
     if (!room) return false;
     const inMeeting = MEETING_PHASES.has(room.phase);
-    if (room.phase !== PHASE.LOBBY && !inMeeting) return this.error(client, ERR.WRONG_PHASE, '지금은 채팅할 수 없어요.');
+    const game = room.game;
+    const gp = game?.getPlayer(client.id);
+    const playing = room.phase === PHASE.PLAYING && !!gp;
+    const belly = playing ? game.bellyGroup(client.id) : null;
+    const ghostTalk = (inMeeting || playing) && gp && !gp.alive;
+    if (room.phase !== PHASE.LOBBY && !inMeeting && !belly && !ghostTalk) return this.error(client, ERR.WRONG_PHASE, '지금은 채팅할 수 없어요.');
     const p = room.players.get(client.id);
     const text = cleanText(msg.text);
     if (len(text) < 1 || len(text) > LIMITS.CHAT_MAX) return this.error(client, ERR.CHAT_INVALID);
@@ -651,17 +669,32 @@ export class Lobby {
     if (now - p.lastChatAt < LIMITS.CHAT_INTERVAL_MS) return this.error(client, ERR.CHAT_TOO_FAST);
     p.lastChatAt = now;
     const from = { id: p.id, name: p.name, color: p.color };
-    if (!inMeeting) {
+    if (room.phase === PHASE.LOBBY) {
       this.pushChat(room, { from, text });
       return true;
     }
-    const game = room.game;
-    if (game.isMuted(p.id)) return this.error(client, ERR.CHAT_MUTED, '이번 회의에서는 말할 수 없어요.');
-    const speakerAlive = game.getPlayer(p.id)?.alive === true;
+    if (belly) {
+      const entry = { id: ++room.chatSeq, at: now, from, text, channel: 'belly' };
+      const log = game.bellyChat.get(belly.eaterId) ?? [];
+      log.push(entry);
+      if (log.length > LIMITS.MEETING_CHAT_KEEP) log.shift();
+      game.bellyChat.set(belly.eaterId, log);
+      const out = { t: S2C.CHAT_MSG, channel: 'belly', messages: [entry] };
+      for (const id of belly.ids) room.players.get(id)?.client.send(out);
+      return true;
+    }
+    if (inMeeting && game.isMuted(p.id)) return this.error(client, ERR.CHAT_MUTED, '이번 회의에서는 말할 수 없어요.');
+    const speakerAlive = gp?.alive === true;
     const entry = { id: ++room.chatSeq, at: now, from, text, channel: speakerAlive ? 'alive' : 'ghost' };
-    room.meetingChat.push({ msg: entry, channel: entry.channel });
-    if (room.meetingChat.length > LIMITS.MEETING_CHAT_KEEP * 2) room.meetingChat.shift();
-    const out = { t: S2C.CHAT_MSG, meeting: true, messages: [entry] };
+    if (inMeeting) {
+      room.meetingChat.push({ msg: entry, channel: entry.channel });
+      if (room.meetingChat.length > LIMITS.MEETING_CHAT_KEEP * 2) room.meetingChat.shift();
+    }
+    if (!speakerAlive) {
+      room.ghostChat.push(entry);
+      if (room.ghostChat.length > LIMITS.MEETING_CHAT_KEEP * 2) room.ghostChat.shift();
+    }
+    const out = { t: S2C.CHAT_MSG, channel: entry.channel, ...(inMeeting ? { meeting: true } : {}), messages: [entry] };
     for (const rp of room.players.values()) {
       const listenerAlive = game.getPlayer(rp.id)?.alive === true;
       if (!speakerAlive && listenerAlive) continue; // 유령 말은 유령끼리만
@@ -685,6 +718,7 @@ export class Lobby {
     const problem = this.canStart(room);
     if (problem) return this.error(client, problem);
 
+    room.ghostChat = []; // 유령 채팅은 게임마다 새로
     const game = new Game({
       players: [...room.players.values()].map(({ id, name, color }) => ({ id, name, color })),
       settings: room.settings,
@@ -761,6 +795,7 @@ export class Lobby {
       if (info) o.role = info;
       const mark = gp.id !== viewer.id ? markVisibleTo(game, viewer, gp.id) : null; // 표식: 붙인 사람·유령에게만
       if (mark) o.mark = mark;
+      if (gp.id === viewer.loverId) o.lover = true; // 내 연인(분홍)
       return o;
     });
     return {
@@ -815,7 +850,8 @@ export class Lobby {
       const info = getVisibleRoleInfo(viewer, target, { settings: game.settings });
       if (info) teammates.push({ id: target.id, name: target.name, color: target.color, role: info });
     }
-    return { t: S2C.ROLE_REVEAL, role: serializeRole(getRole(viewer.roleId)), teammates };
+    const lover = loverInfoFor(game, viewer); // 연인: 내 짝만 (직업은 모른다)
+    return { t: S2C.ROLE_REVEAL, role: serializeRole(getRole(viewer.roleId)), teammates, ...(lover ? { lover } : {}) };
   }
 
   /** 이동 입력: PLAYING이 아니면 조용히 무시 (에러 응답으로 대역폭을 쓰지 않는다) */

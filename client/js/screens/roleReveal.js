@@ -22,8 +22,12 @@ function showCard(ctx) {
   $('reveal-desc').textContent = role.description;
   edge.className = `reveal-edge team-${['mafia', 'neutral'].includes(role.team) ? role.team : 'citizen'}`;
   requestAnimationFrame(() => edge.classList.add('is-on'));
-  $('reveal-mates').replaceChildren(...teammates.map((m) =>
-    el('div', { class: 'mate-card' }, characterCanvas(m.color, 32), el('span', {}, m.name), el('small', { class: 'hint' }, '동료'))));
+  const lover = ctx.state.lover;
+  const loverCard = lover ? el('div', { class: 'mate-card is-lover' }, characterCanvas(lover.color, 32), el('span', {}, lover.name), el('small', { class: 'mate-lover' }, '연인')) : null;
+  if (loverCard) loverCard.querySelector('.mate-lover').insertAdjacentHTML('afterbegin', iconSvg('heart'));
+  $('reveal-mates').replaceChildren(...teammates.filter((m) => m.id !== lover?.id).map((m) =>
+    el('div', { class: 'mate-card' }, characterCanvas(m.color, 32), el('span', {}, m.name), el('small', { class: 'hint' }, '동료'))), ...(loverCard ? [loverCard] : []));
+  if (lover) $('reveal-desc').textContent = `${role.description} 그리고 ${lover.name}님과 연인이에요 — 한 명이 죽으면 함께 죽고, 둘 다 마지막 3명 안에 들면 연인 승리.`;
   $('reveal-theme').textContent = `${SHIP.fullName} · 장소 ${LOCATIONS.length}곳`;
 }
 

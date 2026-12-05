@@ -15,8 +15,8 @@ const count = (map, roleId) => [...map.values()].filter((r) => r === roleId).len
 
 /* ───── 레지스트리 ───── */
 
-test('레지스트리: 기본 직업 13개 등록, 샘플 경찰은 미등록', () => {
-  assert.deepEqual(listRoles().map((r) => r.id).sort(), ['citizen', 'disciplinarian', 'goose', 'gunner', 'mafia', 'mechanic', 'medium', 'plague', 'politician', 'psycho', 'spy', 'undertaker', 'vigilante']);
+test('레지스트리: 기본 직업 15개 등록, 샘플 경찰은 미등록', () => {
+  assert.deepEqual(listRoles().map((r) => r.id).sort(), ['aop', 'citizen', 'disciplinarian', 'goose', 'gunner', 'mafia', 'mechanic', 'medium', 'plague', 'politician', 'psycho', 'spy', 'undertaker', 'vigilante', 'whistleblower']);
   assert.equal(hasRole('police'), false);
   assert.equal(getRole('mafia').team, 'mafia');
   assert.throws(() => getRole('nope'));

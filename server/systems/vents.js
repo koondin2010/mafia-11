@@ -32,6 +32,7 @@ export function ventAction(game, playerId, { action, ventId } = {}) {
   if (!p || !p.connected) return { ok: false, reason: 'noPlayer' };
   if (game.phase !== PHASE.PLAYING) return { ok: false, reason: 'phase' };
   if (!p.alive) return { ok: false, reason: 'dead' };
+  if (p.eatenBy) return { ok: false, reason: 'eaten' };
   if (!game.getRoleOf(p)?.canVent) return { ok: false, reason: 'cannotVent' };
   if (now - (p.ventAt ?? -Infinity) < VENT.ACTION_GAP_MS) return { ok: false, reason: 'tooFast' };
 

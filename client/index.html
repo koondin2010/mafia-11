@@ -166,6 +166,15 @@
         <div class="hud-bl">
           <button id="hud-role" class="role-btn" type="button" aria-label="내 직업 보기" aria-expanded="false" data-quiet><span class="role-btn-icon"></span><span class="role-alert" aria-hidden="true">!</span></button>
           <div id="role-pop" class="role-pop hidden" role="status"><b id="role-pop-name"></b><span id="role-pop-desc"></span></div>
+          <button id="btn-side-chat" class="side-chat-btn hidden" type="button" aria-label="유령 채팅" aria-expanded="false" data-icon="chat"><span id="side-chat-badge" class="side-chat-badge num hidden"></span></button>
+          <section id="side-chat" class="side-chat hidden" aria-label="유령 채팅">
+            <header class="side-chat-head"><b id="side-chat-title">유령 채팅</b><small id="side-chat-note" class="side-chat-note">유령끼리만 보여요</small><button class="icon-btn" id="btn-side-chat-close" aria-label="채팅 닫기" data-icon="close"></button></header>
+            <ul id="side-chat-list" class="side-chat-list meeting-chat-list" aria-live="polite"></ul>
+            <form id="side-chat-form" class="side-chat-form meeting-chat-form" autocomplete="off">
+              <input id="side-chat-input" class="input" maxlength="100" placeholder="메시지" aria-label="채팅 입력" />
+              <button class="btn btn-primary" type="submit">보내기</button>
+            </form>
+          </section>
         </div>
         <div class="hud-br">
           <div class="action-row">

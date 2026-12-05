@@ -9,6 +9,7 @@
 //   'voteStatus'    { votedIds }       (누가 투표했는지만)
 //   'meetingResult' { result }         (집계·추방 결과 — 공개 규칙 적용 후)
 //   'fatal'         { error }          (이 방에서 복구할 수 없는 오류 → lobby가 방만 정리)
+import { randomInt } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { performance } from 'node:perf_hooks';
 import { metrics } from './log.js';
@@ -24,8 +25,10 @@ import { checkWin, countAliveByCamp, countTotalByCamp } from './systems/winCheck
 import { initAbilityCooldowns, useAbility, cooldownRemaining, resetAbilityCooldowns, usesLeft, pauseCooldowns, resumeCooldowns, unlockAbility } from './systems/abilities.js';
 import { initSabotage, tickSabotage, cancelSabotageForMeeting, afterMeetingSabotage, sabotageSnapshot, requestSabotage, blackoutVisionMul } from './systems/sabotage.js';
 import { clearMarks, markVisibleTo, isMuted } from './systems/marks.js';
-import { performKill, clearBodies } from './systems/kill.js';
-import { reportBody, callEmergency, beginMeeting, castVote, checkAllVoted, resolveMeeting, publicResult, requestSkipDiscuss, checkDiscussSkip, emitDiscussSkip } from './systems/meeting.js';
+import { performKill, clearBodies, killPlayer } from './systems/kill.js';
+import { swallow, tickBelly, releaseBelly, digestAll, bellyGroup, isActive } from './systems/belly.js';
+import { assignLovers } from './systems/lovers.js';
+import { reportBody, callEmergency, beginMeeting, castVote, checkAllVoted, resolveMeeting, publicResult, requestSkipDiscuss, checkDiscussSkip, emitDiscussSkip, whistleOnVote } from './systems/meeting.js';
 import { ventAction, exitAllVents, pruneVentFx } from './systems/vents.js';
 import { checkGameEnd } from './systems/gameEnd.js';
 import { plagueDeaths, advanceInfections, infectionVisibleTo, isSick } from './systems/infection.js';
@@ -95,6 +98,7 @@ export class Game extends EventEmitter {
     /** @type {Array<{id,playerId,color,x,y,roomId}>} 시체 (스냅샷엔 시야 안의 것만, 색·좌표만) */
     this.bodies = [];
     this.marks = new Map(); // 직업 표식 (systems/marks.js) — 군기 등
+    this.bellyChat = new Map(); // 삼킨 사람 id → 배 속 채팅 기록 (systems/belly.js · 회의마다 비움)
     this.bodySeq = 0;
     this.missionStats = { done: 0, total: 0 }; // 진짜 미션 단계 진행도
     this.meetingProgress = { done: 0, total: 0 }; // missionBarMode='meeting'용 고정값
@@ -137,6 +141,11 @@ export class Game extends EventEmitter {
       if (this.disposed) { this.pendingActions.length = 0; return; }
       try { fn(); } catch (e) { this.log.error?.('[game] 예약 동작 오류', e); }
     }
+  }
+
+  /** 서버 난수 0..n-1 (테스트는 rand 주입) */
+  randInt(n) {
+    return this.rand ? this.rand(n) : randomInt(n);
   }
 
   /** ms(실제 시간) → 배속 적용 */
@@ -190,6 +199,7 @@ export class Game extends EventEmitter {
     [PHASE.ROLE_REVEAL]() {
       const assignment = assignRoles(this.playerList(), this.settings, { rand: this.rand });
       for (const [pid, roleId] of assignment) this.players.get(pid).roleId = roleId;
+      assignLovers(this); // 특수: 연인 한 쌍(설정 loversPairs)
       this.callHookAll('onAssigned');
       this.emit('rolesAssigned', {});
       this.timer.start(this.scaled(TIMING.ROLE_REVEAL_COUNTDOWN_MS + TIMING.ROLE_REVEAL_SHOW_MS), () => this.transition(PHASE.PLAYING));
@@ -235,6 +245,7 @@ export class Game extends EventEmitter {
     },
 
     [PHASE.MEETING_VOTE]() {
+      whistleOnVote(this); // 휘슬블로어 시체가 신고됐으면 한 명에게만 범인을 알린다
       this.timer.start(this.scaled(this.settings.voteTime * SEC), () => this.transition(PHASE.MEETING_RESULT));
       // 이미 투표할 사람이 없으면(전원 끊김 등) 바로 조기 종료 판정
       checkAllVoted(this);
@@ -281,11 +292,14 @@ export class Game extends EventEmitter {
       return { ok: false, reason: 'badCause' };
     }
     const caller = this.getPlayer(callerId);
-    if (!caller || !caller.alive) return { ok: false, reason: 'notAlive' };
+    if (!caller || !isActive(caller)) return { ok: false, reason: 'notAlive' };
+    // 배 속 사람은 회의가 열리는 순간 소화된다(시체 없음). 그걸로 승패가 나면 GAME_OVER
+    const digested = digestAll(this, killPlayer);
+    if (digested.length && checkGameEnd(this)) return { ok: true, gameOver: true };
     // 역병 발병자는 회의가 열리는 순간 쓰러진다. 그걸로 승패가 나면 회의 대신 GAME_OVER
     const plague = plagueDeaths(this);
     if (plague.length && checkGameEnd(this)) return { ok: true, gameOver: true };
-    this.transition(PHASE.MEETING_DISCUSS, { cause, callerId, bodyId: extra.bodyId, plagueDeathIds: plague.map((p) => p.id) });
+    this.transition(PHASE.MEETING_DISCUSS, { cause, callerId, bodyId: extra.bodyId, plagueDeathIds: plague.map((p) => p.id), digestedIds: digested.map((p) => p.id) });
     if (this.phase === PHASE.MEETING_DISCUSS && this.settings.discussTime === 0) this.transition(PHASE.MEETING_VOTE);
     return { ok: true };
   }
@@ -342,9 +356,15 @@ export class Game extends EventEmitter {
 
   evaluateWin() {
     if (this.declaredWin) return this.declaredWin;
+    const list = this.playerList();
+    const active = list.filter(isActive); // 배 속 사람은 산 사람으로 세지 않는다
+    const lovers = list.filter((p) => p.loverId);
     return checkWin({
-      aliveByCamp: countAliveByCamp(this.playerList(), getRole),
-      totalByCamp: countTotalByCamp(this.playerList(), getRole),
+      aliveByCamp: countAliveByCamp(active, getRole),
+      aliveCount: active.length,
+      soloAlive: active.filter((p) => getRole(p.roleId)?.soloKiller).map((p) => ({ id: p.id, name: getRole(p.roleId).name })),
+      loverIds: lovers.length === 2 && lovers.every(isActive) ? lovers.map((p) => p.id) : null,
+      totalByCamp: countTotalByCamp(list, getRole),
       missionProgress: this.missionProgress(),
       settings: this.settings,
     });
@@ -360,7 +380,7 @@ export class Game extends EventEmitter {
   handleInput(playerId, msg) {
     if (this.phase !== PHASE.PLAYING) return false;
     const p = this.players.get(playerId);
-    if (!p || !p.connected) return false;
+    if (!p || !p.connected || p.eatenBy) return false; // 배 속에선 못 움직인다
     return applyInput(p, msg);
   }
 
@@ -414,6 +434,25 @@ export class Game extends EventEmitter {
     return performKill(this, killer, victim, ability);
   }
 
+  /** 삼키기 (능력 정의의 use에서 호출 — systems/belly.js). 쿨타임은 능력 시스템이 건다 */
+  swallow(eater, victim) {
+    const r = swallow(this, eater, victim);
+    eater.stats.kills += 1;
+    checkGameEnd(this);
+    return r;
+  }
+
+  bellySizeOf(id) {
+    let n = 0;
+    for (const p of this.players.values()) if (p.eatenBy === id) n += 1;
+    return n;
+  }
+
+  /** 배 속 채팅 무리 (lobby 채팅) */
+  bellyGroup(playerId) {
+    return bellyGroup(this, playerId);
+  }
+
   startTicker() {
     this.stopTicker();
     this.lastTickAt = this.now();
@@ -461,6 +500,7 @@ export class Game extends EventEmitter {
     const dt = Math.min(WORLD.MAX_DT, Math.max(0, (now - this.lastTickAt) / 1000));
     this.lastTickAt = now;
     stepMovement(this, dt, now);
+    tickBelly(this); // 배 속 사람은 삼킨 사람을 따라간다
     tickMissionSessions(this, now);
     tickSabotage(this, now);
     if (this.phase !== PHASE.PLAYING) return; // 사보타주 시간 초과로 게임이 끝났다
@@ -484,14 +524,17 @@ export class Game extends EventEmitter {
     const r1 = (v) => Math.round(v * 10) / 10;
     const now = this.now();
     const ghostView = !viewer.alive;
-    const role = this.getRoleOf(viewer);
+    // 배 속: 삼킨 사람의 눈으로 본다(위치는 tickBelly가 맞춰 둔다)
+    const eye = viewer.eatenBy ? this.getPlayer(viewer.eatenBy) ?? viewer : viewer;
+    const role = this.getRoleOf(eye);
     const baseRadius = role ? visionRadiusTiles(role, this.settings) : 0;
-    const dim = blackoutVisionMul(this, viewer); // 정전: 시민 시야만 줄어든다
+    const dim = blackoutVisionMul(this, eye); // 정전: 시민 시야만 줄어든다
     const radius = dim < 1 ? Math.max(SABOTAGE.BLACKOUT_MIN_TILES, baseRadius * dim) : baseRadius;
     const others = [];
     for (const p of this.players.values()) {
       // 연결이 끊긴 사람도 평소와 똑같이 보인다(그 자리에 멈춰 있을 뿐) — 끊김 여부는 정보로 새지 않는다
       if (p.id === viewer.id) continue;
+      if (p.eatenBy) continue; // 배 속 사람은 아무에게도 보이지 않는다(유령에게도 — 자리가 삼킨 사람과 겹친다)
       if (!ghostView && (!p.alive || p.vent || !canSee(this.grid, viewer, p, radius))) continue;
       const o = { id: p.id, x: r1(p.x), y: r1(p.y), facing: p.facing, moving: p.moving };
       if (!p.alive) o.ghost = true; // 유령 수신자에게만 도달한다
@@ -536,6 +579,8 @@ export class Game extends EventEmitter {
         x: r1(viewer.x), y: r1(viewer.y), roomId: viewer.roomId, alive: viewer.alive,
         cooldowns: cooldownRemaining(viewer, now, this.cooldownPausedAt), uses: usesLeft(this, viewer), vent: viewer.vent,
         ...(isSick(viewer) ? { infected: true } : {}),
+        ...(viewer.eatenBy ? { eatenBy: viewer.eatenBy, visionTiles: baseRadius } : {}),
+        ...(this.bellySizeOf(viewer.id) ? { belly: this.bellySizeOf(viewer.id) } : {}), // 삼킨 사람에게만: 배 속 인원 // 배 속 — 클라는 나를 그리지 않고 삼킨 사람을 따라간다
         ...(viewer.unlocked ? { unlocked: Object.keys(viewer.unlocked) } : {}),
       },
       others,
@@ -591,6 +636,9 @@ export class Game extends EventEmitter {
     const p = this.players.get(id);
     if (!p) return;
     removePlayerMissions(this, p); // 미완료 진짜 단계만 total에서 뺀다
+    releaseBelly(this, p); // 삼킨 사람이 나가면 배 속 사람은 그 자리에서 나온다
+    const lover = p.loverId ? this.players.get(p.loverId) : null;
+    if (lover) lover.loverId = null; // 짝이 나가면 연인 관계도 끝
     this.players.delete(id);
     if (checkGameEnd(this)) return;
     checkAllVoted(this); // 회의 중이면: 남은 산 사람이 다 투표했는지 (끊긴 사람 때문에 멈추지 않게)

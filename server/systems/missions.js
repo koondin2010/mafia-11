@@ -143,6 +143,7 @@ export function startMission(game, playerId, { missionId } = {}) {
   p.missionStarts.push(now);
   if (p.missionSession) return { ok: false, reason: 'busy' };
   if (p.vent) return { ok: false, reason: 'vent' };
+  if (p.eatenBy) return { ok: false, reason: 'eaten' };
   if (typeof missionId === 'string' && missionId.startsWith('sabotage:')) return startFix(game, p, missionId.slice(9), now);
   const entry = p.missions?.find((e) => e.missionId === missionId);
   if (!entry) return { ok: false, reason: 'notAssigned' };

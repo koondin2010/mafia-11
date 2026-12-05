@@ -60,6 +60,7 @@ export const S2C = Object.freeze({
   VENT_STATE: 'ventState', // { ventId|null, links:[{id,x,y}] } — 본인에게만
   VENT_DENIED: 'ventDenied', // { action, reason }
   SABOTAGE_DENIED: 'sabotageDenied', // { kind, reason, remainingMs? } — 요청자에게만
+  WHISTLE: 'whistle', // { killerId, victimId } — 휘슬블로어: 투표 시작 때 고른 한 명에게만
   ABILITY_RESULT: 'abilityResult', // 직업 능력이 본인에게만 보내는 결과 (예: 조사 → { ability, targetId, team })
   ERROR: 'error',
   SESSION: 'session', // { token, roomCode } — 방에 들어가면 발급되는 재접속 토큰 (본인에게만)
@@ -357,6 +358,9 @@ export const SETTINGS_SCHEMA = Object.freeze({
   roleSpy: { type: 'int', default: 0, min: 0, max: 3, step: 1, label: '스파이', unit: '명', hint: '가짜 미션을 다 하면 황금 칼' },
   roleDisciplinarian: { type: 'int', default: 0, min: 0, max: 3, step: 1, label: '군기반장', unit: '명', hint: '킬 + 회의 음소거' },
   rolePsycho: { type: 'int', default: 0, min: 0, max: 1, step: 1, label: '사이코패스', unit: '명', hint: '투표로 추방되면 단독 승리' },
+  roleWhistle: { type: 'int', default: 0, min: 0, max: 2, step: 1, label: '휘슬블로어', unit: '명', hint: '내 시체가 신고되면 한 명에게 범인 공개' },
+  roleAop: { type: 'int', default: 0, min: 0, max: 1, step: 1, label: '아옵', unit: '명', hint: '사람을 통째로 삼킴 · 혼자 남으면 승리' },
+  loversPairs: { type: 'int', default: 0, min: 0, max: 1, step: 1, label: '연인', unit: '쌍', hint: '함께 죽고, 둘 다 마지막 3명 안이면 연인 승리' },
   killInitialCooldown: {
     type: 'int', default: 15, min: 0, max: 60, step: 5, label: '첫 킬 대기', unit: '초',
     hint: '게임 시작 직후',
@@ -375,12 +379,13 @@ export const SETTINGS_SCHEMA = Object.freeze({
 export const SETTINGS_GROUPS = Object.freeze([
   { id: 'flow', label: '진행', keys: ['maxPlayers', 'missionsPerPlayer', 'missionBarMode', 'ghostSeesRoles'] },
   {
-    id: 'roles', label: '직업', keys: ['mafiaCount', 'roleGunner', 'rolePlague', 'roleSpy', 'roleDisciplinarian', 'roleGoose', 'roleMechanic', 'roleVigilante', 'roleUndertaker', 'rolePolitician', 'roleMedium', 'rolePsycho'],
+    id: 'roles', label: '직업', keys: ['mafiaCount', 'roleGunner', 'rolePlague', 'roleSpy', 'roleDisciplinarian', 'roleGoose', 'roleMechanic', 'roleVigilante', 'roleUndertaker', 'rolePolitician', 'roleMedium', 'roleWhistle', 'rolePsycho', 'roleAop', 'loversPairs'],
     // 탭 안 소제목. 팀 특수 직업을 채우고 남은 자리는 일반 마피아 / 일반 시민. 중립은 시민팀 자리에서 뽑는다
     sections: [
       { label: '마피아팀', team: 'mafia', keys: ['mafiaCount', 'roleGunner', 'rolePlague', 'roleSpy', 'roleDisciplinarian'], note: ' ' },
-      { label: '시민팀', team: 'citizen', keys: ['roleGoose', 'roleMechanic', 'roleVigilante', 'roleUndertaker', 'rolePolitician', 'roleMedium'], note: '나머지 자리는 일반 시민' },
-      { label: '중립', team: 'neutral', keys: ['rolePsycho'], note: '시민팀 자리에서 뽑아요' },
+      { label: '시민팀', team: 'citizen', keys: ['roleGoose', 'roleMechanic', 'roleVigilante', 'roleUndertaker', 'rolePolitician', 'roleMedium', 'roleWhistle'], note: '나머지 자리는 일반 시민' },
+      { label: '중립', team: 'neutral', keys: ['rolePsycho', 'roleAop'], note: '시민팀 자리에서 뽑아요' },
+      { label: '특수', team: 'lovers', keys: ['loversPairs'], note: '직업과 따로 붙는 관계' },
     ],
   },
   { id: 'mafia', label: '마피아', keys: ['killCooldown', 'killInitialCooldown', 'killRange', 'mafiaWinMode', 'sabotageTime', 'sabotageCooldown'] },

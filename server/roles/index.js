@@ -17,9 +17,11 @@ import politician from './politician.js';
 import medium from './medium.js';
 import spy from './spy.js';
 import disciplinarian from './disciplinarian.js';
+import whistleblower from './whistleblower.js';
+import aop from './aop.js';
 
 /** ▼ 등록된 직업 목록 — 새 직업은 여기에 추가 */
-const ROLE_DEFS = [mafia, gunner, plague, spy, disciplinarian, citizen, goose, mechanic, vigilante, undertaker, politician, medium, psycho];
+const ROLE_DEFS = [mafia, gunner, plague, spy, disciplinarian, citizen, goose, mechanic, vigilante, undertaker, politician, medium, whistleblower, psycho, aop];
 
 /**
  * 훅 이름. 반환값은 onKillAttempt만 의미가 있다({ cancel: true, reason }이면 킬 취소). 나머지 훅의 반환값은 무시한다.
@@ -66,6 +68,8 @@ export function validateRoleDef(def) {
   need(def.ejectImmune === undefined || typeof def.ejectImmune === 'boolean', 'ejectImmune은 boolean(선택 — 투표로 추방되지 않음)');
   need(def.canSabotage === undefined || typeof def.canSabotage === 'boolean', 'canSabotage는 boolean(선택, 기본 = 마피아팀)');
   need(def.seesInfection === undefined || typeof def.seesInfection === 'boolean', 'seesInfection은 boolean(선택 — 감염된 시체 표식을 본다)');
+  need(def.soloKiller === undefined || typeof def.soloKiller === 'boolean', 'soloKiller는 boolean(선택 — 혼자 남으면 단독 승리)');
+  need(def.whistleOnReport === undefined || typeof def.whistleOnReport === 'boolean', 'whistleOnReport는 boolean(선택 — 내 시체가 신고되면 범인을 한 명에게 알린다)');
   need(def.extraMissions === undefined || (Number.isInteger(def.extraMissions) && def.extraMissions >= 0 && def.extraMissions <= 10), 'extraMissions는 0~10 정수(선택 — 미션을 더 받는다)');
   need(def.iconId === undefined || typeof def.iconId === 'string', 'iconId는 문자열(선택, 클라 icons.js의 직업 아이콘)');
   need(def.countSetting === undefined || (typeof def.countSetting === 'string' && SETTINGS_SCHEMA[def.countSetting]?.type === 'int'), 'countSetting은 int 설정 키(선택)');
@@ -127,6 +131,8 @@ export function registerRole(def, { test = false } = {}) {
     canSabotage: def.canSabotage ?? def.team === 'mafia',
     seesInfection: def.seesInfection ?? false,
     extraMissions: def.extraMissions ?? 0,
+    soloKiller: def.soloKiller ?? false,
+    whistleOnReport: def.whistleOnReport ?? false,
   }));
   if (test) testRoleIds.add(def.id);
 }

@@ -8,13 +8,21 @@ import { MAFIA_WIN_MODE } from '../../shared/constants.js';
  * 각 규칙: (input) => { winner, reason } | null
  */
 export const WIN_RULES = [
-  // 0) 마피아 팀이 전원 나감(퇴장) → 시민 승리 (사유만 다르다)
-  ({ aliveByCamp, totalByCamp }) =>
-    totalByCamp && (totalByCamp.mafia ?? 0) === 0 && (aliveByCamp.mafia ?? 0) === 0 ? { winner: 'citizen', reason: 'mafiaLeft' } : null,
+  // S1) 혼자 남은 사람이 단독 승리형(soloKiller — 아옵 등) → 그 사람 승리
+  ({ aliveCount, soloAlive }) =>
+    aliveCount === 1 && soloAlive?.length === 1 ? { winner: 'neutral', reason: 'soloSurvivor', winnerIds: [soloAlive[0].id], winnerName: soloAlive[0].name } : null,
 
-  // 1) 마피아 전원 제거 → 시민 승리
-  ({ aliveByCamp }) =>
-    (aliveByCamp.mafia ?? 0) === 0 ? { winner: 'citizen', reason: 'allMafiaEliminated' } : null,
+  // L) 연인 둘 다 살아서 마지막 3명 안 → 연인 승리
+  ({ aliveCount, loverIds }) =>
+    loverIds?.length === 2 && aliveCount <= 3 ? { winner: 'lovers', reason: 'loversFinal', winnerIds: [...loverIds], winnerName: '연인' } : null,
+
+  // 0) 마피아 팀이 전원 나감(퇴장) → 시민 승리 (사유만 다르다). 단독 승리형이 살아 있으면 아직 아니다
+  ({ aliveByCamp, totalByCamp, soloAlive }) =>
+    totalByCamp && !soloAlive?.length && (totalByCamp.mafia ?? 0) === 0 && (aliveByCamp.mafia ?? 0) === 0 ? { winner: 'citizen', reason: 'mafiaLeft' } : null,
+
+  // 1) 마피아 전원 제거 → 시민 승리 (단독 승리형이 살아 있으면 그것까지 잡아야 한다)
+  ({ aliveByCamp, soloAlive }) =>
+    (aliveByCamp.mafia ?? 0) === 0 && !soloAlive?.length ? { winner: 'citizen', reason: 'allMafiaEliminated' } : null,
 
   // 2) 시민 미션 전부 완료 → 시민 승리
   ({ missionProgress }) =>
@@ -44,10 +52,12 @@ export const WIN_REASON_LABEL = Object.freeze({
   debug: '디버그로 강제 종료됐어요',
   psychoEjected: '사이코패스가 투표로 추방되어 혼자 승리했어요',
   sabotage: '사보타주를 제때 막지 못했어요',
+  soloSurvivor: '혼자 살아남아 단독 승리했어요',
+  loversFinal: '연인이 함께 마지막까지 살아남았어요',
 });
 
 /**
- * @param {{ aliveByCamp: Record<string, number>, missionProgress?: {done:number,total:number}, settings?: object }} input
+ * @param {{ aliveByCamp: Record<string, number>, aliveCount?: number, soloAlive?: {id,name}[], loverIds?: string[]|null, missionProgress?: {done:number,total:number}, settings?: object }} input
  * @returns {{ winner: null | 'mafia' | 'citizen' | string, reason: string | null }}
  */
 export function checkWin(input) {

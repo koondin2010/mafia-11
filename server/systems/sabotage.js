@@ -167,7 +167,8 @@ export function sabotageSnapshot(game, viewer, now = game.now()) {
   if (!s) return {};
   const out = {};
   if (s.crisis) out.sabotage = s.crisis.endsAt ? { kind: s.crisis.kind, leftMs: Math.max(0, Math.ceil(s.crisis.endsAt - now)) } : { kind: s.crisis.kind };
-  if (blackoutVisionMul(game, viewer) < 1) out.blackout = SABOTAGE.BLACKOUT_VISION; // 내 시야가 줄어든 상태(배율)
+  const eye = viewer.eatenBy ? game.getPlayer(viewer.eatenBy) ?? viewer : viewer; // 배 속이면 삼킨 사람의 눈
+  if (blackoutVisionMul(game, eye) < 1) out.blackout = SABOTAGE.BLACKOUT_VISION; // 내 시야가 줄어든 상태(배율)
   const closed = [];
   for (const [id, st] of s.doors) if (st.closedUntil) closed.push(id);
   if (closed.length) out.doorsClosed = closed;

@@ -41,6 +41,8 @@
 | foot | 내 발소리 | game.js | 내 이동 | 없음 (남의 발소리는 없음) |
 | press | 긴급 버튼/신고 버튼 | game.js | 내 행동 | 없음 |
 | modalOpen / modalClose | 미션 창 | missionModal.js | 내 행동 | 없음 |
+| gulp | 아옵 삼키기 | screens/game.js | 삼킨 아옵·삼켜진 사람 | 없음 |
+| whistle | 휘슬블로어 범인 알림 | screens/meeting.js | 고른 한 명 | 없음 |
 | holdTick, wireGrab/Ok/Bad, switchOn/Off, filterPull | 미니게임 | minigames/*.js | 내 미니게임 | 없음 |
 | step / mission | 미션 단계/완료 | game.js onMissionResult | **내** 미션 결과만(서버가 본인에게만 보냄) | 없음 (남의 미션 완료 소리 없음) |
 | rolePop | 직업 아이콘 팝업 | hud.js | 내 행동 | 없음 |

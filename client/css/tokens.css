@@ -72,6 +72,14 @@
   --vote-no-line: rgba(217, 79, 79, 0.7);
   --vote-no-text: #F29B9B;
   --surface-dim: rgba(14, 17, 22, 0.86); /* 지도 위 버튼 바탕 */
+  /* 8단계: 연인(분홍) · 배 속(아옵 보라) · 반투명 게임 중 채팅 */
+  --lover: #EE8DB8;
+  --lover-fill: rgba(238, 141, 184, 0.22);
+  --lover-line: rgba(238, 141, 184, 0.62);
+  --belly: #C46AD9;
+  --belly-fill: rgba(196, 106, 217, 0.2);
+  --belly-line: rgba(196, 106, 217, 0.6);
+  --chat-glass: rgba(10, 12, 16, 0.58); /* 게임 화면 위 채팅 판 (뒤가 비친다, blur 없음) */
 
   /* 맵(캔버스) 전용 — render/palette.js가 읽어서 쓴다 */
   --map-floor-a: #4C5056; /* 방 바닥 — 밝은 중성 회색, 체커 두 톤 */

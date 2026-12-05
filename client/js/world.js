@@ -169,7 +169,10 @@ export function applySnapshot(world, snap, now, moveSpeed) {
   world.infected = !!snap.self.infected;
   world.unlocked = new Set(snap.self.unlocked ?? []);
   world.sabotage = snap.sabotage ?? null;
-  world.blackout = snap.blackout ?? 1; // 정전으로 줄어든 내 시야 배율(목표값 — 화면은 game.js가 천천히 따라간다)
+  world.blackout = snap.blackout ?? 1;
+  world.eatenBy = snap.self.eatenBy ?? null; // 배 속: 삼킨 사람 id (나는 그리지 않고 그 사람 시야로 본다)
+  world.belly = snap.self.belly ?? 0; // 내가 삼킨 사람 수
+  world.visionTiles = snap.self.visionTiles ?? null; // 배 속이면 삼킨 사람의 시야 반경 // 정전으로 줄어든 내 시야 배율(목표값 — 화면은 game.js가 천천히 따라간다)
   world.sabotageAt = now;
   world.sabotageReadyMs = snap.sabotageReadyMs ?? null;
   world.doorReadyMs = snap.doorReadyMs ?? null;

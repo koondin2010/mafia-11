@@ -269,13 +269,13 @@ kbd { font-family: inherit; font-size: 0.9em; font-weight: var(--fw-semi); color
 .is-touch .act-key { display: none; }
 .hud:not(.is-touch) .act-use { display: none; }
 .act-use { width: clamp(64px, calc(var(--u) * 12), 96px); height: clamp(64px, calc(var(--u) * 12), 96px); border-color: var(--accent-line); color: var(--accent); }
-.act-use.is-ready { background: var(--sheen), var(--accent-fill-hi), var(--hud-bar); border-color: var(--accent); color: var(--accent-hover); box-shadow: var(--gloss-strong); }
-.act-report:not(:disabled) { color: var(--warn); border-color: var(--warn-line); background: var(--sheen), var(--warn-soft), var(--hud-bar); }
+.act-use.is-ready { background: var(--sheen), linear-gradient(var(--accent-fill-hi), var(--accent-fill-hi)), var(--hud-bar); border-color: var(--accent); color: var(--accent-hover); box-shadow: var(--gloss-strong); }
+.act-report:not(:disabled) { color: var(--warn); border-color: var(--warn-line); background: var(--sheen), linear-gradient(var(--warn-soft), var(--warn-soft)), var(--hud-bar); }
 /* 능력 버튼: 대상 없음 = 흐리게, 대상 있음 = 마피아색 강조, 쿨타임 = 원형 게이지 + 남은 초 */
 .ability-btn { --p: 0; }
 .ability-btn.is-dim { opacity: 0.55; }
-.ability-btn.is-armed { color: var(--text-1); border-color: var(--mafia); background: var(--sheen), var(--mafia-fill), var(--hud-bar); box-shadow: var(--gloss-strong); }
-.ability-btn.is-infect.is-armed { color: var(--infect); border-color: var(--infect); background: var(--sheen), var(--infect-fill), var(--hud-bar); }
+.ability-btn.is-armed { color: var(--text-1); border-color: var(--mafia); background: var(--sheen), linear-gradient(var(--mafia-fill), var(--mafia-fill)), var(--hud-bar); box-shadow: var(--gloss-strong); }
+.ability-btn.is-infect.is-armed { color: var(--infect); border-color: var(--infect); background: var(--sheen), linear-gradient(var(--infect-fill), var(--infect-fill)), var(--hud-bar); }
 .ability-btn::before { content: ''; position: absolute; inset: -3px; border-radius: 50%; pointer-events: none; opacity: 0;
   background: conic-gradient(var(--line-strong) 0 calc(var(--p) * 1turn), var(--mafia) 0);
   -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), var(--bg-0) calc(100% - 2.5px));
@@ -527,15 +527,43 @@ kbd { font-family: inherit; font-size: 0.9em; font-weight: var(--fw-semi); color
 .vote-ask-btn:active { transform: scale(0.96); }
 .vote-ask-btn:focus-visible { outline: 2px solid var(--text-1); outline-offset: 2px; }
 .mcard-mark { color: var(--mark); }
+.mcard-lover { color: var(--lover); }
+.mate-card.is-lover { border-color: var(--lover-line); background: var(--sheen), linear-gradient(var(--lover-fill), var(--lover-fill)), var(--bg-1); }
+.mate-card.is-lover span { color: var(--lover); }
+.mate-lover { display: inline-flex; align-items: center; gap: 3px; color: var(--lover); font-size: var(--fs-12); }
+.mate-lover .icon { width: 13px; height: 13px; }
+.meeting-card.is-lover { border-color: var(--lover-line); }
+/* 휘슬블로어: 범인 카드 오른쪽 위에 비스듬히 박힌 화살 + 초록 피가 천천히 흘러내린다 */
+.meeting-card.is-whistled { border-color: var(--splat-dark); overflow: visible; }
+.mcard-arrow { position: absolute; top: 2px; right: 4px; width: 48px; height: 48px; pointer-events: none; z-index: 2; }
+.mcard-arrow svg { width: 100%; height: 100%; }
+.arrow-shaft { stroke: var(--text-1); stroke-width: 3.5; stroke-linecap: round; fill: none; }
+.arrow-feather { fill: var(--mafia); stroke: var(--mafia-line); stroke-width: 1; stroke-linejoin: round; }
+.arrow-hole { fill: var(--splat-dark); }
+.arrow-blood { fill: var(--splat); }
+.blood-drip { position: absolute; width: 4px; border-radius: 2px 2px 3px 3px; background: linear-gradient(var(--splat), var(--splat-dark)); animation: blood-drip 2.6s ease-in infinite; }
+.blood-drip.d1 { left: 13px; top: 33px; height: 9px; }
+.blood-drip.d2 { left: 18px; top: 32px; height: 7px; width: 3px; animation-delay: 0.9s; }
+.blood-drip.d3 { left: 9px; top: 33px; height: 6px; width: 3px; animation-delay: 1.7s; }
+@keyframes blood-drip { 0% { transform: translateY(0) scaleY(0.4); opacity: 0; } 15% { opacity: 1; } 70% { transform: translateY(14px) scaleY(1.2); opacity: 1; } 100% { transform: translateY(22px) scaleY(1); opacity: 0; } }
+.whistle-pop { position: absolute; left: 50%; top: 22%; z-index: 4; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: var(--s1); max-width: min(440px, 86%); padding: var(--s4) var(--s5); border: 1px solid var(--ok-line); border-radius: var(--radius); background: var(--sheen), linear-gradient(var(--ok-fill), var(--ok-fill)), var(--bg-1); box-shadow: var(--float-shadow), var(--gloss); text-align: center; animation: vote-ask-in 220ms ease-out; transition: opacity 400ms ease-out; }
+.whistle-pop.is-out { opacity: 0; }
+.whistle-pop-icon { color: var(--splat); }
+.whistle-pop-icon .icon { width: 44px; height: 44px; }
+.whistle-pop-title { margin: 0; font-size: var(--fs-20); font-weight: var(--fw-bold); }
+.whistle-pop-sub { margin: 0; color: var(--text-2); font-size: var(--fs-14); }
+.whistle-pop-sub b { color: var(--text-1); }
+.mc-item.is-divider { color: var(--text-3); font-size: var(--fs-12); text-align: center; }
+@media (prefers-reduced-motion: reduce) { .blood-drip { animation: none; transform: translateY(6px); } .whistle-pop { animation: none; } }
 .meeting-card { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: auto auto; align-items: center; column-gap: var(--s2); padding: var(--s2); min-height: 56px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--sheen), var(--bg-2); box-shadow: var(--gloss); color: var(--text-1); font: inherit; text-align: left; animation: enter var(--t-base) both; transition: border-color var(--t-fast), background var(--t-fast); }
 .meeting-card:disabled { cursor: default; }
 .meeting-card.is-pickable { cursor: pointer; }
 .meeting-card.is-pickable:hover { border-color: var(--line-strong); background: var(--sheen), var(--bg-1); }
-.meeting-card.is-selected { border-color: var(--accent-line); background: var(--sheen), var(--accent-soft), var(--bg-2); }
+.meeting-card.is-selected { border-color: var(--accent-line); background: var(--sheen), linear-gradient(var(--accent-soft), var(--accent-soft)), var(--bg-2); }
 .meeting-card.is-my-vote { border-color: var(--accent-line); }
 .meeting-card.is-you { box-shadow: inset 2px 0 0 var(--accent-line), var(--gloss); }
 .meeting-card.is-dead { opacity: 0.45; }
-.meeting-card.is-ejected { border-color: var(--mafia-line); background: var(--sheen), var(--mafia-soft), var(--bg-2); }
+.meeting-card.is-ejected { border-color: var(--mafia-line); background: var(--sheen), linear-gradient(var(--mafia-soft), var(--mafia-soft)), var(--bg-2); }
 .mcard-avatar { position: relative; grid-row: 1 / 3; grid-column: 1; width: 40px; height: 40px; align-self: center; }
 .mcard-x { position: absolute; inset: 4px; }
 .mcard-x::before, .mcard-x::after { content: ''; position: absolute; left: 50%; top: 0; bottom: 0; width: 3px; margin-left: -1.5px; background: var(--mafia); border-radius: 2px; transform: rotate(45deg); }
@@ -568,6 +596,24 @@ kbd { font-family: inherit; font-size: 0.9em; font-weight: var(--fw-semi); color
 .meeting-chat-form { display: flex; gap: var(--s1); }
 .meeting-chat-form .input { flex: 1; min-width: 0; height: var(--control-h-sm); }
 .meeting-foot { display: flex; align-items: center; gap: var(--s2); }
+/* 게임 중 채팅(유령끼리 · 배 속) — 회의 채팅과 같은 줄 모양, 반투명 판 */
+.side-chat-btn { position: relative; display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--sheen), var(--hud-bar); box-shadow: var(--gloss); color: var(--text-2); cursor: pointer; }
+.side-chat-btn .icon { width: 24px; height: 24px; }
+.side-chat-btn[aria-expanded="true"] { border-color: var(--accent-line); color: var(--accent); }
+.side-chat-btn.is-belly { border-color: var(--belly-line); color: var(--belly); background: var(--sheen), linear-gradient(var(--belly-fill), var(--belly-fill)), var(--hud-bar); }
+.side-chat-badge { position: absolute; top: -7px; right: -7px; min-width: 18px; height: 18px; padding: 0 4px; display: grid; place-items: center; border-radius: 9px; border: 1px solid var(--alarm-line); background: linear-gradient(var(--alarm-fill), var(--alarm-fill)), var(--bg-0); color: var(--text-1); font-size: var(--fs-12); font-weight: var(--fw-bold); line-height: 1; }
+.side-chat { position: absolute; left: 0; bottom: calc(100% + var(--s2)); width: min(340px, calc(var(--vw1) * 42)); height: min(300px, calc(var(--vh1) * 46)); display: flex; flex-direction: column; gap: var(--s2); padding: var(--s2) var(--s3) var(--s3); border: 1px solid var(--glass-line); border-radius: var(--radius); background: var(--chat-glass); box-shadow: var(--hud-ring); pointer-events: auto; }
+.side-chat.is-belly { border-color: var(--belly-line); }
+@media (max-height: 520px) { .side-chat-open .mission-list, .side-chat-open .hud-missions { visibility: hidden; } }
+.side-chat-head { display: flex; align-items: center; gap: var(--s2); }
+.side-chat-head b { font-size: var(--fs-14); }
+.side-chat-head .icon-btn { width: 28px; height: 28px; min-height: 0; }
+.side-chat.is-belly .side-chat-head b { color: var(--belly); }
+.side-chat-note { flex: 1; color: var(--text-3); font-size: var(--fs-12); }
+.side-chat-list { text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); }
+.side-chat .mc-item.is-ghost { color: var(--text-2); }
+.mc-item.is-belly .mc-name { color: var(--belly); }
+.mc-item.is-old { opacity: 0.6; }
 .meeting-hint { flex: 1; color: var(--text-2); font-size: var(--fs-14); }
 .meeting-result { position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s3); background: radial-gradient(1px 1px at 12% 22%, var(--map-star), transparent), radial-gradient(1px 1px at 68% 14%, var(--map-star), transparent), radial-gradient(1.5px 1.5px at 84% 64%, var(--map-star), transparent), radial-gradient(1px 1px at 32% 78%, var(--map-star), transparent), radial-gradient(1px 1px at 48% 40%, var(--map-star), transparent), radial-gradient(1.5px 1.5px at 22% 56%, var(--map-star), transparent), radial-gradient(1px 1px at 92% 30%, var(--map-star), transparent), var(--void); overflow: hidden; animation: fade 420ms ease-out; }
 .eject-stage { position: relative; width: 100%; height: calc(var(--u) * 22); min-height: 96px; }
@@ -610,7 +656,7 @@ kbd { font-family: inherit; font-size: 0.9em; font-weight: var(--fw-semi); color
 .act-btn .uses { position: absolute; top: 2px; left: 4px; font-size: 10px; color: var(--accent); font-weight: var(--fw-bold); }
 .vent-arrows { position: absolute; inset: 0; pointer-events: none; z-index: 4; }
 .vent-arrow { position: absolute; width: 52px; height: 52px; margin: -26px 0 0 -26px; display: grid; place-items: center; border: 1px solid var(--accent-line); border-radius: 50%; background: var(--sheen), var(--hud-bar); box-shadow: var(--gloss); color: var(--accent); cursor: pointer; pointer-events: auto; transition: background var(--t-fast); animation: banner-pop 220ms ease-out; }
-.vent-arrow:hover, .vent-arrow:focus-visible { background: var(--sheen), var(--accent-fill-hi), var(--hud-bar); border-color: var(--accent); color: var(--accent-hover); outline: none; }
+.vent-arrow:hover, .vent-arrow:focus-visible { background: var(--sheen), linear-gradient(var(--accent-fill-hi), var(--accent-fill-hi)), var(--hud-bar); border-color: var(--accent); color: var(--accent-hover); outline: none; }
 .vent-arrow svg { width: 26px; height: 26px; }
 .vent-arrow small { position: absolute; top: 100%; margin-top: 2px; white-space: nowrap; font-size: var(--fs-12); color: var(--text-1); background: var(--hud-bar); padding: 0 4px; border-radius: 3px; }
 
@@ -620,6 +666,8 @@ kbd { font-family: inherit; font-size: 0.9em; font-weight: var(--fw-semi); color
 .setting-section.is-mafia { color: var(--mafia); }
 .setting-section.is-citizen { color: var(--crew); }
 .setting-section.is-neutral { color: var(--neutral); }
+.setting-section.is-lovers { color: var(--lover); }
+.help-sub-lover { color: var(--lover); }
 .setting-section-note { color: var(--text-3); font-weight: var(--fw-regular); font-size: var(--fs-12); }
 .setting-section-note.is-warn { color: var(--warn); }
 .mcard-skip { color: var(--accent); }
@@ -683,9 +731,9 @@ kbd { font-family: inherit; font-size: 0.9em; font-weight: var(--fw-semi); color
 }
 
 /* ───── 7단계: 직업 능력 색 · 사보타주 · 화면 가운데 알림 ───── */
-.ability-bar[data-team="citizen"] .ability-btn.is-armed { color: var(--text-1); border-color: var(--crew); background: var(--sheen), var(--crew-fill), var(--hud-bar); }
+.ability-bar[data-team="citizen"] .ability-btn.is-armed { color: var(--text-1); border-color: var(--crew); background: var(--sheen), linear-gradient(var(--crew-fill), var(--crew-fill)), var(--hud-bar); }
 .ability-btn.is-gold { color: var(--gold); border-color: var(--gold-line); }
-.ability-btn.is-gold.is-armed { color: var(--gold); border-color: var(--gold); background: var(--sheen), var(--gold-fill), var(--hud-bar); }
+.ability-btn.is-gold.is-armed { color: var(--gold); border-color: var(--gold); background: var(--sheen), linear-gradient(var(--gold-fill), var(--gold-fill)), var(--hud-bar); }
 /* 마피아: 지도 아이콘의 "!" (지도 = 사보타주) — 처음 열면 사라진다 */
 #btn-map { position: relative; }
 #btn-map.has-alert::after { content: '!'; position: absolute; top: -6px; right: -6px; min-width: 16px; height: 16px; display: grid; place-items: center; border-radius: 8px; border: 1px solid var(--alarm-line); background: linear-gradient(var(--alarm-fill), var(--alarm-fill)), var(--bg-0); color: var(--alarm); font-size: var(--fs-12); font-weight: var(--fw-bold); line-height: 1; animation: role-alert 1.2s ease-in-out infinite; }
@@ -697,7 +745,7 @@ kbd { font-family: inherit; font-size: 0.9em; font-weight: var(--fw-semi); color
 .center-msg.is-gold { border-color: var(--gold-line); }
 .center-msg.is-gold .center-msg-title { color: var(--gold); }
 
-.hud-sabotage { display: flex; align-items: center; gap: var(--s2); padding: var(--s1) var(--s3); border: 1px solid var(--alarm-line); border-radius: var(--radius); background: var(--sheen), var(--alarm-soft), var(--hud-bar); box-shadow: var(--gloss); color: var(--text-1); font-size: var(--fs-16); font-weight: var(--fw-semi); }
+.hud-sabotage { display: flex; align-items: center; gap: var(--s2); padding: var(--s1) var(--s3); border: 1px solid var(--alarm-line); border-radius: var(--radius); background: var(--sheen), linear-gradient(var(--alarm-soft), var(--alarm-soft)), var(--hud-bar); box-shadow: var(--gloss); color: var(--text-1); font-size: var(--fs-16); font-weight: var(--fw-semi); }
 .hud-sabotage-icon { color: var(--alarm); display: inline-flex; }
 .hud-sabotage-icon .icon { width: 18px; height: 18px; }
 #hud-sabotage-time { min-width: 2ch; font-size: var(--fs-20); font-weight: var(--fw-bold); color: var(--alarm); text-align: right; }
@@ -714,8 +762,8 @@ kbd { font-family: inherit; font-size: 0.9em; font-weight: var(--fw-semi); color
 .sab-btn.is-door { padding: 0; width: 30px; min-width: 30px; height: 30px; min-height: 30px; justify-content: center; border-color: var(--door-line); color: var(--map-door-edge); }
 .sab-btn.is-door .icon { width: 16px; height: 16px; }
 .sab-btn.is-door.is-cooling .icon { display: none; }
-.sab-btn.is-door.is-active { background: var(--sheen), var(--alarm-fill), var(--surface-dim); border-color: var(--alarm); color: var(--alarm); }
-.sab-btn:hover:not(:disabled) { background: var(--sheen), var(--alarm-soft), var(--surface-dim); }
+.sab-btn.is-door.is-active { background: var(--sheen), linear-gradient(var(--alarm-fill), var(--alarm-fill)), var(--surface-dim); border-color: var(--alarm); color: var(--alarm); }
+.sab-btn:hover:not(:disabled) { background: var(--sheen), linear-gradient(var(--alarm-soft), var(--alarm-soft)), var(--surface-dim); }
 .sab-btn.is-door:hover:not(:disabled):not(.is-active) { border-color: var(--map-door-edge); }
 .sab-btn:disabled { cursor: default; color: var(--text-3); border-color: var(--line); box-shadow: none; }
 .sab-btn .sab-cd { font-size: var(--fs-12); color: var(--text-2); }

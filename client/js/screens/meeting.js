@@ -8,6 +8,7 @@ import { $, el, show } from '../dom.js';
 import { iconSvg } from '../icons.js';
 import { characterCanvas, colorHex } from '../render/character.js';
 import { sfx } from '../sound.js';
+import * as sideChat from '../sideChat.js';
 import { teamColor } from '../hud.js';
 
 const BANNER_MS = 1700;
@@ -102,6 +103,14 @@ export function onStart(c, msg) {
     $('meeting-chat-list').append(el('li', { class: 'mc-item is-system' }, el('span', { class: 'mc-text' }, `${d.name}님이 역병으로 쓰러졌어요`)));
   }
   if (msg.plagueDeaths?.length && !msg.resumed) setTimeout(() => sfx('plague'), BANNER_MS);
+  // 유령: 게임 중 유령 채팅이 회의 채팅으로 이어진다(앞 기록은 흐리게)
+  if (!m.meAlive) {
+    const old = sideChat.ghostLog();
+    if (old.length) {
+      onChat(c, { meeting: true, messages: old, quiet: true, old: true });
+      $('meeting-chat-list').append(el('li', { class: 'mc-item is-divider' }, el('span', { class: 'mc-text' }, '회의 시작')));
+    }
+  }
   renderCards();
   sync(c);
   cancelAnimationFrame(raf);
@@ -116,7 +125,8 @@ export function restore(c, st) {
   m.skipIds = new Set(st.skipIds ?? []);
   if (st.skipNeeded) m.skipNeeded = st.skipNeeded;
   m.sawPhase = true;
-  if (st.chat?.length) onChat(c, { meeting: true, messages: st.chat, quiet: true });
+  if (st.chat?.length) onChat(c, { meeting: true, messages: st.chat.filter((x) => !sideChat.ghostLog().some((y) => y.id === x.id)), quiet: true });
+  if (st.whistle) onWhistle(c, { ...st.whistle, quiet: true });
   renderCards();
   renderFoot();
   if (st.result) onResult(c, st.result);
@@ -151,7 +161,7 @@ export function onChat(_c, msg) {
   const list = $('meeting-chat-list');
   for (const x of msg.messages) {
     const mine = x.from?.id === ctx.state.you;
-    const item = el('li', { class: `mc-item${x.channel === 'ghost' ? ' is-ghost' : ''}${mine ? ' is-mine' : ''}` },
+    const item = el('li', { class: `mc-item${x.channel === 'ghost' ? ' is-ghost' : ''}${mine ? ' is-mine' : ''}${msg.old ? ' is-old' : ''}` },
       el('span', { class: 'mc-dot', style: { background: colorHex(x.from?.color) } }),
       el('b', { class: 'mc-name' }, x.from?.name ?? ''),
       x.channel === 'ghost' ? el('span', { class: 'mc-tag' }, '유령') : null,
@@ -161,6 +171,39 @@ export function onChat(_c, msg) {
   }
   while (list.children.length > 80) list.firstChild.remove();
   list.scrollTop = list.scrollHeight;
+}
+
+/** 범인 카드에 박힌 화살 + 흘러내리는 초록 피 (그림은 코드에 고정된 SVG) */
+const ARROW_SVG = '<svg viewBox="0 0 48 48" aria-hidden="true">'
+  + '<path class="arrow-blood" d="M15 27c-4 1-7 4-6 7 2 1 4-1 6-1 2 1 5 0 6-3 0-2-2-3-6-3z"/>'
+  + '<ellipse class="arrow-hole" cx="16" cy="31" rx="3.2" ry="2.4" transform="rotate(-45 16 31)"/>'
+  + '<path class="arrow-shaft" d="M45 3L17 30"/>'
+  + '<path class="arrow-feather" d="M45 3l-10 1 4 4zM45 3l-1 10-4-4zM39 9l-9 1 4 4zM39 9l-1 9-4-4z"/>'
+  + '</svg>';
+function arrowEl() {
+  const box = el('span', { class: 'mcard-arrow', 'aria-label': '휘슬블로어가 알려 준 범인' });
+  box.innerHTML = ARROW_SVG;
+  box.append(el('span', { class: 'blood-drip d1' }), el('span', { class: 'blood-drip d2' }), el('span', { class: 'blood-drip d3' }));
+  return box;
+}
+
+/** 휘슬블로어: 투표가 시작될 때 나에게만 — 휘파람 + 휘슬 그림, 범인 카드에 초록 피 화살 */
+export function onWhistle(_c, msg) {
+  if (!m) return;
+  m.whistle = { killerId: msg.killerId, victimId: msg.victimId };
+  renderCards();
+  if (msg.quiet) return;
+  sfx('whistle');
+  const killer = m.players.find((p) => p.id === msg.killerId);
+  const victim = m.players.find((p) => p.id === msg.victimId);
+  const pop = el('div', { class: 'whistle-pop', role: 'alert' },
+    el('span', { class: 'whistle-pop-icon' }),
+    el('p', { class: 'whistle-pop-title' }, '휘슬 소리가 들려요'),
+    el('p', { class: 'whistle-pop-sub' }, `${victim?.name ?? '휘슬블로어'}님을 죽인 사람은 `, el('b', {}, killer?.name ?? '?'), '. 나만 알아요 — 다른 사람을 설득하세요'));
+  pop.querySelector('.whistle-pop-icon').innerHTML = iconSvg('roleWhistle');
+  $('meeting-panel').append(pop);
+  setTimeout(() => pop.classList.add('is-out'), 4200);
+  setTimeout(() => pop.remove(), 4700);
 }
 
 /** 회의 중 능력 결과(본인에게만). 직업 ID 대신 결과 필드로 표시한다 */
@@ -312,14 +355,18 @@ function renderCards() {
     if (m.selected === p.id) cls.push('is-selected');
     if (m.myVote === p.id) cls.push('is-my-vote');
     if (r?.ejectedId === p.id) cls.push('is-ejected');
+    if (p.lover) cls.push('is-lover');
+    const whistled = m.whistle?.killerId === p.id;
+    if (whistled) cls.push('is-whistled');
     if (voting && p.alive) cls.push('is-pickable');
     const badges = el('div', { class: 'mcard-badges' });
     if (m.voted.has(p.id) && !r) badges.append(el('span', { class: 'mcard-voted', 'aria-label': '투표함' }));
     if (p.id === m.callerId) badges.append(el('span', { class: 'mcard-caller', title: '소집자' }));
     if (phase === PHASE.MEETING_DISCUSS && m.skipIds.has(p.id)) badges.append(el('span', { class: 'mcard-skip', title: '토론 건너뛰기' }));
     if (p.mark) badges.append(el('span', { class: 'mcard-mark', title: '군기 — 이번 회의 채팅 금지' }));
+    if (p.lover) badges.append(el('span', { class: 'mcard-lover', title: '내 연인' }));
     for (const b of badges.children) {
-      b.innerHTML = iconSvg(b.classList.contains('mcard-voted') ? 'check' : b.classList.contains('mcard-skip') ? 'skip' : b.classList.contains('mcard-mark') ? 'whistle' : (m.kind === 'report' ? 'report' : 'alarm'));
+      b.innerHTML = iconSvg(b.classList.contains('mcard-voted') ? 'check' : b.classList.contains('mcard-skip') ? 'skip' : b.classList.contains('mcard-mark') ? 'whistle' : b.classList.contains('mcard-lover') ? 'heart' : (m.kind === 'report' ? 'report' : 'alarm'));
     }
     const abilityBtns = p.alive && !isYou ? abilities.map((a) => {
       const left = a.uses === null || a.uses === undefined ? Infinity : (m.abilityUses?.[a.id] ?? a.uses);
@@ -337,10 +384,11 @@ function renderCards() {
     },
     el('div', { class: 'mcard-avatar' }, characterCanvas(p.color, 40), p.alive ? null : el('span', { class: 'mcard-x', 'aria-hidden': 'true' })),
     el('div', { class: 'mcard-text' },
-      el('span', { class: 'mcard-name', style: p.role && p.role.team !== 'citizen' ? { color: teamColor(p.role.team) } : {} }, p.name, isYou ? el('small', {}, ' (나)') : null),
+      el('span', { class: 'mcard-name', style: p.lover ? { color: 'var(--lover)' } : p.role && p.role.team !== 'citizen' ? { color: teamColor(p.role.team) } : {} }, p.name, isYou ? el('small', {}, ' (나)') : null),
       el('span', { class: 'mcard-sub' }, !p.alive ? '사망' : p.role && !isYou ? p.role.name : isYou && p.role ? p.role.name : '')),
     badges,
-    chips(p.id));
+    chips(p.id),
+    whistled ? arrowEl() : null);
     // 고르면 카드에서 떠오르는 말풍선: "OO에게 투표할까요?" + 초록 [투표] / 빨강 [취소] (다른 카드 위에 겹쳐 뜬다)
     const askBtn = (kind, label, icon, fn) => {
       const btn = el('button', { type: 'button', class: `vote-ask-btn is-${kind}`, 'data-quiet': true, 'aria-label': `${p.name} ${label}`, title: label, onclick: (e) => { e.stopPropagation(); fn(); } });

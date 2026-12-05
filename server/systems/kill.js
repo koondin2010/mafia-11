@@ -7,9 +7,17 @@ import { callRoleHook } from '../roles/index.js';
 import { setCooldown } from './abilities.js';
 import { checkGameEnd } from './gameEnd.js';
 import { cancelMissionSession } from './missions.js';
+import { releaseBelly } from './belly.js';
 
-/** 사망 처리(원인 무관): 유령 전환 + 시체. 킬 외에 나중에 추방 등에서도 쓸 수 있다 */
+/**
+ * 사망 처리(원인 무관): 유령 전환 + 시체. 킬·추방·역병·소화·연인 따라 죽기 모두 여기로.
+ *  - 배 속(eatenBy)에서 죽으면 시체가 없다. 삼킨 사람이 죽으면 배 속 모두가 그 자리에서 빠져나온다(belly.js)
+ *  - 연인(loverId)이 살아 있으면 함께 죽는다(시체는 원래 죽음에 시체가 있을 때만, 그 사람 자리에)
+ */
 export function killPlayer(game, victim, { createBody = true, cause = 'kill' } = {}) {
+  if (!victim.alive) return null;
+  if (victim.eatenBy) { victim.eatenBy = null; createBody = false; }
+  releaseBelly(game, victim);
   cancelMissionSession(game, victim, 'died'); // 진행 중이던 미션은 취소 (유령이 되어 다시 할 수 있다)
   victim.vent = null;
   victim.infection = null; // 죽으면 감염 상태도 끝
@@ -24,6 +32,11 @@ export function killPlayer(game, victim, { createBody = true, cause = 'kill' } =
     game.bodies.push(body);
   }
   game.emit('death', { playerId: victim.id, cause });
+  const lover = victim.loverId ? game.getPlayer(victim.loverId) : null;
+  if (lover?.alive) {
+    killPlayer(game, lover, { createBody, cause: 'lover' });
+    callRoleHook(lover.roleId, 'onDeath', game.ctxFor(lover, { killer: null, cause: 'lover', body: null }));
+  }
   return body;
 }
 
@@ -45,6 +58,7 @@ export function performKill(game, killer, victim, ability) {
   }
   // ③④ 사망 + 시체 + 킬러 이동
   const body = killPlayer(game, victim);
+  if (body) body.killerId = killer.id; // 휘슬블로어(whistleOnReport)용 — 서버만 안다
   if (ability.fx === 'shot') game.addShotFx(killer, victim); // 총격 연출 + 총소리 (원격 킬)
   if ((ability.teleport ?? KILL.TELEPORT) && body) {
     killer.x = body.x;

@@ -23,6 +23,7 @@ import { createInput } from '../input.js';
 import * as hud from '../hud.js';
 import { colorHex } from '../render/character.js';
 import * as meeting from './meeting.js';
+import * as sideChat from '../sideChat.js';
 import { sfx } from '../sound.js';
 import { effects, reducedMotion } from '../audio.js';
 
@@ -97,12 +98,12 @@ function findNearTarget() {
     const ox = st.x * ts, oy = st.y * ts;
     const d = Math.hypot(ox - sx, oy - sy);
     if (d > WORLD.INTERACT_MISSION_TILES * ts || d >= bestD) continue;
-    if (world.alive && !hasLineOfSight(world.map.grid, sx, sy, ox, oy)) continue;
+    if (canAct() && !hasLineOfSight(world.map.grid, sx, sy, ox, oy)) continue;
     bestD = d;
     best = { kind: 'mission', x: ox, y: Math.min(oy - ts * 0.6, sy - 20), label: m.name, missionId: m.missionId };
   }
   // 사보타주 수리 지점: 위기 중 · 산 사람만 (팀 무관 — 서버와 같은 규칙)
-  if (world.alive && world.sabotage && !world.vent) {
+  if (canAct() && world.sabotage && !world.vent) {
     const f = fixPoints.find((o) => o.kind === world.sabotage.kind);
     if (f) {
       const ox = f.x * ts, oy = f.y * ts;
@@ -113,11 +114,11 @@ function findNearTarget() {
       }
     }
   }
-  if (world.alive && world.vent) {
+  if (canAct() && world.vent) {
     const v = ventById.get(world.vent);
     return v ? { kind: 'ventExit', x: v.x * ts, y: Math.min(v.y * ts - ts * 0.6, sy - 20), label: '벤트에서 나가기' } : null;
   }
-  if (world.alive && ctx.state.role?.canVent) {
+  if (canAct() && ctx.state.role?.canVent) {
     for (const v of ventById.values()) {
       const ox = v.x * ts, oy = v.y * ts;
       const d = Math.hypot(ox - sx, oy - sy);
@@ -127,7 +128,7 @@ function findNearTarget() {
       best = { kind: 'vent', x: ox, y: Math.min(oy - ts * 0.6, sy - 20), label: '벤트 들어가기', ventId: v.id };
     }
   }
-  if (world.alive) {
+  if (canAct()) {
     for (const o of world.map.objects) {
       if (o.type !== 'emergency') continue;
       const ox = o.x * ts, oy = o.y * ts;
@@ -361,8 +362,12 @@ function isTeammate(id) {
 }
 
 /** 이름표 색: 내가 볼 수 있는 직업이 마피아 팀이면 --mafia (동료 / 유령에게 공개된 경우) */
+/** 판에서 움직이고 행동할 수 있나 — 살아 있고 배 속이 아님 */
+const canAct = () => world.alive && !world.eatenBy;
+
 function nameColor(p, C) {
   if (!p) return undefined;
+  if (p.id !== ctx.state.you && p.id === ctx.state.lover?.id) return C.lover; // 연인(분홍)
   const team = p.role?.team ?? ctx.state.teammates.find((t) => t.id === p.id)?.role?.team;
   return team === 'mafia' ? C.mafia : undefined;
 }
@@ -377,8 +382,8 @@ function updateAbilities(now) {
     activeAbility.clear();
     abilityTargets.clear();
   }
-  const alive = world.alive && !world.vent && state.phase === PHASE.PLAYING;
-  show($('ability-bar'), world.alive);
+  const alive = canAct() && !world.vent && state.phase === PHASE.PLAYING;
+  show($('ability-bar'), canAct());
   const others = [];
   for (const [id, e] of world.others) others.push({ id, x: e.x, y: e.y, ghost: e.ghost, mark: e.mark });
   const opts = { grid: world.map.grid, settings: state.settings, isTeammate, examined };
@@ -419,7 +424,7 @@ function updateAbilities(now) {
 }
 
 function findNearBody() {
-  if (!world.alive || world.vent || ctx.state.phase !== PHASE.PLAYING) return null;
+  if (!canAct() || world.vent || ctx.state.phase !== PHASE.PLAYING) return null;
   const r = REPORT_RANGE_TILES * world.map.tileSize;
   let best = null, bestD = Infinity;
   for (const b of world.bodies) {
@@ -478,6 +483,7 @@ export function onAbilityResult(_c, msg) {
 
 /* ───── 프레임 ───── */
 
+let lastEaten = null, lastBelly = 0; // 배 속 상태 변화(소리·안내)
 let visionTiles = null, visionAt = 0; // 화면에 그리는 시야 반경(타일) — 정전 때 목표값으로 천천히 따라간다
 
 function nameOf(id) {
@@ -500,7 +506,7 @@ function frame(t) {
   state.selfUses = world.uses; // 회의 화면의 능력 버튼이 남은 횟수를 본다
   // 내 벤트 출입·이동 소리
   if (world.vent !== lastVent) {
-    if (state.phase === PHASE.PLAYING && world.alive) {
+    if (state.phase === PHASE.PLAYING && canAct()) {
       sfx(!lastVent ? 'ventIn' : world.vent ? 'ventMove' : 'ventOut');
       selfVentAnim = !lastVent ? { kind: 'enter', at: now } : !world.vent ? { kind: 'exit', at: now } : null;
       if (!world.vent) lastExitVent = lastVent;
@@ -515,7 +521,7 @@ function frame(t) {
   predict(world, input.vector(), dt, now, {
     send: (m) => ctx.sendQuiet(C2S.INPUT, m),
     moveSpeed,
-    active: playing && ctx.net.isOpen() && !world.vent && !hud.isOverlayOpen('menu-overlay') && !modal.isOpen(), // 지도가 열려 있어도 이동 가능, 미션·벤트 중·연결 끊김엔 정지
+    active: playing && ctx.net.isOpen() && !world.vent && !world.eatenBy && !hud.isOverlayOpen('menu-overlay') && !modal.isOpen(), // 지도가 열려 있어도 이동 가능, 미션·벤트 중·연결 끊김엔 정지
   });
   sampleOthers(world, now, dt);
   if (!world.ready) { drawWaiting(); return; }
@@ -625,7 +631,7 @@ function frame(t) {
     g.globalAlpha = 1;
   } else {
     const visionKey = state.role?.visionSetting ?? 'visionCrew';
-    const baseTiles = state.settings?.[visionKey] ?? 8;
+    const baseTiles = world.visionTiles ?? state.settings?.[visionKey] ?? 8; // 배 속이면 삼킨 사람의 시야
     // 정전: 시야가 쭉 좁아졌다가(약 1.2초) 발전기를 켜면 다시 넓어진다. 움직임 줄이기면 바로
     const targetTiles = world.blackout < 1 ? Math.max(SABOTAGE.BLACKOUT_MIN_TILES, baseTiles * world.blackout) : baseTiles;
     const vNow = performance.now(), frameDt = Math.min(0.1, (vNow - visionAt) / 1000);
@@ -643,7 +649,8 @@ function frame(t) {
   const me = nameOf(state.you);
   const selfCr = selfVentAnim && !ghostView ? crouch(selfVentAnim.kind, selfT) : null;
   if (world.vent) g.globalAlpha = selfCr ? Math.max(0.4, selfCr.alpha) : 0.4; // 벤트 안: 나만 흐리게 보인다(다른 사람에겐 안 보임)
-  drawPlayer(g, selfX, selfY, me?.color ?? 'silver', world.facing, world.moving, world.walk, me?.name, { pose: ghostView ? 'ghost' : 'alive', time, nameColor: nameColor(me, C), squash: selfCr?.squash, sink: selfCr?.sink });
+  // 배 속이면 나는 그리지 않는다(삼킨 사람 자리에 겹쳐 있다)
+  if (!world.eatenBy) drawPlayer(g, selfX, selfY, me?.color ?? 'silver', world.facing, world.moving, world.walk, me?.name, { pose: ghostView ? 'ghost' : 'alive', time, nameColor: nameColor(me, C), squash: selfCr?.squash, sink: selfCr?.sink });
   if (world.infected && !ghostView) drawInfectAura(g, selfX, selfY, time, 0, fx.particles);
   g.globalAlpha = 1;
   if (world.infected !== lastInfected) {
@@ -656,15 +663,26 @@ function frame(t) {
   // HUD
   const room = roomAt(world.map, selfX, selfY);
   hud.setRoomLabel(room ? room.name : '복도');
+  // 배 속 / 삼키기 / 게임 중 채팅
+  if ((world.eatenBy ?? null) !== lastEaten) {
+    if (world.eatenBy && !lastEaten) {
+      sfx('gulp');
+      showCenter('아옵에게 삼켜졌어요', '회의가 열리면 소화돼요. 아옵이 쓰러지면 빠져나올 수 있어요', { ms: 4600 });
+    } else if (!world.eatenBy && lastEaten && world.alive) { sfx('ventOut'); showCenter('빠져나왔어요!', ''); }
+    lastEaten = world.eatenBy ?? null;
+  }
+  if ((world.belly ?? 0) > lastBelly) sfx('gulp');
+  lastBelly = world.belly ?? 0;
+  sideChat.update({ phase: state.phase, alive: world.alive, eaten: !!world.eatenBy, belly: world.belly ?? 0 });
   const prevKind = nearTarget?.kind ?? null;
   nearTarget = findNearTarget();
   if (nearTarget && nearTarget.kind !== prevKind && nearTarget.kind !== 'ventExit') sfx('prompt'); // 상호작용 가능 알림
   // 발소리 (살아 있고 걸을 때만, 유령은 소리 없음)
-  if (playing && world.alive && !world.vent && world.moving && now - lastFoot > 290) { lastFoot = now; sfx('foot'); }
+  if (playing && canAct() && !world.vent && world.moving && now - lastFoot > 290) { lastFoot = now; sfx('foot'); }
   hud.setPrompt(cam, nearTarget);
   nearBody = findNearBody();
   const rep = $('act-report');
-  show(rep, world.alive);
+  show(rep, canAct());
   rep.disabled = !nearBody;
   rep.classList.toggle('is-ready', !!nearBody);
   updateVentArrows();
@@ -705,7 +723,7 @@ function drawWaiting() {
 
 function updateEmergencyHud(now) {
   const box = $('hud-emergency');
-  const on = ctx.state.phase === PHASE.PLAYING && world.alive;
+  const on = ctx.state.phase === PHASE.PLAYING && canAct();
   show(box, on);
   if (!on) return;
   const left = Math.max(0, world.emergencyMs - (now - world.emergencyAt));
