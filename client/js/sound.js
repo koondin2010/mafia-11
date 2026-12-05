@@ -132,9 +132,10 @@ const SOUNDS = {
   wireGrab: (a) => tone(a, { f0: 420, dur: 0.04, type: 'square', v: 0.06 }),
   wireOk: (a) => { tone(a, { f0: 880, dur: 0.05, type: 'square', v: 0.07 }); noise(a, { dur: 0.06, v: 0.12, freq: 5000, q: 2 }); },
   wireBad: (a) => { noise(a, { dur: 0.14, v: 0.2, freq: 1800, q: 4 }); tone(a, { f0: 140, dur: 0.12, type: 'sawtooth', v: 0.07 }); },
-  key: (a) => tone(a, { f0: 1000 + Math.random() * 300, dur: 0.035, type: 'square', v: 0.05 }),
-  keyBack: (a) => tone(a, { f0: 600, dur: 0.04, type: 'square', v: 0.05 }),
-  codeBad: (a) => { tone(a, { f0: 300, dur: 0.09, type: 'square', v: 0.09 }); tone(a, { f0: 220, dur: 0.14, type: 'square', v: 0.09, at: 0.1 }); },
+  // 스위치(딸깍)·필터 뽑기(쉭) — 미니게임
+  switchOn: (a) => { tone(a, { f0: 1500, dur: 0.025, type: 'square', v: 0.07 }); tone(a, { f0: 700, dur: 0.05, type: 'triangle', v: 0.08, at: 0.02 }); },
+  switchOff: (a) => { tone(a, { f0: 1100, dur: 0.025, type: 'square', v: 0.06 }); tone(a, { f0: 420, dur: 0.05, type: 'triangle', v: 0.07, at: 0.02 }); },
+  filterPull: (a) => { noise(a, { dur: 0.22, v: 0.22, freq: 900, sweep: 3200, q: 1.2 }); tone(a, { f0: 260, f1: 520, dur: 0.12, type: 'triangle', v: 0.08 }); },
   holdTick: (a) => tone(a, { f0: 300 + Math.random() * 20, dur: 0.05, type: 'sine', v: 0.06 }),
   ventIn: (a) => { noise(a, { dur: 0.25, v: 0.35, freq: 600, sweep: 120, q: 2 }); tone(a, { f0: 220, f1: 60, dur: 0.25, type: 'square', v: 0.08 }); },
   ventOut: (a) => { noise(a, { dur: 0.25, v: 0.35, freq: 150, sweep: 700, q: 2 }); tone(a, { f0: 70, f1: 220, dur: 0.22, type: 'square', v: 0.08 }); },

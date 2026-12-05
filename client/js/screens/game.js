@@ -24,7 +24,7 @@ import * as hud from '../hud.js';
 import { colorHex } from '../render/character.js';
 import * as meeting from './meeting.js';
 import { sfx } from '../sound.js';
-import { effects } from '../audio.js';
+import { effects, reducedMotion } from '../audio.js';
 
 const RAYS_NORMAL = 96;
 const RAYS_LOW = 48;
@@ -478,6 +478,8 @@ export function onAbilityResult(_c, msg) {
 
 /* ───── 프레임 ───── */
 
+let visionTiles = null, visionAt = 0; // 화면에 그리는 시야 반경(타일) — 정전 때 목표값으로 천천히 따라간다
+
 function nameOf(id) {
   return ctx.state.room?.players.find((p) => p.id === id);
 }
@@ -623,7 +625,15 @@ function frame(t) {
     g.globalAlpha = 1;
   } else {
     const visionKey = state.role?.visionSetting ?? 'visionCrew';
-    const radius = (state.settings?.[visionKey] ?? 8) * ts;
+    const baseTiles = state.settings?.[visionKey] ?? 8;
+    // 정전: 시야가 쭉 좁아졌다가(약 1.2초) 발전기를 켜면 다시 넓어진다. 움직임 줄이기면 바로
+    const targetTiles = world.blackout < 1 ? Math.max(SABOTAGE.BLACKOUT_MIN_TILES, baseTiles * world.blackout) : baseTiles;
+    const vNow = performance.now(), frameDt = Math.min(0.1, (vNow - visionAt) / 1000);
+    visionAt = vNow;
+    if (visionTiles === null || reducedMotion()) visionTiles = targetTiles;
+    else visionTiles += (targetTiles - visionTiles) * (1 - Math.exp(-frameDt / (targetTiles < visionTiles ? 0.32 : 0.45)));
+    if (Math.abs(visionTiles - targetTiles) < 0.01) visionTiles = targetTiles;
+    const radius = visionTiles * ts;
     fog.draw(g, world.map.grid, cam, selfX, selfY, radius, { rayCount: low ? RAYS_LOW : RAYS_NORMAL, dpr });
   }
   if (!low) vignette.draw(g, canvas.width, canvas.height);

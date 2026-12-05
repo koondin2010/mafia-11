@@ -212,7 +212,7 @@ export const MISSION = Object.freeze({
   SUBMIT_SLACK_TILES: 0.5, // 제출 시점 거리 여유
   SESSION_TIMEOUT_MS: 60_000, // 세션 자동 취소
   START_PER_SEC: 3, // missionStart 초당 최대
-  MIN_MS: { holdRatio: 0.9, wires: 1500, codeBase: 800, codePerChar: 150 }, // 최소 소요 시간
+  MIN_MS: { holdRatio: 0.9, wires: 1500, switchesBase: 600, switchesPer: 150, leversPer: 500, calibratePer: 600, oxygenBase: 1200, oxygenPer: 250 }, // 최소 소요 시간
 });
 
 export const MISSION_BAR_MODE = Object.freeze({ ALWAYS: 'always', MEETING: 'meeting', HIDDEN: 'hidden' });
@@ -224,9 +224,13 @@ export const MISSION_BAR_MODE = Object.freeze({ ALWAYS: 'always', MEETING: 'meet
  */
 export const SABOTAGE = Object.freeze({
   CRISES: Object.freeze({
-    power: Object.freeze({ roomId: 'power', name: '전력 차단', fixName: '전력 복구', fixDesc: '레버를 끝까지 당겨 주 회로를 다시 연결하세요.', type: 'hold', params: Object.freeze({ durationMs: 15000 }) }),
-    oxygen: Object.freeze({ roomId: 'oxygen', name: '산소 공급 중단', fixName: '산소 공급 재개', fixDesc: '잠깐 보이는 7자리 코드를 외워 입력하세요.', type: 'code', params: Object.freeze({ length: 7, hideAfterMs: 2500 }) }),
+    // 전력: 제한 시간 없음 — 켜져 있는 동안 시민 시야가 좁아진다(blackout). 배선판 두 개를 모두 이어야 발전기가 켜진다
+    power: Object.freeze({ roomId: 'power', name: '전력 차단', fixName: '발전기 재가동', fixDesc: '배선판 두 개를 모두 이어 발전기를 켜세요.', type: 'wires', params: Object.freeze({ count: 6, panels: 2 }), timed: false, blackout: true }),
+    // 산소: 제한 시간 안에 못 고치면 마피아 승리. 산소 생성실 전용 미니게임
+    oxygen: Object.freeze({ roomId: 'oxygen', name: '산소 공급 중단', fixName: '산소 공급 재개', fixDesc: '막힌 필터를 모두 뽑고 펌프 압력을 초록 구간에 맞추세요.', type: 'oxygen', params: Object.freeze({ slots: 8, clogged: 3, band: Object.freeze([70, 80]) }), timed: true }),
   }),
+  BLACKOUT_VISION: 0.38, // 정전 중 시민(canSabotage 아님) 시야 배율 — 발전기를 켤 때까지
+  BLACKOUT_MIN_TILES: 2, // 정전 시야 하한(타일)
   INITIAL_MS: 30_000, // 게임 시작 직후 위기 사보타주 대기
   DOOR_CLOSE_MS: 10_000, // 문이 닫혀 있는 시간
   DOOR_COOLDOWN_MS: 60_000, // 같은 문을 다시 닫을 수 있을 때까지(다시 열린 뒤부터, 문마다 따로)
@@ -335,7 +339,7 @@ export const SETTINGS_SCHEMA = Object.freeze({
     type: 'int', default: 15, min: 0, max: 60, step: 5, label: '긴급 회의 초기 쿨타임', unit: '초',
     hint: '게임 시작 직후',
   },
-  sabotageTime: { type: 'int', default: 45, min: 30, max: 90, step: 5, label: '사보타주 제한 시간', unit: '초', hint: '이 안에 못 고치면 마피아 승리' },
+  sabotageTime: { type: 'int', default: 45, min: 30, max: 90, step: 5, label: '산소 제한 시간', unit: '초', hint: '산소 위기를 이 안에 못 고치면 마피아 승리 (정전은 제한 시간 없음)' },
   sabotageCooldown: { type: 'int', default: 90, min: 30, max: 180, step: 10, label: '사보타주 쿨타임', unit: '초', hint: '전력·산소가 함께 쓰는 마피아팀 공용 쿨타임' },
   discussTime: { type: 'int', default: 45, min: 0, max: 180, step: 15, label: '토론 시간', unit: '초', hint: '0 = 바로 투표' },
   voteTime: { type: 'int', default: 30, min: 15, max: 120, step: 15, label: '투표 시간', unit: '초' },

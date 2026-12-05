@@ -8,7 +8,7 @@ import { Lobby } from '../server/lobby.js';
 import { getMissionType } from '../server/missions/index.js';
 import { pickMissions, cancelAllMissionSessions, snapshotProgressForMeeting } from '../server/systems/missions.js';
 import { applyInput } from '../server/systems/movement.js';
-import { fakeClock, quietLog, seededRand, setupRoom } from './_helpers.js';
+import { fakeClock, quietLog, seededRand, setupRoom, answerFor, answerWaitMs } from './_helpers.js';
 
 const TS = WORLD.TILE;
 const START = TIMING.ROLE_REVEAL_COUNTDOWN_MS + TIMING.ROLE_REVEAL_SHOW_MS;
@@ -36,14 +36,6 @@ function playing({ n = 6, settings = {}, roles } = {}) {
 const station = (game, missionId, stepIndex) => game.map.objects.find((o) => o.stationId === `${missionId}:${stepIndex}`);
 const goTo = (game, p, missionId, stepIndex) => { const s = station(game, missionId, stepIndex); p.x = s.x * TS; p.y = s.y * TS; };
 
-/** 공개 퍼즐만 보고 정답을 만든다 (봇과 같은 방식) */
-function answerFor(type, puzzle) {
-  if (type === 'hold') return { held: true };
-  if (type === 'code') return { code: puzzle.code };
-  if (type === 'wires') return { pairs: Array.from({ length: puzzle.count }, (_, i) => [i, puzzle.right.indexOf(i)]) };
-  throw new Error(type);
-}
-
 /** p의 미션 entry 현재 단계를 끝낸다 */
 function solveStep(ctx, p, entry) {
   const { game, clock, last } = ctx;
@@ -52,8 +44,9 @@ function solveStep(ctx, p, entry) {
   assert.equal(r.ok, true, `${entry.missionId} 시작: ${r.reason}`);
   const pz = last(p.id, S2C.MISSION_PUZZLE);
   const step = getMission(entry.missionId).steps[entry.stepIndex];
-  clock.advance(getMissionType(step.type).minMs(step.params) + 1);
-  return game.submitMission(p.id, { answer: answerFor(pz.type, pz.puzzle) });
+  const answer = answerFor(pz.type, pz.puzzle);
+  clock.advance(answerWaitMs(answer, getMissionType(step.type).minMs(step.params)));
+  return game.submitMission(p.id, { answer });
 }
 
 function solveAll(ctx, p) {
@@ -94,7 +87,7 @@ test('배정: 풀보다 많이 요구하면 풀 크기로 보정', () => {
 
 /* ───────── 타입 verify ───────── */
 
-test('타입 verify: hold / wires / code — 정답 통과, 오답 거부, 너무 빠르면 거부', () => {
+test('타입 verify: hold / wires(판 1·2) / switches / levers / calibrate / oxygen — 정답 통과, 오답 거부, 너무 빠르면 거부', () => {
   const rand = seededRand(3);
   const hold = getMissionType('hold');
   const hp = { durationMs: 5000 };
@@ -114,13 +107,48 @@ test('타입 verify: hold / wires / code — 정답 통과, 오답 거부, 너�
   assert.equal(wires.verify(w.secret, { pairs: [[0, 0]] }, 1600, wp), false);
   assert.equal(wires.verify(w.secret, good, 1400, wp), false, '1.5초 미만');
 
-  const code = getMissionType('code');
-  const cp = { length: 5, hideAfterMs: 3000 };
-  const c = code.generate(cp, rand);
-  assert.equal(c.publicPuzzle.code.length, 5);
-  assert.equal(code.verify(c.secret, { code: c.publicPuzzle.code }, 800 + 750, cp), true);
-  assert.equal(code.verify(c.secret, { code: '00000' }, 5000, cp), false);
-  assert.equal(code.verify(c.secret, { code: c.publicPuzzle.code }, 1000, cp), false, '0.8초 + 글자당 150ms 미만');
+  const two = wires.generate({ count: 6, panels: 2 }, rand);
+  assert.equal(two.publicPuzzle.boards.length, 2);
+  const twoGood = answerFor('wires', two.publicPuzzle);
+  assert.equal(wires.verify(two.secret, twoGood, 3100, { count: 6, panels: 2 }), true);
+  assert.equal(wires.verify(two.secret, { pairs: twoGood.boards[0] }, 3100, { count: 6, panels: 2 }), false, '판 하나만');
+  assert.equal(wires.verify(two.secret, twoGood, 2000, { count: 6, panels: 2 }), false, '판 둘이면 3초');
+
+  const sw = getMissionType('switches');
+  const sp = { count: 7 };
+  const swp = sw.generate(sp, rand);
+  assert.ok(swp.publicPuzzle.target.some(Boolean));
+  assert.ok(swp.publicPuzzle.start.filter((v, i) => v !== swp.publicPuzzle.target[i]).length >= 3, '절반 이상 손대야 한다');
+  assert.equal(sw.verify(swp.secret, { on: swp.publicPuzzle.target }, 5000, sp), true);
+  assert.equal(sw.verify(swp.secret, { on: swp.publicPuzzle.start }, 5000, sp), false);
+  assert.equal(sw.verify(swp.secret, { on: swp.publicPuzzle.target }, 1000, sp), false, '너무 빠름');
+
+  const lv = getMissionType('levers');
+  const lp = { count: 4, tolerance: 5 };
+  const lvp = lv.generate(lp, rand);
+  const near = lvp.publicPuzzle.targets.map((t, i) => t + (i % 2 ? 5 : -5));
+  assert.equal(lv.verify(lvp.secret, { values: near }, 5000, lp), true, '허용 오차 경계');
+  assert.equal(lv.verify(lvp.secret, { values: lvp.publicPuzzle.targets.map((t) => t + 6) }, 5000, lp), false);
+  assert.equal(lv.verify(lvp.secret, { values: lvp.publicPuzzle.targets.map(() => NaN) }, 5000, lp), false);
+  assert.equal(lv.verify(lvp.secret, { values: lvp.publicPuzzle.targets }, 1000, lp), false, '너무 빠름');
+
+  const cal = getMissionType('calibrate');
+  const cp = { count: 3, width: 12, periodMs: 1700 };
+  const calp = cal.generate(cp, rand);
+  const taps = answerFor('calibrate', calp.publicPuzzle);
+  assert.equal(cal.verify(calp.secret, taps, taps.taps[2] + 10, cp), true);
+  assert.equal(cal.verify(calp.secret, taps, taps.taps[2] - 500, cp), false, '미래 시각 탭은 거부');
+  assert.equal(cal.verify(calp.secret, { taps: taps.taps.map((t) => t + 425) }, 9000, cp), false, '바늘이 구간 밖일 때');
+  assert.equal(cal.verify(calp.secret, { taps: [taps.taps[1], taps.taps[0], taps.taps[2]] }, 9000, cp), false, '순서');
+
+  const ox = getMissionType('oxygen');
+  const op = { slots: 6, clogged: 2, band: [68, 84] };
+  const oxp = ox.generate(op, rand);
+  assert.equal(oxp.publicPuzzle.clogged.length, 2);
+  assert.equal(ox.verify(oxp.secret, { removed: oxp.publicPuzzle.clogged, pressure: 75 }, 5000, op), true);
+  assert.equal(ox.verify(oxp.secret, { removed: oxp.publicPuzzle.clogged, pressure: 90 }, 5000, op), false, '압력 초과');
+  assert.equal(ox.verify(oxp.secret, { removed: [0, 1, 2, 3, 4, 5], pressure: 75 }, 5000, op), false, '다 뽑기');
+  assert.equal(ox.verify(oxp.secret, { removed: oxp.publicPuzzle.clogged, pressure: 75 }, 1000, op), false, '너무 빠름');
 });
 
 /* ───────── 세션 검증 ───────── */
@@ -261,9 +289,9 @@ test('오답·너무 빠른 제출·거리 이탈', () => {
   goTo(game, c, e.missionId, 0);
   game.startMission(c.id, { missionId: e.missionId });
   const pz = last(c.id, S2C.MISSION_PUZZLE);
-  assert.equal(game.submitMission(c.id, { answer: answerFor(pz.type, pz.puzzle) }).reason, 'tooFast');
+  assert.equal(game.submitMission(c.id, { answer: answerFor(pz.type, pz.puzzle) }).reason, pz.type === 'calibrate' ? 'wrong' : 'tooFast');
   clock.advance(10_000);
-  assert.equal(game.submitMission(c.id, { answer: { code: 'x', pairs: [], held: false } }).reason, 'wrong');
+  assert.equal(game.submitMission(c.id, { answer: { pairs: [], held: false, on: [], values: [], taps: [], removed: [] } }).reason, 'wrong');
   assert.ok(c.missionSession, '오답이면 세션 유지');
   c.x += 3 * TS;
   assert.equal(game.submitMission(c.id, { answer: answerFor(pz.type, pz.puzzle) }).reason, 'range');

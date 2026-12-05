@@ -9,7 +9,7 @@ const CRISIS_ICON = { power: 'bolt', oxygen: 'oxygen' };
 
 /** 남은 ms (스냅샷 사이에도 매끄럽게) */
 export function crisisLeftMs(world, now) {
-  return world.sabotage ? Math.max(0, world.sabotage.leftMs - (now - world.sabotageAt)) : 0;
+  return world.sabotage?.leftMs !== undefined ? Math.max(0, world.sabotage.leftMs - (now - world.sabotageAt)) : 0;
 }
 
 let lastKind = null, lastSec = -1;
@@ -18,7 +18,7 @@ let lastKind = null, lastSec = -1;
 export function updateCrisisHud(world, now, map, playing) {
   const s = playing ? world.sabotage : null;
   show($('hud-sabotage'), !!s);
-  show($('alarm-edge'), !!s);
+  show($('alarm-edge'), !!s && s.leftMs !== undefined); // 화면 가장자리 경보는 제한 시간 위기(산소)만
   if (!s) { lastKind = null; lastSec = -1; return null; }
   const def = SABOTAGE.CRISES[s.kind];
   if (lastKind !== s.kind) {
@@ -28,11 +28,14 @@ export function updateCrisisHud(world, now, map, playing) {
     $('hud-sabotage-where').textContent = map.rooms.find((r) => r.id === def?.roomId)?.name ?? '';
     sfx('alarm');
   }
-  const sec = Math.ceil(crisisLeftMs(world, now) / 1000);
+  // 제한 시간이 없는 위기(정전)는 초 대신 할 일만 — 발전기를 켤 때까지 계속된다
+  const timed = s.leftMs !== undefined;
+  const sec = timed ? Math.ceil(crisisLeftMs(world, now) / 1000) : -2;
   if (sec !== lastSec) {
     lastSec = sec;
-    $('hud-sabotage-time').textContent = String(sec);
-    if (sec <= 10 && sec > 0) sfx('tick');
+    $('hud-sabotage').classList.toggle('is-untimed', !timed);
+    $('hud-sabotage-time').textContent = timed ? String(sec) : '';
+    if (timed && sec <= 10 && sec > 0) sfx('tick');
   }
   return s.kind;
 }

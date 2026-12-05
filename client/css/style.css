@@ -360,11 +360,11 @@ kbd { font-family: inherit; font-size: 0.9em; font-weight: var(--fw-semi); color
   .mission-desc { font-size: var(--fs-12); }
   .mission-body { padding-top: calc(40px + var(--s1)); }
   .mission-close { top: var(--s1); right: var(--s1); }
-  .mg-code { gap: var(--s3); }
-  .mg-hold { gap: var(--s3); }
-  .mg-pad { grid-template-columns: repeat(3, 48px); grid-auto-rows: 40px; }
-  .mg-code-digit, .mg-code-cell { min-width: 26px; min-height: 34px; }
+  .mg-hold, .mg-cal, .mg-o2, .mg-levers { gap: var(--s3); }
   .mg-wires-col { gap: var(--s1); }
+  .mg-lever-track, .mg-o2-gauge { min-height: 120px; }
+  .mg-switch { height: 46px; }
+  .mg-filter { height: 44px; }
 }
 @media (max-height: 360px) { .mg-port { height: 40px; } .mg-tank { min-height: 116px; } }
 /* 터치 기기엔 Esc가 없다 */
@@ -399,25 +399,75 @@ kbd { font-family: inherit; font-size: 0.9em; font-weight: var(--fw-semi); color
 .mg-port.is-wrong { border-color: var(--mafia-line); }
 
 /* code */
-.mg-code { display: flex; gap: var(--s5); align-items: center; }
-.mg-code-left { display: flex; flex-direction: column; gap: var(--s2); }
-.mg-code-show, .mg-code-entry { display: flex; gap: var(--s1); }
-.mg-code-digit, .mg-code-cell { display: grid; place-items: center; width: calc(var(--u) * 4.6); min-width: 30px; height: calc(var(--u) * 6); min-height: 38px; border-radius: var(--radius-sm); font-size: var(--fs-20); font-weight: var(--fw-bold); }
-.mg-code-digit { background: var(--bg-0); border: 1px solid var(--line); color: var(--accent); }
-.mg-code-show.is-hidden .mg-code-digit { color: transparent; }
-.mg-code-show.is-hidden .mg-code-digit::after { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--text-3); }
-.mg-code-cell { border: 1px solid var(--line-strong); background: var(--bg-2); box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.3); }
-.mg-code-cell.is-next { border-color: var(--accent-line); background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--bg-2); }
-.mg-code-entry.is-shake { animation: shake 220ms ease-out; }
-.mg-code-entry.is-shake .mg-code-cell { border-color: var(--mafia); }
-@keyframes shake { 0%, 100% { transform: none; } 25% { transform: translateX(-6px); } 50% { transform: translateX(5px); } 75% { transform: translateX(-3px); } }
-.mg-pad { display: grid; grid-template-columns: repeat(3, 52px); grid-auto-rows: 44px; gap: var(--s1); }
-.mg-key { display: grid; place-items: center; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--sheen), var(--bg-2); box-shadow: var(--gloss); color: var(--text-1); font: inherit; font-size: var(--fs-16); font-weight: var(--fw-semi); cursor: pointer; touch-action: manipulation; }
-.mg-key:active { background: var(--line); box-shadow: none; }
-.mg-key .icon { width: 20px; height: 20px; }
-.mg-key-ok { background: var(--sheen), var(--accent-fill); border-color: var(--accent-line); color: var(--accent-hover); font-size: var(--fs-14); box-shadow: var(--gloss-strong); }
-.mg-key-ok:active { background: var(--accent-fill-hi); }
-@media (prefers-reduced-motion: reduce) { .mg-code-entry.is-shake { animation: none; } }
+@keyframes shake { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+/* 배선판 여러 개(전력 복구): 나란히 */
+.mg-wires-row { display: flex; gap: var(--s4); justify-content: center; width: 100%; }
+.mg-wires-row.is-multi .mg-wires { width: min(50%, max(200px, calc(var(--u) * 36))); padding: var(--s2); border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--sheen), var(--bg-0); box-shadow: var(--gloss); }
+.mg-wires-row.is-multi .mg-port { width: 40px; height: 38px; }
+.mg-wires-row.is-multi .mg-wires-col { gap: var(--s1); }
+.mg-wires.is-complete { opacity: 0.7; }
+
+/* switches — 벽 배전반: 표시등 줄 + 토글 스위치 줄 */
+.mg-breaker { display: flex; flex-direction: column; align-items: center; gap: var(--s3); }
+.mg-switches { display: flex; gap: var(--s2); padding: var(--s3) var(--s4); border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--sheen), var(--bg-0); box-shadow: var(--gloss); }
+.mg-switch-col { display: flex; flex-direction: column; align-items: center; gap: var(--s2); }
+.mg-lamp { width: 14px; height: 14px; border-radius: 50%; border: 1px solid var(--line-strong); background: var(--bg-2); }
+.mg-lamp.is-on { border-color: var(--ok-line); background: var(--ok); box-shadow: 0 0 8px var(--ok-fill); }
+.mg-switch { position: relative; width: 34px; height: 58px; padding: 0; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--bg-2); box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.4); cursor: pointer; touch-action: manipulation; }
+.mg-switch-knob { position: absolute; left: 3px; right: 3px; bottom: 3px; height: 46%; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--sheen), var(--map-prop); box-shadow: var(--gloss-strong); transition: bottom var(--t-fast), background var(--t-fast); }
+.mg-switch.is-on .mg-switch-knob { bottom: calc(54% - 3px); border-color: var(--accent-line); background: var(--sheen), var(--accent-fill-hi); }
+.mg-switch-no { font-size: var(--fs-12); color: var(--text-3); }
+.mg-switch-col.is-match .mg-switch-no { color: var(--ok); }
+.mg-switches.is-complete .mg-switch { border-color: var(--ok-line); }
+
+/* levers — 세로 레버 + 초록 눈금 */
+.mg-levers-box { display: flex; flex-direction: column; align-items: center; gap: var(--s3); }
+.mg-levers { display: flex; gap: var(--s5); padding: var(--s3) var(--s5); border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--sheen), var(--bg-0); box-shadow: var(--gloss); touch-action: none; user-select: none; -webkit-user-select: none; }
+.mg-lever { display: flex; flex-direction: column; align-items: center; gap: var(--s2); }
+.mg-lever-track { position: relative; width: 46px; height: calc(var(--u) * 28); min-height: 150px; cursor: ns-resize; touch-action: none; border-radius: var(--radius); }
+.mg-lever-rail { position: absolute; left: calc(50% - 3px); top: 14px; bottom: 14px; width: 6px; border-radius: 3px; background: var(--bg-2); box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.5); }
+.mg-lever-band { position: absolute; left: 4px; right: 4px; border: 1px solid var(--ok-line); border-radius: var(--radius-sm); background: var(--ok-fill); }
+.mg-lever-knob { position: absolute; left: 2px; right: 2px; height: 18px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--sheen), var(--map-prop); box-shadow: var(--gloss-strong); }
+.mg-lever.is-ok .mg-lever-knob { border-color: var(--ok-line); background: var(--sheen), var(--ok-fill); }
+.mg-lever-led { width: 10px; height: 10px; border-radius: 50%; border: 1px solid var(--line-strong); background: var(--bg-2); }
+.mg-lever.is-ok .mg-lever-led { border-color: var(--ok-line); background: var(--ok); }
+
+/* calibrate — 반원 계기판 + 왕복 바늘 */
+.mg-cal { display: flex; align-items: center; gap: var(--s5); }
+.mg-gauge { width: calc(var(--u) * 40); min-width: 210px; max-width: 360px; height: auto; }
+.mg-gauge-track { fill: none; stroke: var(--bg-0); stroke-width: 12; stroke-linecap: round; }
+.mg-gauge-zone { fill: none; stroke: var(--ok); stroke-width: 12; opacity: 0.85; }
+.mg-gauge-tick { stroke: var(--text-3); stroke-width: 1.5; }
+.mg-gauge-needle { stroke: var(--text-1); stroke-width: 3; stroke-linecap: round; }
+.mg-gauge-needle.is-in { stroke: var(--ok); }
+.mg-gauge-hub { fill: var(--accent); }
+.mg-cal-side { display: flex; flex-direction: column; gap: var(--s3); max-width: calc(var(--u) * 24); }
+.mg-cal-dots { display: flex; gap: var(--s2); }
+.mg-cal-dot { width: 14px; height: 14px; border-radius: 50%; border: 1px solid var(--line-strong); background: var(--bg-0); }
+.mg-cal-dot.is-now { border-color: var(--accent-line); background: var(--accent-soft); }
+.mg-cal-dot.is-done { border-color: var(--ok-line); background: var(--ok); }
+.mg-cal.is-miss .mg-gauge { animation: shake 220ms ease-out; }
+
+/* oxygen — 필터 카트리지 + 압력 펌프 (산소 생성실 전용) */
+.mg-o2 { display: flex; align-items: stretch; gap: var(--s5); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.mg-o2-left, .mg-o2-right { display: flex; flex-direction: column; gap: var(--s3); }
+.mg-filters { display: grid; grid-template-columns: repeat(3, 52px); gap: var(--s2); padding: var(--s3); border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--sheen), var(--bg-0); box-shadow: var(--gloss); }
+.mg-filter { position: relative; height: 60px; padding: 4px; border: 1px solid var(--crew-line); border-radius: var(--radius-sm); background: var(--crew-fill); cursor: pointer; transition: transform var(--t-fast), opacity var(--t-fast); }
+.mg-filter-mesh { display: block; height: 100%; border-radius: 2px; background: repeating-linear-gradient(45deg, var(--glass-line) 0 2px, transparent 2px 6px), repeating-linear-gradient(-45deg, var(--glass-line) 0 2px, transparent 2px 6px); }
+.mg-filter.is-clogged { border-color: var(--line-strong); background: var(--map-prop-dark); }
+.mg-filter.is-clogged .mg-filter-mesh { background: radial-gradient(circle at 30% 35%, var(--void) 0 22%, transparent 24%), radial-gradient(circle at 70% 65%, var(--void) 0 26%, transparent 28%), radial-gradient(circle at 60% 20%, var(--void) 0 14%, transparent 16%), repeating-linear-gradient(45deg, var(--glass-line) 0 2px, transparent 2px 6px); }
+.mg-filter.is-out { opacity: 0.18; transform: translateY(-8px); border-style: dashed; cursor: default; }
+.mg-filter.is-bad { border-color: var(--mafia-line); animation: shake 220ms ease-out; }
+.mg-o2-pump { display: flex; gap: var(--s3); transition: opacity var(--t-fast); }
+.mg-o2-pump.is-locked { opacity: 0.45; }
+.mg-o2-gauge { position: relative; width: 44px; height: calc(var(--u) * 26); min-height: 140px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--bg-0); overflow: hidden; }
+.mg-o2-band { position: absolute; left: 0; right: 0; border-top: 1px solid var(--ok-line); border-bottom: 1px solid var(--ok-line); background: var(--ok-fill); }
+.mg-o2-fill { position: absolute; left: 6px; right: 6px; bottom: 0; height: 0; border-radius: 2px 2px 0 0; background: var(--sheen), var(--crew-line); }
+.mg-o2-fill.is-in { background: var(--sheen), var(--ok); }
+.mg-o2-fill.is-over { background: var(--sheen), var(--alarm-line); }
+.mg-o2-ctl { display: flex; flex-direction: column; justify-content: center; gap: var(--s2); }
+.mg-o2-ctl .mg-hold-btn { min-height: 52px; min-width: 104px; }
+@media (prefers-reduced-motion: reduce) { .mg-cal.is-miss .mg-gauge, .mg-filter.is-bad { animation: none; } .mg-switch-knob, .mg-filter { transition: none; } }
 
 /* ── 연결 배너 / 토스트 ── */
 .conn-banner { position: absolute; left: 0; right: 0; top: 0; display: flex; align-items: center; justify-content: center; gap: var(--s3); padding: calc(var(--s2) + var(--safe-t)) var(--s4) var(--s2); background: var(--sheen), var(--bg-2); border-bottom: 1px solid var(--mafia-line); font-size: var(--fs-14); z-index: 20; }
@@ -652,6 +702,7 @@ kbd { font-family: inherit; font-size: 0.9em; font-weight: var(--fw-semi); color
 .hud-sabotage-icon .icon { width: 18px; height: 18px; }
 #hud-sabotage-time { min-width: 2ch; font-size: var(--fs-20); font-weight: var(--fw-bold); color: var(--alarm); text-align: right; }
 .hud-sabotage-where { font-size: var(--fs-12); color: var(--text-2); font-weight: var(--fw-regular); }
+.hud-sabotage.is-untimed #hud-sabotage-time { display: none; } /* 정전: 제한 시간 없음 */
 /* 화면 가장자리 빨간 경보 — 1초에 한 번(1Hz). 움직임 줄이기 설정이면 깜빡이지 않고 고정 */
 .alarm-edge { position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 0 0 4px var(--alarm-edge), inset 0 0 calc(var(--u) * 12) var(--alarm-soft); animation: alarm-pulse 1s ease-in-out infinite; }
 @keyframes alarm-pulse { 0%, 100% { opacity: 0.35; } 50% { opacity: 1; } }
@@ -683,4 +734,4 @@ kbd { font-family: inherit; font-size: 0.9em; font-weight: var(--fw-semi); color
 .input, .code-box { box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.28); }
 kbd { background: var(--sheen); box-shadow: var(--gloss); }
 /* 위 규칙들이 box-shadow를 쓰므로 키보드 포커스 링이 항상 이기게 다시 적는다 */
-.btn:focus-visible, .icon-btn:focus-visible, .input:focus-visible, .code-box:focus-visible, .seg button:focus-visible, .step:focus-visible, .color-swatch:focus-visible, .act-btn:focus-visible, .meeting-card:focus-visible, .mg-key:focus-visible, .mg-port:focus-visible, .sab-btn:focus-visible { outline: none; box-shadow: var(--focus); }
+.btn:focus-visible, .icon-btn:focus-visible, .input:focus-visible, .code-box:focus-visible, .seg button:focus-visible, .step:focus-visible, .color-swatch:focus-visible, .act-btn:focus-visible, .meeting-card:focus-visible, .mg-port:focus-visible, .mg-switch:focus-visible, .mg-lever-track:focus-visible, .mg-filter:focus-visible, .sab-btn:focus-visible { outline: none; box-shadow: var(--focus); }

@@ -185,7 +185,8 @@ export function submitMission(game, playerId, { answer } = {}) {
     return { ok: false, reason: 'range', closed: true };
   }
   const type = getMissionType(s.type);
-  if (!type.check(s.secret, answer)) return { ok: false, reason: 'wrong' }; // 같은 세션에서 재시도(코드 유지)
+  if (type.plausible && !type.plausible(answer, now - s.startedAt)) return { ok: false, reason: 'wrong' };
+  if (!type.check(s.secret, answer)) return { ok: false, reason: 'wrong' }; // 같은 세션에서 재시도(퍼즐 유지)
   if (now - s.startedAt < type.minMs(s.params)) return { ok: false, reason: 'tooFast' };
 
   if (s.fix) {

@@ -5,7 +5,7 @@
 //   MEETING_RESULT ──RESULT_SHOW_MS──▶ checkGameEnd ? GAME_OVER : PLAYING(시체 정리·허브 복귀·킬 쿨타임·긴급 쿨타임)
 //
 // 직업 ID로 분기하지 않는다: 투표 가중치는 직업 voteWeight, 이벤트는 훅(onMeetingStart/onVoteCast/onVoteResolved).
-import { crisisActive } from './sabotage.js';
+import { crisisBlocksEmergency } from './sabotage.js';
 import { PHASE, WORLD, MEETING_CAUSE, REPORT_RANGE_TILES, TIMING } from '../../shared/constants.js';
 import { hasLineOfSight } from '../../shared/physics.js';
 import { callRoleHook } from '../roles/index.js';
@@ -47,7 +47,7 @@ export function callEmergency(game, playerId) {
   if (p.vent) return { ok: false, reason: 'vent' };
   const e = game.map.emergency;
   if (Math.hypot(e.x * WORLD.TILE - p.x, e.y * WORLD.TILE - p.y) > WORLD.INTERACT_EMERGENCY_TILES * WORLD.TILE) return { ok: false, reason: 'range' };
-  if (crisisActive(game)) return { ok: false, reason: 'sabotage' }; // 사보타주 위기 중엔 긴급 버튼 불가(신고는 가능)
+  if (crisisBlocksEmergency(game)) return { ok: false, reason: 'sabotage' }; // 제한 시간 위기(산소) 중엔 긴급 버튼 불가(신고는 가능). 정전은 가능
   if (!canCallEmergency(game, now)) return { ok: false, reason: 'cooldown', remainingMs: emergencyRemainingMs(game, now) };
   return game.callMeeting(MEETING_CAUSE.EMERGENCY, playerId);
 }

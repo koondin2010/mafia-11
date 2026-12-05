@@ -6,9 +6,12 @@
 //   verify(secret, answer, elapsedMs, params) → boolean  check && elapsedMs ≥ minMs
 import hold from './types/hold.js';
 import wires from './types/wires.js';
-import code from './types/code.js';
+import switches from './types/switches.js';
+import levers from './types/levers.js';
+import calibrate from './types/calibrate.js';
+import oxygen from './types/oxygen.js';
 
-const TYPES = new Map([hold, wires, code].map((t) => [t.id, t]));
+const TYPES = new Map([hold, wires, switches, levers, calibrate, oxygen].map((t) => [t.id, t]));
 
 export function getMissionType(id) {
   const t = TYPES.get(id);

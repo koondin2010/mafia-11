@@ -17,6 +17,7 @@
 import WebSocket from 'ws';
 import { C2S, S2C, PHASE, WORLD, DEFAULT_MAP_ID, abilityRangeTiles, sabotageFixId } from '../shared/constants.js';
 import { makeGrid } from '../shared/physics.js';
+import { needleAt } from '../shared/needle.js';
 
 const argv = process.argv.slice(2);
 const flag = (k) => argv.includes(`--${k}`);
@@ -83,8 +84,23 @@ function findPath(map, fx, fy, tx, ty, ghost) {
 /** 공개 퍼즐로 답 만들기 (실제 사람이 화면을 보고 푸는 것과 같은 정보) */
 function solvePuzzle(type, pz) {
   if (type === 'hold') return { answer: { held: true }, waitMs: pz.durationMs + 150 };
-  if (type === 'wires') return { answer: { pairs: Array.from({ length: pz.count }, (_, i) => [i, pz.right.indexOf(i)]) }, waitMs: 1700 + pz.count * 120 };
-  if (type === 'code') return { answer: { code: pz.code }, waitMs: 900 + pz.length * 200 };
+  if (type === 'wires') {
+    const boards = (pz.boards ?? [pz.right]).map((right) => Array.from({ length: pz.count }, (_, i) => [i, right.indexOf(i)]));
+    return { answer: boards.length > 1 ? { boards } : { pairs: boards[0] }, waitMs: (1700 + pz.count * 120) * boards.length };
+  }
+  if (type === 'switches') return { answer: { on: pz.target.slice() }, waitMs: 900 + pz.count * 220 };
+  if (type === 'levers') return { answer: { values: pz.targets.slice() }, waitMs: 600 + pz.count * 650 };
+  if (type === 'oxygen') return { answer: { removed: pz.clogged.slice(), pressure: (pz.band[0] + pz.band[1]) / 2 }, waitMs: 1600 + pz.clogged.length * 400 };
+  if (type === 'calibrate') {
+    // 구간마다 바늘이 구간 한가운데를 지나는 첫 시각(앞 탭 + 400ms 이후)을 찾는다
+    const taps = [];
+    let t = 500;
+    for (const z of pz.zones) {
+      while (Math.abs(needleAt(t, pz.periodMs, pz.phase) - z.c) > 0.4) t += 1;
+      taps.push(t); t += 400;
+    }
+    return { answer: { taps }, waitMs: taps[taps.length - 1] + 150 };
+  }
   return null;
 }
 

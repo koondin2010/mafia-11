@@ -1,7 +1,7 @@
 // 레이아웃 데이터 → 런타임 맵(타일 그리드, 방 룩업, 오브젝트, 스폰).
 // 모든 좌표는 타일 단위(소수 가능). 물리 계산은 px(= 타일 × TILE)로 변환해서 쓴다.
 import { WORLD, SABOTAGE } from '../../shared/constants.js';
-import { LOCATIONS, allSteps } from '../../shared/theme.js';
+import { LOCATIONS, MINIGAME_TYPES, allSteps } from '../../shared/theme.js';
 
 export const T = Object.freeze({ VOID: 0, WALL: 1, ROOM: 2, HALL: 3, PROP: 4 });
 
@@ -126,9 +126,12 @@ export function buildMap(layout, { maxPlayers = 15 } = {}) {
       const st = steps.get(stationId);
       if (!st) { problems.push(`${r.id}: theme.js에 없는 미션 단계 지점 ${stationId}`); continue; }
       if (st.roomId !== r.id) problems.push(`${stationId}: ${st.roomId} 단계인데 ${r.id}에 배치됨`);
+      const ax = r.rect.x + sx, ay = r.rect.y + sy;
+      // 벽걸이 유형이고 바로 위가 벽이면 벽 패널로 그린다(표시 전용)
+      const wall = !!MINIGAME_TYPES[st.type]?.wall && ay > 0 && tiles[at(ax, ay - 1)] === T.WALL;
       objects.push({
         id: `station:${stationId}`, type: 'mission', stationId, missionId: st.missionId, stepIndex: st.stepIndex, stepType: st.type,
-        x: r.rect.x + sx + 0.5, y: r.rect.y + sy + 0.5, roomId: r.id,
+        x: ax + 0.5, y: ay + 0.5, roomId: r.id, wall,
       });
     }
   }
@@ -220,7 +223,7 @@ export function serializeMap(map) {
     props: map.props,
     objects: map.objects,
     // 미션 단계 지점(정적 맵 데이터 — 누구에게 배정됐는지는 없다)
-    stations: map.objects.filter((o) => o.type === 'mission').map((o) => ({ stationId: o.stationId, missionId: o.missionId, stepIndex: o.stepIndex, type: o.stepType, x: o.x, y: o.y, roomId: o.roomId })),
+    stations: map.objects.filter((o) => o.type === 'mission').map((o) => ({ stationId: o.stationId, missionId: o.missionId, stepIndex: o.stepIndex, type: o.stepType, x: o.x, y: o.y, roomId: o.roomId, wall: o.wall })),
     vents: map.vents.map(({ id, x, y, roomId, links }) => ({ id, x, y, roomId, links })),
     doors: map.doors.map(({ id, roomId, tiles, x, y }) => ({ id, roomId, tiles, x, y })), // 문 사보타주 출입구(정적 데이터)
     emergency: map.emergency,

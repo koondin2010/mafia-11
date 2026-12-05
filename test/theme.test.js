@@ -18,16 +18,19 @@ test('미션: 단계 구조 · 장소/유형/params 범위 · 장소당 1~3개 �
       assert.ok(MINIGAME_TYPES[s.type], m.id);
       if (s.type === 'hold') assert.ok(s.params.durationMs >= 6000 && s.params.durationMs <= 12000, m.id);
       if (s.type === 'wires') assert.ok(s.params.count >= 5 && s.params.count <= 6, m.id);
-      if (s.type === 'code') {
-        assert.ok(s.params.length >= 5 && s.params.length <= 6, m.id);
-        assert.ok(s.params.hideAfterMs === null || (s.params.hideAfterMs >= 2500 && s.params.hideAfterMs <= 4000), m.id);
-      }
+      if (s.type === 'switches') assert.ok(s.params.count >= 6 && s.params.count <= 8, m.id);
+      if (s.type === 'levers') assert.ok(s.params.count >= 3 && s.params.count <= 4 && s.params.tolerance >= 4 && s.params.tolerance <= 7, m.id);
+      if (s.type === 'calibrate') assert.ok(s.params.count === 3 && s.params.width >= 10 && s.params.width <= 14 && s.params.periodMs >= 1400 && s.params.periodMs <= 1900, m.id);
+      if (s.type === 'oxygen') assert.equal(s.roomId, 'oxygen', '산소 재가압은 산소 생성실 전용');
     }
   }
   const multi = MISSIONS.filter((m) => m.steps.length >= 2);
   assert.ok(multi.length >= 3);
   for (const m of multi) assert.equal(new Set(m.steps.map((s) => s.roomId)).size, m.steps.length, `${m.id}: 단계마다 다른 방`);
   assert.ok(allSteps().length >= 25);
+  // 미니게임이 골고루: 유형마다 하나 이상, 숫자 입력(code)은 없다
+  for (const t of Object.keys(MINIGAME_TYPES)) assert.ok(allSteps().some((s) => s.type === t), t);
+  assert.equal(MINIGAME_TYPES.code, undefined);
   for (const l of LOCATIONS) {
     const n = missionsAt(l.id).length;
     assert.ok(n >= 1 && n <= 3, `${l.id}: ${n}`);

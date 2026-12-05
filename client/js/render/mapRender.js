@@ -193,49 +193,113 @@ function drawHub(g, map, ts, C) {
 
 /**
  * 미션 스테이션 — 매 프레임 그린다(상태가 바뀌므로 청크 캐시에 넣지 않음).
- * 모양은 단계 유형별: hold = 탱크·밸브 콘솔, wires = 배선 패널, code = 키패드 단말기.
+ * 모양은 미니게임 유형별로 달라서 한눈에 무슨 미션인지 보인다:
+ *   hold = 탱크·밸브 콘솔 · wires = 배선 패널 · switches = 배전반(토글 줄) · levers = 레버 콘솔
+ *   calibrate = 반원 계기판 · oxygen = 필터 카트리지 랙(산소 생성실 전용)
+ * st.wall(벽걸이: 배선·배전반이 위쪽 벽 바로 아래에 있을 때)이면 위 벽 타일에 걸린 패널로 그린다.
  * status: 'idle'(어둡게 + 작은 불) | 'active'(내 현재 단계: 앰버 느린 깜빡임 + 외곽선) | 'done'(내가 끝낸 단계: --ok 불)
  * ★ 상태는 "나" 기준으로만 정해진다. 다른 사람의 완료 여부는 그리지 않는다.
  */
 export function drawStation(g, st, ts, status, time, C = colors()) {
   const x = st.x * ts, y = st.y * ts, s = ts * 0.82, h = s / 2;
   const dim = status === 'idle';
+  // 몸체 상자(스테이션 중심 기준): 바닥 콘솔은 타일 안, 벽걸이는 위 벽 타일에 걸쳐 아래로 살짝 나온다
+  const bx = -h, bw = s;
+  const by = st.wall ? -ts * 1.36 : -h, bh = st.wall ? ts * 1.02 : s;
   g.save();
   g.translate(x, y);
-  // 몸체
-  g.fillStyle = C.mapPropDark; g.strokeStyle = C.mapPropEdge; g.lineWidth = 2;
-  g.fillRect(-h, -h, s, s); g.strokeRect(-h, -h, s, s);
-  if (st.type === 'hold') {
-    // 세로 탱크 + 밸브 바퀴
-    g.fillStyle = C.mapGlass; g.fillRect(-h + 4, -h + 4, s * 0.38, s - 8);
-    g.fillStyle = C.mapLiquid; g.globalAlpha = dim ? 0.45 : 0.85;
-    g.fillRect(-h + 4, -h + 4 + (s - 8) * 0.45, s * 0.38, (s - 8) * 0.55); g.globalAlpha = 1;
-    const vx = h - s * 0.28, vy = -h + s * 0.32, vr = s * 0.17;
-    g.strokeStyle = C.mapPropEdge; g.lineWidth = 2;
-    g.beginPath(); g.arc(vx, vy, vr, 0, Math.PI * 2); g.moveTo(vx - vr, vy); g.lineTo(vx + vr, vy); g.moveTo(vx, vy - vr); g.lineTo(vx, vy + vr); g.stroke();
-  } else if (st.type === 'wires') {
-    // 배선 패널: 단자 두 줄 + 색 선 세 가닥
-    g.fillStyle = C.mapGlass; g.fillRect(-h + 4, -h + 4, s - 8, s * 0.58);
-    const wc = [C.wire1, C.wire2, C.wire3];
-    g.lineWidth = 2; g.globalAlpha = dim ? 0.55 : 1;
-    for (let i = 0; i < 3; i++) {
-      const yy = -h + 8 + i * (s * 0.16);
-      g.strokeStyle = wc[i]; g.beginPath(); g.moveTo(-h + 7, yy); g.lineTo(h - 7, -h + 8 + ((i + 1) % 3) * (s * 0.16)); g.stroke();
-    }
-    g.globalAlpha = 1;
-  } else {
-    // 키패드 단말기: 화면 + 3×3 버튼
-    g.fillStyle = C.mapGlass; g.fillRect(-h + 4, -h + 4, s - 8, s * 0.26);
-    g.fillStyle = C.mapPropEdge;
-    const k = (s - 14) / 3;
-    for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) g.fillRect(-h + 5 + c * (k + 2), -h + 6 + s * 0.26 + r * (k * 0.62 + 1.5), k - 1, k * 0.55);
+  if (st.wall) { // 벽에서 바닥으로 떨어지는 그림자 한 줄
+    g.fillStyle = C.mapDecoDark; g.fillRect(bx + 2, by + bh, bw - 4, 4);
   }
-  // 상태 표시등 (오른쪽 아래)
-  const lx = h - 6, ly = h - 6;
+  g.fillStyle = C.mapPropDark; g.strokeStyle = C.mapPropEdge; g.lineWidth = 2;
+  g.fillRect(bx, by, bw, bh); g.strokeRect(bx, by, bw, bh);
+  g.globalAlpha = dim ? 0.6 : 1;
+  const ix = bx + 4, iy = by + 4, iw = bw - 8, ih = bh - 8; // 안쪽
+  switch (st.type) {
+    case 'hold': { // 세로 탱크 + 밸브 바퀴
+      g.fillStyle = C.mapGlass; g.fillRect(ix, iy, iw * 0.42, ih);
+      g.fillStyle = C.mapLiquid; g.globalAlpha = dim ? 0.45 : 0.85;
+      g.fillRect(ix, iy + ih * 0.45, iw * 0.42, ih * 0.55); g.globalAlpha = dim ? 0.6 : 1;
+      const vx = ix + iw * 0.74, vy = iy + ih * 0.32, vr = s * 0.17;
+      g.strokeStyle = C.mapPropEdge; g.lineWidth = 2;
+      g.beginPath(); g.arc(vx, vy, vr, 0, Math.PI * 2); g.moveTo(vx - vr, vy); g.lineTo(vx + vr, vy); g.moveTo(vx, vy - vr); g.lineTo(vx, vy + vr); g.stroke();
+      break;
+    }
+    case 'wires': { // 배선 패널: 양옆 단자 + 엇갈린 색 선 세 가닥
+      g.fillStyle = C.mapGlass; g.fillRect(ix, iy, iw, ih * 0.72);
+      const wc = [C.wire1, C.wire2, C.wire3];
+      g.lineWidth = 2.2;
+      for (let i = 0; i < 3; i++) {
+        const y0 = iy + 4 + i * (ih * 0.22), y1 = iy + 4 + ((i + 1) % 3) * (ih * 0.22);
+        g.strokeStyle = wc[i]; g.beginPath(); g.moveTo(ix + 3, y0); g.bezierCurveTo(ix + iw * 0.5, y0, ix + iw * 0.5, y1, ix + iw - 3, y1); g.stroke();
+        g.fillStyle = wc[i]; g.fillRect(ix, y0 - 1.5, 3, 3); g.fillRect(ix + iw - 3, y1 - 1.5, 3, 3);
+      }
+      if (st.wall) { // 아래로 늘어진 굵은 케이블
+        g.strokeStyle = C.mapPropEdge; g.lineWidth = 2;
+        g.beginPath(); g.moveTo(ix + iw * 0.3, iy + ih * 0.72); g.quadraticCurveTo(ix + iw * 0.35, iy + ih, ix + iw * 0.5, iy + ih * 0.9); g.stroke();
+      }
+      break;
+    }
+    case 'switches': { // 배전반: 위 표시등 줄 + 아래 토글 줄(위·아래 번갈아)
+      const n = 4, cw = iw / n;
+      for (let i = 0; i < n; i++) {
+        const cx = ix + cw * (i + 0.5);
+        g.fillStyle = i % 3 === 0 ? C.ok : C.text3;
+        g.beginPath(); g.arc(cx, iy + 3, 2, 0, Math.PI * 2); g.fill();
+        g.fillStyle = C.mapGlass; g.fillRect(cx - cw * 0.28, iy + 8, cw * 0.56, ih - 12);
+        const up = (i * 5 + 1) % 3 !== 0;
+        g.fillStyle = up ? C.accent : C.mapPropEdge;
+        g.fillRect(cx - cw * 0.28 + 1, up ? iy + 9 : iy + 8 + (ih - 12) * 0.52, cw * 0.56 - 2, (ih - 12) * 0.46);
+      }
+      break;
+    }
+    case 'levers': { // 레버 콘솔: 세로 홈 3개 + 높이가 다른 손잡이 + 초록 눈금
+      const n = 3, cw = iw / n;
+      for (let i = 0; i < n; i++) {
+        const cx = ix + cw * (i + 0.5);
+        g.fillStyle = C.mapGlass; g.fillRect(cx - 2, iy + 2, 4, ih - 4);
+        g.fillStyle = C.ok; g.globalAlpha = (dim ? 0.6 : 1) * 0.55; g.fillRect(cx - cw * 0.36, iy + ih * (0.2 + i * 0.18), cw * 0.72, 3); g.globalAlpha = dim ? 0.6 : 1;
+        const ky = iy + ih * [0.62, 0.28, 0.5][i];
+        g.fillStyle = C.mapPropEdge; g.fillRect(cx - cw * 0.34, ky - 3, cw * 0.68, 6);
+        g.fillStyle = C.accent; g.fillRect(cx - cw * 0.34, ky - 3, cw * 0.68, 2);
+      }
+      break;
+    }
+    case 'calibrate': { // 반원 계기판 + 초록 구간 + 바늘(내 단계일 땐 천천히 왕복)
+      const cx = 0, cy = iy + ih * 0.78, r = iw * 0.44;
+      g.lineWidth = 4; g.strokeStyle = C.mapGlass;
+      g.beginPath(); g.arc(cx, cy, r, Math.PI, 0); g.stroke();
+      g.strokeStyle = C.ok; g.beginPath(); g.arc(cx, cy, r, Math.PI * 1.55, Math.PI * 1.75); g.stroke();
+      const swing = status === 'active' ? 0.5 + 0.5 * Math.sin(time * 2.2) : 0.3;
+      const a = Math.PI + swing * Math.PI;
+      g.strokeStyle = C.text1; g.lineWidth = 2;
+      g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + Math.cos(a) * r * 0.9, cy + Math.sin(a) * r * 0.9); g.stroke();
+      g.fillStyle = C.accent; g.beginPath(); g.arc(cx, cy, 2.5, 0, Math.PI * 2); g.fill();
+      break;
+    }
+    case 'oxygen': { // 필터 카트리지 랙 2×3 (그을린 칸 둘) + 위쪽 압력 막대
+      g.fillStyle = C.mapGlass; g.fillRect(ix, iy, iw, ih * 0.16);
+      g.fillStyle = C.mapLiquid; g.fillRect(ix, iy, iw * 0.6, ih * 0.16);
+      const cw = iw / 3, chh = (ih * 0.8) / 2;
+      for (let r = 0; r < 2; r++) for (let c = 0; c < 3; c++) {
+        const fx = ix + c * cw + 1, fy = iy + ih * 0.22 + r * chh;
+        const bad = (r * 3 + c) % 4 === 1;
+        g.fillStyle = bad ? C.void : C.mapLiquid; g.globalAlpha = (dim ? 0.6 : 1) * (bad ? 0.9 : 0.55);
+        g.fillRect(fx, fy, cw - 2, chh - 2); g.globalAlpha = dim ? 0.6 : 1;
+        g.strokeStyle = C.mapPropEdge; g.lineWidth = 1; g.strokeRect(fx, fy, cw - 2, chh - 2);
+      }
+      break;
+    }
+    default:
+      g.fillStyle = C.mapGlass; g.fillRect(ix, iy, iw, ih);
+  }
+  g.globalAlpha = 1;
+  // 상태 표시등 (몸체 오른쪽 아래)
+  const lx = bx + bw - 6, ly = by + bh - 6;
   if (status === 'active') {
     const blink = 0.55 + 0.45 * Math.sin(time * Math.PI * 1.25); // 약 1.6초 주기
     g.strokeStyle = C.accent; g.lineWidth = 2; g.globalAlpha = 0.5 + 0.5 * blink;
-    g.strokeRect(-h - 3, -h - 3, s + 6, s + 6);
+    g.strokeRect(bx - 3, by - 3, bw + 6, bh + 6);
     g.fillStyle = C.accent; g.globalAlpha = 0.35 + 0.65 * blink;
     g.beginPath(); g.arc(lx, ly, 3.6, 0, Math.PI * 2); g.fill();
   } else {

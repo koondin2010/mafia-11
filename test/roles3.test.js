@@ -6,7 +6,7 @@ import { getMission } from '../shared/theme.js';
 import { Game } from '../server/game.js';
 import { getMissionType } from '../server/missions/index.js';
 import { serializeRole, getRole, assignRoles } from '../server/roles/index.js';
-import { fakeClock, quietLog, seededRand } from './_helpers.js';
+import { fakeClock, quietLog, seededRand, answerFor, answerWaitMs } from './_helpers.js';
 
 const TS = WORLD.TILE;
 const START = TIMING.ROLE_REVEAL_COUNTDOWN_MS + TIMING.ROLE_REVEAL_SHOW_MS;
@@ -106,8 +106,8 @@ test('스파이: 가짜 미션 +2 · 처음엔 킬 잠김 · 가짜 미션을 �
       assert.equal(game.startMission(s.id, { missionId: e.missionId }).ok, true);
       const pz = last(s.id, (m) => m.t === S2C.MISSION_PUZZLE);
       const step = getMission(e.missionId).steps[e.stepIndex];
-      clock.advance(getMissionType(step.type).minMs(step.params) + 1);
-      const ans = pz.type === 'hold' ? { held: true } : pz.type === 'code' ? { code: pz.puzzle.code } : { pairs: Array.from({ length: pz.puzzle.count }, (_, i) => [i, pz.puzzle.right.indexOf(i)]) };
+      const ans = answerFor(pz.type, pz.puzzle);
+      clock.advance(answerWaitMs(ans, getMissionType(step.type).minMs(step.params)));
       assert.equal(game.submitMission(s.id, { answer: ans }).ok, true);
     }
   }

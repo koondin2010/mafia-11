@@ -68,7 +68,7 @@ export default {
         { kind: 'plant', x: 1, y: 3, w: 1, h: 1, solid: true },
         { kind: 'pipe', x: 1, y: 9, w: 6, h: 1 },
       ],
-      stations: { 'power_reroute:0': [5, 5] },
+      stations: { 'power_reroute:0': [5, 0] },
       sabotage: { power: [10, 3] }, // 사보타주 수리 지점(전력 복구)
     },
     {
@@ -83,7 +83,7 @@ export default {
         { kind: 'plant', x: 12, y: 1, w: 1, h: 1, solid: true },
         { kind: 'plant', x: 1, y: 10, w: 1, h: 1, solid: true },
       ],
-      stations: { 'water_recycle:0': [7, 5], 'galley_ration:0': [6, 9] },
+      stations: { 'water_recycle:0': [7, 5], 'galley_ration:0': [3, 0] },
     },
     {
       id: 'comms', rect: { x: 61, y: 4, w: 10, h: 10 }, cut: 2, tint: '#4A9AC2',
@@ -93,7 +93,7 @@ export default {
         { kind: 'console', x: 6, y: 1, w: 3, h: 1, solid: true },
         { kind: 'crate', x: 7, y: 7, w: 1, h: 1, solid: true, color: 'blue' },
       ],
-      stations: { 'antenna_align:0': [5, 5], 'route_update:1': [2, 6] },
+      stations: { 'antenna_align:0': [5, 5], 'route_update:1': [2, 0] },
     },
     {
       id: 'lounge', rect: { x: 72, y: 11, w: 13, h: 9 }, cut: 3, tint: '#6A7FD0',
@@ -120,7 +120,7 @@ export default {
         { kind: 'barrel', x: 6, y: 14, w: 1, h: 1, solid: true },
         { kind: 'barrel', x: 7, y: 14, w: 1, h: 1, solid: true },
       ],
-      stations: { 'thruster_tune:0': [8, 8], 'fuel_transfer:1': [10, 3] },
+      stations: { 'thruster_tune:0': [7, 0], 'fuel_transfer:1': [4, 0] },
     },
     {
       id: 'security', rect: { x: 21, y: 26, w: 12, h: 12 }, cut: 2, tint: '#8A5AC2',
@@ -144,7 +144,7 @@ export default {
         { kind: 'plant', x: 2, y: 12, w: 1, h: 1, solid: true },
         { kind: 'crate', x: 16, y: 1, w: 1, h: 1, solid: true, color: 'orange' },
       ],
-      stations: { 'hub_diagnostics:0': [15, 4] },
+      stations: { 'hub_diagnostics:0': [15, 0] },
     },
     {
       id: 'bridge', rect: { x: 78, y: 25, w: 16, h: 14 }, cut: 5, tint: '#4AB0C2',
@@ -155,7 +155,7 @@ export default {
         { kind: 'table', x: 7, y: 6, w: 2, h: 2, solid: true },
         { kind: 'plant', x: 12, y: 11, w: 1, h: 1, solid: true },
       ],
-      stations: { 'nav_upload:0': [10, 3], 'helm_wiring:0': [10, 10], 'route_update:0': [4, 10] },
+      stations: { 'nav_upload:0': [10, 0], 'helm_wiring:0': [7, 0], 'route_update:0': [4, 10] },
     },
 
     /* ── 아래 ── */
@@ -195,7 +195,7 @@ export default {
         { kind: 'crate', x: 3, y: 10, w: 2, h: 2, solid: true, color: 'orange' },
         { kind: 'barrel', x: 15, y: 1, w: 1, h: 1, solid: true },
       ],
-      stations: { 'cargo_secure:0': [9, 4], 'sample_storage:1': [10, 7] },
+      stations: { 'cargo_secure:0': [6, 0], 'sample_storage:1': [10, 7] },
     },
     {
       id: 'medbay', rect: { x: 59, y: 44, w: 12, h: 10 }, cut: 2, tint: '#4AC2A8',
@@ -206,7 +206,7 @@ export default {
         { kind: 'console', x: 9, y: 6, w: 2, h: 2, solid: true },
         { kind: 'plant', x: 10, y: 1, w: 1, h: 1, solid: true },
       ],
-      stations: { 'sample_analyze:0': [5, 6], 'sample_storage:0': [2, 7] },
+      stations: { 'sample_analyze:0': [5, 0], 'sample_storage:0': [2, 7] },
     },
     {
       id: 'armory', rect: { x: 74, y: 42, w: 11, h: 10 }, cut: 2, tint: '#C24A6A',
@@ -251,7 +251,7 @@ export default {
   ],
 
   // 문 사보타주: 이 방들의 출입구(복도와 맞닿은 복도 타일 한 줄)가 문이 된다. buildMap이 자동으로 찾는다
-  doorRooms: ['galley', 'security', 'cargo', 'medbay', 'engine', 'armory'],
+  doorRooms: ['galley', 'cargo', 'armory'], // 문 8개 — 많으면 복잡해서 세 방만
 
   corridors: [
     // 허브 직결

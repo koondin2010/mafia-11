@@ -12,7 +12,7 @@
 import { EventEmitter } from 'node:events';
 import { performance } from 'node:perf_hooks';
 import { metrics } from './log.js';
-import { PHASE, PHASE_TRANSITIONS, TIMING, MEETING_CAUSE, WORLD, DEFAULT_MAP_ID, S2C, SHOT } from '../shared/constants.js';
+import { PHASE, PHASE_TRANSITIONS, TIMING, MEETING_CAUSE, WORLD, DEFAULT_MAP_ID, S2C, SHOT, SABOTAGE } from '../shared/constants.js';
 import { makeGrid } from '../shared/physics.js';
 import { getMap } from './map/index.js';
 import { applyInput, stepMovement, placeAtSpawns, initMovementState } from './systems/movement.js';
@@ -22,7 +22,7 @@ import { assignRoles, getRole, callRoleHook } from './roles/index.js';
 import { initEmergency, onMeetingEnded, canCallEmergency, canReportBody, emergencyRemainingMs } from './emergency.js';
 import { checkWin, countAliveByCamp, countTotalByCamp } from './systems/winCheck.js';
 import { initAbilityCooldowns, useAbility, cooldownRemaining, resetAbilityCooldowns, usesLeft, pauseCooldowns, resumeCooldowns, unlockAbility } from './systems/abilities.js';
-import { initSabotage, tickSabotage, cancelSabotageForMeeting, afterMeetingSabotage, sabotageSnapshot, requestSabotage } from './systems/sabotage.js';
+import { initSabotage, tickSabotage, cancelSabotageForMeeting, afterMeetingSabotage, sabotageSnapshot, requestSabotage, blackoutVisionMul } from './systems/sabotage.js';
 import { clearMarks, markVisibleTo, isMuted } from './systems/marks.js';
 import { performKill, clearBodies } from './systems/kill.js';
 import { reportBody, callEmergency, beginMeeting, castVote, checkAllVoted, resolveMeeting, publicResult, requestSkipDiscuss, checkDiscussSkip, emitDiscussSkip } from './systems/meeting.js';
@@ -485,7 +485,9 @@ export class Game extends EventEmitter {
     const now = this.now();
     const ghostView = !viewer.alive;
     const role = this.getRoleOf(viewer);
-    const radius = role ? visionRadiusTiles(role, this.settings) : 0;
+    const baseRadius = role ? visionRadiusTiles(role, this.settings) : 0;
+    const dim = blackoutVisionMul(this, viewer); // 정전: 시민 시야만 줄어든다
+    const radius = dim < 1 ? Math.max(SABOTAGE.BLACKOUT_MIN_TILES, baseRadius * dim) : baseRadius;
     const others = [];
     for (const p of this.players.values()) {
       // 연결이 끊긴 사람도 평소와 똑같이 보인다(그 자리에 멈춰 있을 뿐) — 끊김 여부는 정보로 새지 않는다

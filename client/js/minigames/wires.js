@@ -26,11 +26,8 @@ function port(colorIdx, side) {
   return b;
 }
 
-export default {
-  id: 'wires',
-  mount(container, puzzle, api) {
-    const n = puzzle.count;
-    const right = puzzle.right; // right[j] = 오른쪽 j번 단자의 색 번호
+/** 배선판 하나. 다 이으면 onDone(pairs). 반환 { destroy, reset, done } */
+function wireBoard(container, n, right, onDone) {
     const board = document.createElement('div');
     board.className = 'mg-wires';
     const svg = document.createElementNS(NS, 'svg');
@@ -47,7 +44,6 @@ export default {
     let drag = null; // { i, pointerId, x, y, moved }
     let selected = null; // 탭-탭 모드에서 고른 왼쪽 단자
     let sent = false;
-
     const center = (elx, side) => {
       const b = localRect(board), r = localRect(elx);
       return { x: (side === 'l' ? r.x + r.w : r.x) - b.x, y: r.y + r.h / 2 - b.y };
@@ -79,7 +75,7 @@ export default {
         links.set(i, j);
         sfx('wireOk');
         redraw();
-        if (links.size === n && !sent) { sent = true; api.submit({ pairs: [...links.entries()] }); }
+        if (links.size === n && !sent) { sent = true; board.classList.add('is-complete'); onDone([...links.entries()]); }
       } else {
         redraw();
         sfx('wireBad');
@@ -132,8 +128,28 @@ export default {
     requestAnimationFrame(redraw);
 
     return {
-      unmount() { ro.disconnect(); },
-      wrong() { sent = false; links.clear(); redraw(); },
+      destroy() { ro.disconnect(); },
+      reset() { sent = false; links.clear(); board.classList.remove('is-complete'); redraw(); },
+    };
+}
+
+export default {
+  id: 'wires',
+  mount(container, puzzle, api) {
+    // boards: 배선판 여러 개(전력 복구는 2개를 나란히). 예전 형식(right 하나)도 받는다
+    const boards = puzzle.boards ?? [puzzle.right];
+    const row = document.createElement('div');
+    row.className = boards.length > 1 ? 'mg-wires-row is-multi' : 'mg-wires-row';
+    container.append(row);
+    const results = new Array(boards.length).fill(null);
+    const parts = boards.map((right, k) => wireBoard(row, puzzle.count, right, (pairs) => {
+      results[k] = pairs;
+      if (results.every(Boolean)) api.submit(boards.length > 1 ? { boards: results } : { pairs: results[0] });
+      else sfx('switchOn');
+    }));
+    return {
+      unmount() { parts.forEach((p) => p.destroy()); },
+      wrong() { results.fill(null); parts.forEach((p) => p.reset()); },
     };
   },
 };

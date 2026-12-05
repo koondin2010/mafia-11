@@ -27,7 +27,10 @@ test('⑤⑥ 장소 15곳 전부 + 미션 단계 지점이 단계마다 그 방�
   }
   const ser = serializeMap(map);
   assert.equal(ser.stations.length, allSteps().length);
-  assert.deepEqual(Object.keys(ser.stations[0]).sort(), ['missionId', 'roomId', 'stationId', 'stepIndex', 'type', 'x', 'y']);
+  assert.deepEqual(Object.keys(ser.stations[0]).sort(), ['missionId', 'roomId', 'stationId', 'stepIndex', 'type', 'wall', 'x', 'y']);
+  // 벽걸이 유형(배선·배전반)은 대부분 벽에 붙어 있다
+  assert.ok(ser.stations.filter((s) => s.wall).length >= 8);
+  for (const s of ser.stations) if (s.wall) assert.ok(['wires', 'switches'].includes(s.type), s.stationId);
   assert.ok(map.objects.some((o) => o.id === 'emergency' && o.type === 'emergency' && o.roomId === 'hub'));
 });
 

@@ -5,7 +5,7 @@ import { WORLD, TIMING, DEFAULT_SETTINGS, PHASE, S2C, SABOTAGE } from '../shared
 import { hasLineOfSight, isSolidTile } from '../shared/physics.js';
 import { Game } from '../server/game.js';
 import { getMissionType } from '../server/missions/index.js';
-import { fakeClock, quietLog, seededRand } from './_helpers.js';
+import { fakeClock, quietLog, seededRand, answerFor, answerWaitMs } from './_helpers.js';
 
 const TS = WORLD.TILE;
 const START = TIMING.ROLE_REVEAL_COUNTDOWN_MS + TIMING.ROLE_REVEAL_SHOW_MS;
@@ -40,8 +40,9 @@ function solveFix(game, clock, p, kind, last) {
   const pz = last(p.id, (m) => m.t === S2C.MISSION_PUZZLE);
   assert.equal(pz.title, SABOTAGE.CRISES[kind].fixName);
   const def = SABOTAGE.CRISES[kind];
-  clock.advance(getMissionType(def.type).minMs(def.params) + 1);
-  return game.submitMission(p.id, { answer: pz.type === 'hold' ? { held: true } : { code: pz.puzzle.code } });
+  const answer = answerFor(pz.type, pz.puzzle);
+  clock.advance(answerWaitMs(answer, getMissionType(def.type).minMs(def.params)));
+  return game.submitMission(p.id, { answer });
 }
 
 test('위기: 초기 대기 · 마피아만 · 한 번에 하나 · 긴급 버튼 불가 · 수리하면 끝 + 공용 쿨타임', () => {
@@ -56,17 +57,46 @@ test('위기: 초기 대기 · 마피아만 · 한 번에 하나 · 긴급 버�
   assert.equal(snap.sabotage.kind, 'power');
   assert.equal(snap.sabotageReadyMs, undefined, '시민 스냅샷엔 쿨타임 정보 없음');
   assert.ok(game.buildSnapshot(m).sabotageReadyMs !== undefined);
-  const e = game.map.emergency;
-  c2.x = (e.x - 2.5) * TS; c2.y = e.y * TS;
-  assert.equal(game.emergencyButton(c2.id).ok, false);
+  assert.equal(snap.sabotage.leftMs, undefined, '정전은 제한 시간이 없다');
+  assert.equal(snap.blackout, SABOTAGE.BLACKOUT_VISION, '시민 시야가 줄어든다');
+  assert.equal(game.buildSnapshot(m).blackout, undefined, '마피아 시야는 그대로');
   assert.equal(solveFix(game, clock, c, 'power', last).ok, true);
+  assert.equal(game.buildSnapshot(c).blackout, undefined, '발전기를 켜면 시야가 돌아온다');
   assert.equal(game.sabotage.crisis, null);
   assert.equal(game.buildSnapshot(c).sabotage, undefined);
   clock.advance(SABOTAGE.ACTION_GAP_MS);
   assert.equal(game.requestSabotage(m.id, { kind: 'oxygen' }).reason, 'cooldown');
   clock.advance(game.settings.sabotageCooldown * 1000);
   assert.equal(game.requestSabotage(m.id, { kind: 'oxygen' }).ok, true);
+  const e = game.map.emergency;
+  c2.x = (e.x - 2.5) * TS; c2.y = e.y * TS;
+  assert.equal(game.emergencyButton(c2.id).reason, 'sabotage', '산소 위기 중엔 긴급 버튼 불가');
   assert.equal(solveFix(game, clock, c, 'oxygen', last).ok, true);
+});
+
+test('정전: 시간이 흘러도 끝나지 않음 · 시야 하한 · 긴급 버튼 가능 · 회의를 지나도 그대로', () => {
+  const { game, clock, list: [m, c, c2], last } = playing({ settings: { emergencyInitialCooldown: 0 } });
+  clock.advance(SABOTAGE.INITIAL_MS);
+  assert.equal(game.requestSabotage(m.id, { kind: 'power' }).ok, true);
+  clock.advance(game.settings.sabotageTime * 1000 * 3);
+  assert.equal(game.phase, PHASE.PLAYING, '정전으로는 지지 않는다');
+  // 시야: 줄어든 반경 밖(하지만 원래 반경 안)에 선 사람은 안 보인다
+  const r0 = game.settings.visionCrew;
+  const near = Math.max(SABOTAGE.BLACKOUT_MIN_TILES, r0 * SABOTAGE.BLACKOUT_VISION);
+  c.x = 44.5 * TS; c.y = 28.5 * TS; c2.x = c.x + (near + 1) * TS; c2.y = c.y;
+  assert.ok(near + 1 < r0);
+  assert.equal(game.buildSnapshot(c).others.some((o) => o.id === c2.id), false);
+  m.x = c.x - (near + 1) * TS; m.y = c.y;
+  assert.equal(game.buildSnapshot(m).others.some((o) => o.id === c.id), true, '마피아는 멀리서도 본다');
+  const e = game.map.emergency;
+  c2.x = (e.x - 2.5) * TS; c2.y = e.y * TS;
+  assert.equal(game.emergencyButton(c2.id).ok, true, '정전 중에도 긴급 회의');
+  assert.equal(game.sabotage.crisis.kind, 'power', '회의 중에도 정전 유지');
+  clock.advance((game.settings.discussTime + game.settings.voteTime) * 1000 + TIMING.MEETING_RESULT_MS);
+  assert.equal(game.phase, PHASE.PLAYING);
+  assert.equal(game.buildSnapshot(c).blackout, SABOTAGE.BLACKOUT_VISION, '회의가 끝나도 발전기를 켤 때까지');
+  assert.equal(solveFix(game, clock, c, 'power', last).ok, true);
+  assert.equal(game.buildSnapshot(c).blackout, undefined);
 });
 
 test('위기: 수리 지점 밖·유령·다른 위기는 시작 불가 / 시간이 다 되면 마피아 승리', () => {
@@ -83,10 +113,10 @@ test('위기: 수리 지점 밖·유령·다른 위기는 시작 불가 / 시간
   assert.equal(over().data.reason, 'sabotage');
 });
 
-test('위기: 신고로 회의가 열리면 멈추고, 회의가 끝나면 제한 시간을 처음부터 다시 걸고 이어진다', () => {
+test('산소 위기: 신고로 회의가 열리면 멈추고, 회의가 끝나면 제한 시간을 처음부터 다시 걸고 이어진다', () => {
   const { game, clock, list: [m, c], last } = playing();
   clock.advance(SABOTAGE.INITIAL_MS);
-  assert.equal(game.requestSabotage(m.id, { kind: 'power' }).ok, true);
+  assert.equal(game.requestSabotage(m.id, { kind: 'oxygen' }).ok, true);
   clock.advance(game.settings.killInitialCooldown * 1000);
   m.x = 44.5 * TS; m.y = 28.5 * TS; c.x = 45.5 * TS; c.y = 28.5 * TS;
   assert.equal(game.useAbility(m.id, { id: 'kill', targetId: c.id }).ok, true);
@@ -98,13 +128,13 @@ test('위기: 신고로 회의가 열리면 멈추고, 회의가 끝나면 제�
   clock.advance((game.settings.discussTime + game.settings.voteTime) * 1000 + TIMING.MEETING_RESULT_MS);
   assert.equal(game.phase, PHASE.PLAYING);
   const snap = game.buildSnapshot(r);
-  assert.equal(snap.sabotage.kind, 'power', '회의 뒤 같은 위기가 이어진다');
+  assert.equal(snap.sabotage.kind, 'oxygen', '회의 뒤 같은 위기가 이어진다');
   assert.equal(snap.sabotage.leftMs, game.settings.sabotageTime * 1000, '제한 시간은 처음부터');
   clock.advance(SABOTAGE.ACTION_GAP_MS);
-  assert.equal(game.requestSabotage(m.id, { kind: 'oxygen' }).reason, 'active');
-  assert.equal(solveFix(game, clock, r, 'power', last).ok, true);
+  assert.equal(game.requestSabotage(m.id, { kind: 'power' }).reason, 'active');
+  assert.equal(solveFix(game, clock, r, 'oxygen', last).ok, true);
   clock.advance(SABOTAGE.ACTION_GAP_MS);
-  assert.equal(game.requestSabotage(m.id, { kind: 'oxygen' }).reason, 'cooldown', '고친 뒤 공용 쿨타임(전력·산소 같이)');
+  assert.equal(game.requestSabotage(m.id, { kind: 'power' }).reason, 'cooldown', '고친 뒤 공용 쿨타임(전력·산소 같이)');
 });
 
 test('문: 문마다 따로 · 시작 10초 대기 · 닫히면 이동·시야 차단 · 걸친 사람은 밀려남 · 10초 뒤 열림 · 열린 뒤 1분 쿨타임', () => {

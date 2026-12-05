@@ -68,7 +68,8 @@ export function createWorld(map) {
     infected: false, // 내가 역병 발병 상태(모두에게 초록 연출)
     progress: null, // 미션 진행도 {done,total} — 설정(missionBarMode)이 hidden이면 null
     unlocked: new Set(), // 해금된 잠긴 능력 (스파이 황금 칼)
-    sabotage: null, // 진행 중인 위기 {kind, leftMs} (sabotageAt 기준)
+    sabotage: null, // 진행 중인 위기 {kind, leftMs?} (sabotageAt 기준. 정전은 leftMs 없음)
+    blackout: 1, // 정전 시야 배율 (1 = 그대로)
     sabotageAt: 0,
     sabotageReadyMs: null, // canSabotage 직업만: 위기 공용 쿨타임
     doorReadyMs: null, // canSabotage 직업만: { roomId: ms | -1(닫힘) }
@@ -168,6 +169,7 @@ export function applySnapshot(world, snap, now, moveSpeed) {
   world.infected = !!snap.self.infected;
   world.unlocked = new Set(snap.self.unlocked ?? []);
   world.sabotage = snap.sabotage ?? null;
+  world.blackout = snap.blackout ?? 1; // 정전으로 줄어든 내 시야 배율(목표값 — 화면은 game.js가 천천히 따라간다)
   world.sabotageAt = now;
   world.sabotageReadyMs = snap.sabotageReadyMs ?? null;
   world.doorReadyMs = snap.doorReadyMs ?? null;

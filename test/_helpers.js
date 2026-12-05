@@ -1,4 +1,5 @@
 // 테스트 공용 도우미 (파일명이 *.test.js가 아니라서 테스트로 실행되지 않음)
+import { needleAt } from '../shared/needle.js';
 
 /** 가짜 시계: now/setTimeout/clearTimeout + advance(ms) */
 export function fakeClock(start = 1_000_000) {
@@ -77,4 +78,30 @@ export function setupRoom(Lobby, n, { dev = true, clock = fakeClock(), rand, log
   rest.forEach((c, i) => lobby.handle(c, { t: 'joinRoom', name: `대원${i + 1}`, code: room.code }));
   rest.forEach((c) => lobby.handle(c, { t: 'setReady', ready: true }));
   return { lobby, clients, room: lobby.roomOf(host), host, clock };
+}
+
+/** 공개 퍼즐만 보고 정답을 만든다 (봇과 같은 방식) — 미니게임 유형 전부 */
+export function answerFor(type, pz) {
+  if (type === 'hold') return { held: true };
+  if (type === 'wires') {
+    const boards = (pz.boards ?? [pz.right]).map((right) => Array.from({ length: pz.count }, (_, i) => [i, right.indexOf(i)]));
+    return boards.length > 1 ? { boards } : { pairs: boards[0] };
+  }
+  if (type === 'switches') return { on: pz.target.slice() };
+  if (type === 'levers') return { values: pz.targets.slice() };
+  if (type === 'oxygen') return { removed: pz.clogged.slice(), pressure: (pz.band[0] + pz.band[1]) / 2 };
+  if (type === 'calibrate') {
+    const taps = [];
+    let t = 300;
+    for (const z of pz.zones) {
+      while (Math.abs(needleAt(t, pz.periodMs, pz.phase) - z.c) > 0.4) t += 1;
+      taps.push(t); t += 300;
+    }
+    return { taps };
+  }
+  throw new Error(type);
+}
+/** 그 답을 보내기 전 최소로 기다려야 하는 시간(ms) — 바늘 맞추기는 마지막 탭 시각 이후 */
+export function answerWaitMs(answer, minMs) {
+  return Math.max(minMs, answer?.taps?.at(-1) ?? 0) + 1;
 }
