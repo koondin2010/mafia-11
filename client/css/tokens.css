@@ -39,6 +39,40 @@
   --scrim: rgba(5, 7, 10, 0.72); /* 오버레이 배경 (blur 없음) */
   --hud-bar: rgba(8, 10, 13, 0.62);
 
+  /* 7.6 표면: 쨍한 단색 대신 "같은 색 얇은 선 + 같은 색 반투명 채움 + 윗면 1px 광택" */
+  --gloss: inset 0 1px 0 rgba(255, 255, 255, 0.06); /* 윗면 광택(테두리 안쪽 1px) */
+  --gloss-strong: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  --sheen: linear-gradient(to bottom, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0) 60%); /* 색 버튼 위 옅은 윤기 */
+  --hud-ring: inset 0 0 0 1px rgba(255, 255, 255, 0.07); /* 테두리 없는 HUD 판의 얇은 윤곽(크기 변화 없음) */
+  --glass-line: rgba(255, 255, 255, 0.07);
+  --float-shadow: 0 6px 18px rgba(0, 0, 0, 0.38); /* 다른 요소 위에 떠 있는 말풍선만 */
+  --accent-fill: rgba(232, 163, 61, 0.22);
+  --accent-fill-hi: rgba(232, 163, 61, 0.32);
+  --accent-line: rgba(232, 163, 61, 0.6);
+  --mafia-fill: rgba(217, 79, 79, 0.26);
+  --mafia-line: rgba(217, 79, 79, 0.62);
+  --crew-fill: rgba(79, 179, 169, 0.26);
+  --crew-line: rgba(79, 179, 169, 0.62);
+  --gold-fill: rgba(242, 201, 76, 0.22);
+  --gold-line: rgba(242, 201, 76, 0.62);
+  --infect-fill: rgba(139, 217, 87, 0.24);
+  --ok-fill: rgba(127, 183, 126, 0.22);
+  --ok-line: rgba(127, 183, 126, 0.6);
+  --warn-line: rgba(217, 164, 65, 0.6);
+  --warn-soft: rgba(217, 164, 65, 0.14);
+  --alarm-fill: rgba(229, 72, 77, 0.24);
+  --alarm-line: rgba(229, 72, 77, 0.62);
+  --door-line: rgba(217, 164, 65, 0.6);
+  --vote-yes-fill: rgba(63, 168, 92, 0.24);
+  --vote-yes-fill-hi: rgba(63, 168, 92, 0.36);
+  --vote-yes-line: rgba(63, 168, 92, 0.75);
+  --vote-yes-text: #8FDCA6;
+  --vote-no-fill: rgba(217, 79, 79, 0.2);
+  --vote-no-fill-hi: rgba(217, 79, 79, 0.32);
+  --vote-no-line: rgba(217, 79, 79, 0.7);
+  --vote-no-text: #F29B9B;
+  --surface-dim: rgba(14, 17, 22, 0.86); /* 지도 위 버튼 바탕 */
+
   /* 맵(캔버스) 전용 — render/palette.js가 읽어서 쓴다 */
   --map-floor-a: #4C5056; /* 방 바닥 — 밝은 중성 회색, 체커 두 톤 */
   --map-floor-b: #53575D;
