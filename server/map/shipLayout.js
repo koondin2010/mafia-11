@@ -23,6 +23,8 @@
 //  - corridors: 복도 직사각형(절대 좌표). 방과 겹치게 그어 연결한다. 폭은 최소 3
 //  - vents: 벤트 { id, room, at: [x, y](방 기준 상대 타일), links: [연결된 벤트 id] }. 연결은 양방향으로 적는다(검증 ⑦).
 //      벤트는 직업 속성 canVent가 true인 직업(마피아·기계공)만 쓴다. 밟고 지나갈 수 있다
+//  - rooms[].sabotage: 사보타주 수리 지점 { power|oxygen: [x, y] } (방 기준 상대 타일, shared/constants.js SABOTAGE.CRISES의 roomId 방)
+//  - doorRooms: 문 사보타주를 걸 수 있는 방. 출입구 타일은 자동 계산(방 바닥에 붙은 복도 타일)
 //  - 고친 뒤 `npm run validate-map` 으로 검증 (도달 가능성, 벽 위 오브젝트, 통로 폭, 선체 밖 바닥 등)
 
 export default {
@@ -67,6 +69,7 @@ export default {
         { kind: 'pipe', x: 1, y: 9, w: 6, h: 1 },
       ],
       stations: { 'power_reroute:0': [5, 5] },
+      sabotage: { power: [10, 3] }, // 사보타주 수리 지점(전력 복구)
     },
     {
       id: 'galley', rect: { x: 44, y: 7, w: 14, h: 12 }, cut: 2, tint: '#C2734A',
@@ -177,6 +180,7 @@ export default {
         { kind: 'plant', x: 1, y: 1, w: 1, h: 1, solid: true },
       ],
       stations: { 'oxygen_filter:0': [4, 4] },
+      sabotage: { oxygen: [5, 1] }, // 사보타주 수리 지점(산소 공급 재개)
     },
     {
       id: 'cargo', rect: { x: 39, y: 45, w: 17, h: 13 }, cut: 2, tint: '#B08A5A',
@@ -245,6 +249,9 @@ export default {
     { id: 'v_hub', room: 'hub', at: [4, 7], links: ['v_medbay'] },
     { id: 'v_medbay', room: 'medbay', at: [9, 4], links: ['v_hub'] },
   ],
+
+  // 문 사보타주: 이 방들의 출입구(복도와 맞닿은 복도 타일 한 줄)가 문이 된다. buildMap이 자동으로 찾는다
+  doorRooms: ['galley', 'security', 'cargo', 'medbay', 'engine', 'armory'],
 
   corridors: [
     // 허브 직결

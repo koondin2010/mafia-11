@@ -227,13 +227,14 @@ const DENY_TEXT = {
   noUses: '더 이상 쓸 수 없어요',
   vent: '벤트 안에서는 할 수 없어요',
   phase: '지금은 쓸 수 없어요',
+  locked: '아직 쓸 수 없어요',
 };
 net.on(S2C.ABILITY_DENIED, (m) => {
   if (meeting.isOpen()) meeting.onAbilityDenied(ctx, m);
   const text = DENY_TEXT[m.reason];
   if (text) { toast(text); sfx('deny'); }
 });
-net.on(S2C.ABILITY_RESULT, (m) => meeting.onAbilityResult(ctx, m));
+net.on(S2C.ABILITY_RESULT, (m) => { if (!game.onAbilityResult?.(ctx, m)) meeting.onAbilityResult(ctx, m); });
 
 /* ───── 5단계: 신고 · 긴급 버튼 · 회의 · 벤트 ───── */
 const REPORT_DENY = { range: '시체가 너무 멀어요', blocked: '벽에 가로막혀 있어요', vent: '벤트 안에서는 신고할 수 없어요' };
@@ -241,10 +242,16 @@ net.on(S2C.REPORT_DENIED, (m) => { const t = REPORT_DENY[m.reason]; if (t) { toa
 net.on(S2C.EMERGENCY_DENIED, (m) => {
   const t = m.reason === 'cooldown' ? `긴급 버튼은 ${Math.ceil((m.remainingMs ?? 0) / 1000)}초 뒤에 누를 수 있어요`
     : m.reason === 'range' ? '긴급 버튼에 더 가까이 가야 해요'
-      : m.reason === 'vent' ? '벤트 안에서는 누를 수 없어요' : null;
+      : m.reason === 'vent' ? '벤트 안에서는 누를 수 없어요'
+        : m.reason === 'sabotage' ? '사보타주를 먼저 고쳐야 해요' : null;
   if (t) { toast(t); sfx('deny'); }
 });
 net.on(S2C.VENT_DENIED, (m) => game.onVentDenied?.(ctx, m));
+const SABOTAGE_DENY = { active: '이미 진행 중이에요', cooldown: '아직 쓸 수 없어요', phase: '지금은 쓸 수 없어요' };
+net.on(S2C.SABOTAGE_DENIED, (m) => {
+  const t = m.reason === 'cooldown' && m.remainingMs ? `${Math.ceil(m.remainingMs / 1000)}초 뒤에 쓸 수 있어요` : SABOTAGE_DENY[m.reason];
+  if (t) { toast(t); sfx('deny'); }
+});
 net.on(S2C.MEETING_START, (m) => { state.clockOffset = m.serverNow - Date.now(); meeting.onStart(ctx, m); game.onMeetingStart?.(ctx, m); });
 net.on(S2C.VOTE_STATUS, (m) => meeting.onVoteStatus(ctx, m));
 net.on(S2C.MEETING_RESULT, (m) => meeting.onResult(ctx, m));
@@ -289,7 +296,7 @@ const banner = $('conn-banner');
 let wakingSince = 0;
 function hideConnBanner() { show(banner, false); }
 function connText(s) {
-  if (s === 'lost') return '연결이 끊겼어요 · 다시 연결 중';
+  if (s === 'lost') return '연결이 끊겼어요. 다시 연결하는 중';
   if (s === 'waking') {
     const sec = Math.round((Date.now() - wakingSince) / 1000);
     return sec < 75 ? `서버를 깨우는 중이에요 (최대 1분) · ${sec}초` : '서버에 연결할 수 없어요. 인터넷 연결을 확인하거나 연결 진단을 열어 보세요';

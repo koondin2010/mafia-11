@@ -27,6 +27,7 @@ export const C2S = Object.freeze({
   VOTE: 'vote', // { target: playerId | 'skip' } — 투표(한 번, 변경 불가)
   SKIP_DISCUSS: 'skipDiscuss', // { on: boolean } — 토론 건너뛰기 요청/취소 (산 사람 - 1명이 누르면 바로 투표)
   VENT: 'vent', // { action: 'enter'|'move'|'exit', ventId? } — 벤트 (직업 canVent)
+  SABOTAGE: 'sabotage', // { kind: 'power'|'oxygen'|'doors', roomId? } — 사보타주 (직업 canSabotage)
   RESUME: 'resume', // { token } — 재접속: 연결 직후 먼저 보낸다 (서버가 발급한 세션 토큰)
   PING: 'ping', // { c } — 왕복 지연 측정 (서버가 pong {c}로 그대로 돌려준다)
   KICK: 'kick', // { playerId } — 대기실에서 방장이 강퇴
@@ -58,6 +59,7 @@ export const S2C = Object.freeze({
   MEETING_RESULT: 'meetingResult', // { ejectedId, reason, tally{id|'skip':n}, voteMap?, ejectedRole?, roleHidden? }
   VENT_STATE: 'ventState', // { ventId|null, links:[{id,x,y}] } — 본인에게만
   VENT_DENIED: 'ventDenied', // { action, reason }
+  SABOTAGE_DENIED: 'sabotageDenied', // { kind, reason, remainingMs? } — 요청자에게만
   ABILITY_RESULT: 'abilityResult', // 직업 능력이 본인에게만 보내는 결과 (예: 조사 → { ability, targetId, team })
   ERROR: 'error',
   SESSION: 'session', // { token, roomCode } — 방에 들어가면 발급되는 재접속 토큰 (본인에게만)
@@ -215,6 +217,23 @@ export const MISSION = Object.freeze({
 
 export const MISSION_BAR_MODE = Object.freeze({ ALWAYS: 'always', MEETING: 'meeting', HIDDEN: 'hidden' });
 
+/**
+ * 사보타주 (마피아팀 — 직업 속성 canSabotage). 위기(power/oxygen)는 제한 시간 안에 고치지 못하면 마피아 승리.
+ * 고치는 미션은 그 방의 수리 지점(레이아웃 sabotage.<kind>)에서 일반 미션과 같은 세션으로 진행한다(missionId 'sabotage:<kind>').
+ * 문 닫기는 방(레이아웃 doorRooms)의 출입구 타일을 잠시 벽으로 만든다.
+ */
+export const SABOTAGE = Object.freeze({
+  CRISES: Object.freeze({
+    power: Object.freeze({ roomId: 'power', name: '전력 차단', fixName: '전력 복구', fixDesc: '레버를 끝까지 당겨 주 회로를 다시 연결하세요.', type: 'hold', params: Object.freeze({ durationMs: 10000 }) }),
+    oxygen: Object.freeze({ roomId: 'oxygen', name: '산소 공급 중단', fixName: '산소 공급 재개', fixDesc: '잠깐 보이는 6자리 코드를 외워 입력하세요.', type: 'code', params: Object.freeze({ length: 6, hideAfterMs: 2500 }) }),
+  }),
+  INITIAL_MS: 15_000, // 게임 시작 직후 위기 사보타주 대기
+  DOOR_CLOSE_MS: 10_000, // 문이 닫혀 있는 시간
+  DOOR_COOLDOWN_MS: 20_000, // 같은 방 문을 다시 닫을 수 있을 때까지(다시 열린 뒤부터)
+  ACTION_GAP_MS: 500, // 사보타주 요청 최소 간격
+});
+export const sabotageFixId = (kind) => `sabotage:${kind}`;
+
 export const VENT = Object.freeze({
   ACTION_GAP_MS: 350, // 벤트 동작(들어가기/이동/나오기) 사이 최소 간격
   FX_MS: 500, // 벤트 열림 연출(스냅샷 ventFx) 표시 시간
@@ -315,9 +334,11 @@ export const SETTINGS_SCHEMA = Object.freeze({
     type: 'int', default: 15, min: 0, max: 60, step: 5, label: '긴급 회의 초기 쿨타임', unit: '초',
     hint: '게임 시작 직후',
   },
+  sabotageTime: { type: 'int', default: 45, min: 30, max: 90, step: 5, label: '사보타주 제한 시간', unit: '초', hint: '이 안에 못 고치면 마피아 승리' },
+  sabotageCooldown: { type: 'int', default: 30, min: 15, max: 90, step: 5, label: '사보타주 쿨타임', unit: '초', hint: '전력·산소 공용 · 고친 뒤부터' },
   discussTime: { type: 'int', default: 45, min: 0, max: 180, step: 15, label: '토론 시간', unit: '초', hint: '0 = 바로 투표' },
   voteTime: { type: 'int', default: 30, min: 15, max: 120, step: 15, label: '투표 시간', unit: '초' },
-  revealRoleOnEject: { type: 'bool', default: false, label: '추방 시 직업 공개' },
+  revealRoleOnEject: { type: 'bool', default: true, label: '추방 시 마피아 여부 공개', hint: '마피아였는지 + 남은 마피아 수' },
   showBodyRoom: { type: 'bool', default: true, label: '시체 발견 장소 표시', hint: '신고 회의 때 방 이름' },
   anonymousVotes: { type: 'bool', default: false, label: '익명 투표', hint: '결과에 득표 수만' },
   roleGoose: { type: 'int', default: 0, min: 0, max: 3, step: 1, label: '캐나다 거위', unit: '명', hint: '죽으면 죽인 사람이 즉시 신고' },
@@ -325,6 +346,11 @@ export const SETTINGS_SCHEMA = Object.freeze({
   roleVigilante: { type: 'int', default: 0, min: 0, max: 3, step: 1, label: '자경단', unit: '명', hint: '게임당 킬 1번' },
   roleGunner: { type: 'int', default: 0, min: 0, max: 3, step: 1, label: '총잡이', unit: '명', hint: '먼 거리 원격 킬 · 쿨타임 2배' },
   rolePlague: { type: 'int', default: 0, min: 0, max: 3, step: 1, label: '역병의사', unit: '명', hint: '킬 1번 · 시체 감염' },
+  roleUndertaker: { type: 'int', default: 0, min: 0, max: 3, step: 1, label: '장의사', unit: '명', hint: '시체 조사로 직업 확인' },
+  rolePolitician: { type: 'int', default: 0, min: 0, max: 3, step: 1, label: '정치인', unit: '명', hint: '투표로 추방되지 않음' },
+  roleMedium: { type: 'int', default: 0, min: 0, max: 3, step: 1, label: '영매사', unit: '명', hint: '유령 수 확인' },
+  roleSpy: { type: 'int', default: 0, min: 0, max: 3, step: 1, label: '스파이', unit: '명', hint: '가짜 미션을 다 하면 황금 칼' },
+  roleDisciplinarian: { type: 'int', default: 0, min: 0, max: 3, step: 1, label: '군기반장', unit: '명', hint: '킬 + 회의 음소거' },
   rolePsycho: { type: 'int', default: 0, min: 0, max: 1, step: 1, label: '사이코패스', unit: '명', hint: '투표로 추방되면 단독 승리' },
   killInitialCooldown: {
     type: 'int', default: 15, min: 0, max: 60, step: 5, label: '첫 킬 대기', unit: '초',
@@ -344,15 +370,15 @@ export const SETTINGS_SCHEMA = Object.freeze({
 export const SETTINGS_GROUPS = Object.freeze([
   { id: 'flow', label: '진행', keys: ['maxPlayers', 'missionsPerPlayer', 'missionBarMode', 'ghostSeesRoles'] },
   {
-    id: 'roles', label: '직업', keys: ['mafiaCount', 'roleGunner', 'rolePlague', 'roleGoose', 'roleMechanic', 'roleVigilante', 'rolePsycho'],
+    id: 'roles', label: '직업', keys: ['mafiaCount', 'roleGunner', 'rolePlague', 'roleSpy', 'roleDisciplinarian', 'roleGoose', 'roleMechanic', 'roleVigilante', 'roleUndertaker', 'rolePolitician', 'roleMedium', 'rolePsycho'],
     // 탭 안 소제목. 팀 특수 직업을 채우고 남은 자리는 일반 마피아 / 일반 시민. 중립은 시민팀 자리에서 뽑는다
     sections: [
-      { label: '마피아팀', team: 'mafia', keys: ['mafiaCount', 'roleGunner', 'rolePlague'], note: ' ' },
-      { label: '시민팀', team: 'citizen', keys: ['roleGoose', 'roleMechanic', 'roleVigilante'], note: '나머지 자리는 일반 시민' },
+      { label: '마피아팀', team: 'mafia', keys: ['mafiaCount', 'roleGunner', 'rolePlague', 'roleSpy', 'roleDisciplinarian'], note: ' ' },
+      { label: '시민팀', team: 'citizen', keys: ['roleGoose', 'roleMechanic', 'roleVigilante', 'roleUndertaker', 'rolePolitician', 'roleMedium'], note: '나머지 자리는 일반 시민' },
       { label: '중립', team: 'neutral', keys: ['rolePsycho'], note: '시민팀 자리에서 뽑아요' },
     ],
   },
-  { id: 'mafia', label: '마피아', keys: ['killCooldown', 'killInitialCooldown', 'killRange', 'mafiaWinMode'] },
+  { id: 'mafia', label: '마피아', keys: ['killCooldown', 'killInitialCooldown', 'killRange', 'mafiaWinMode', 'sabotageTime', 'sabotageCooldown'] },
   { id: 'sight', label: '시야·속도', keys: ['moveSpeed', 'visionCrew', 'visionMafia'] },
   { id: 'meeting', label: '회의', keys: ['emergencyCooldown', 'emergencyInitialCooldown', 'discussTime', 'voteTime', 'revealRoleOnEject', 'showBodyRoom', 'anonymousVotes'] },
 ]);
@@ -371,21 +397,23 @@ export const AUTO_MAFIA_TABLE = Object.freeze([
 /* ───────────── 플레이어 색상 (오리지널 팔레트) ───────────── */
 
 export const COLORS = Object.freeze([
-  { id: 'crimson', name: '진홍', hex: '#e5484d' },
-  { id: 'tangerine', name: '귤색', hex: '#f76b15' },
-  { id: 'amber', name: '호박', hex: '#ffc53d' },
-  { id: 'lime', name: '라임', hex: '#bdee63' },
-  { id: 'jade', name: '비취', hex: '#29a383' },
-  { id: 'teal', name: '청록', hex: '#12a594' },
-  { id: 'sky', name: '하늘', hex: '#7ce2fe' },
-  { id: 'cobalt', name: '코발트', hex: '#3e63dd' },
+  // 한 방 안에서는 같은 색을 못 고른다(lobby.setColor). 비슷해 보이는 색이 없도록 색상·밝기를 고르게 벌려 둔다
+  // (test/colors.test.js가 모든 쌍의 색 차이를 검사한다)
+  { id: 'crimson', name: '빨강', hex: '#e5484d' },
+  { id: 'tangerine', name: '주황', hex: '#f76b15' },
+  { id: 'amber', name: '노랑', hex: '#ffd23f' },
+  { id: 'lime', name: '연두', hex: '#a6e22e' },
+  { id: 'jade', name: '초록', hex: '#1f8a3d' },
+  { id: 'sky', name: '하늘', hex: '#6fd6f5' },
+  { id: 'cobalt', name: '파랑', hex: '#3e63dd' },
+  { id: 'navy', name: '남색', hex: '#1d2a6b' },
   { id: 'violet', name: '보라', hex: '#8e4ec6' },
-  { id: 'plum', name: '자두', hex: '#ab4aba' },
-  { id: 'pink', name: '분홍', hex: '#e93d82' },
-  { id: 'cocoa', name: '코코아', hex: '#8a6d4f' },
-  { id: 'silver', name: '은색', hex: '#c1c8cd' },
-  { id: 'graphite', name: '흑연', hex: '#4b5563' },
-  { id: 'ivory', name: '상아', hex: '#f5efdc' },
+  { id: 'pink', name: '분홍', hex: '#ff8fc8' },
+  { id: 'maroon', name: '자주', hex: '#7a1f3d' },
+  { id: 'cocoa', name: '갈색', hex: '#8a5a32' },
+  { id: 'silver', name: '회색', hex: '#9aa3ab' },
+  { id: 'graphite', name: '검정', hex: '#2b2f36' },
+  { id: 'ivory', name: '흰색', hex: '#f4f1e8' },
 ]);
 export const COLOR_IDS = Object.freeze(COLORS.map((c) => c.id));
 
@@ -406,6 +434,7 @@ export const ERR = Object.freeze({
   COLOR_TAKEN: 'COLOR_TAKEN',
   INVALID_COLOR: 'INVALID_COLOR',
   CHAT_TOO_FAST: 'CHAT_TOO_FAST',
+  CHAT_MUTED: 'CHAT_MUTED',
   CHAT_INVALID: 'CHAT_INVALID',
   NOT_ENOUGH_PLAYERS: 'NOT_ENOUGH_PLAYERS',
   NOT_ALL_READY: 'NOT_ALL_READY',
@@ -431,6 +460,7 @@ export const ERR_MSG = Object.freeze({
   COLOR_TAKEN: '다른 사람이 이미 고른 색이에요.',
   INVALID_COLOR: '없는 색이에요.',
   CHAT_TOO_FAST: '채팅은 1초에 한 번만 보낼 수 있어요.',
+  CHAT_MUTED: '이번 회의에서는 말할 수 없어요.',
   CHAT_INVALID: `채팅은 1~${LIMITS.CHAT_MAX}자로 보내 주세요.`,
   NOT_ENOUGH_PLAYERS: `최소 ${LIMITS.MIN_PLAYERS}명이 모여야 시작할 수 있어요.`,
   NOT_ALL_READY: '모든 참가자가 준비해야 시작할 수 있어요.',

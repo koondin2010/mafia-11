@@ -13,6 +13,7 @@ export function killPlayer(game, victim, { createBody = true, cause = 'kill' } =
   cancelMissionSession(game, victim, 'died'); // 진행 중이던 미션은 취소 (유령이 되어 다시 할 수 있다)
   victim.vent = null;
   victim.infection = null; // 죽으면 감염 상태도 끝
+  game.marks?.delete(victim.id); // 죽은 사람의 표식(군기 등)은 의미가 없다
   victim.alive = false;
   victim.ghost = true;
   victim.moving = false;

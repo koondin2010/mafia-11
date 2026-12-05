@@ -43,6 +43,7 @@ export const WIN_REASON_LABEL = Object.freeze({
   mafiaLeft: '마피아 전원이 나갔어요',
   debug: '디버그로 강제 종료됐어요',
   psychoEjected: '사이코패스가 투표로 추방되어 혼자 승리했어요',
+  sabotage: '사보타주를 제때 막지 못했어요',
 });
 
 /**

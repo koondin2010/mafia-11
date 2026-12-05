@@ -14,9 +14,11 @@ export function infectBody(game, body, by) {
   return { ok: true };
 }
 
-/** 이 시체의 감염 표식을 viewer가 볼 수 있나 — 감염시킨 팀만 */
+/** 이 시체의 감염 표식을 viewer가 볼 수 있나 — 감염시킨 팀 + 직업 속성 seesInfection(장의사) */
 export function infectionVisibleTo(game, viewer, body) {
-  return !!body.infection && game.getRoleOf(viewer)?.team === body.infection.team;
+  if (!body.infection) return false;
+  const role = game.getRoleOf(viewer);
+  return role?.team === body.infection.team || !!role?.seesInfection;
 }
 
 /** ④ 회의가 열리기 직전: 발병자 사망. 반환 = 죽은 플레이어 목록 */

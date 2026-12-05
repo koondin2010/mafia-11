@@ -73,7 +73,8 @@ function createView(canvas, map, opts) {
   let cache = null, key = '';
   return {
     /** @param {{x,y,color,ghost}[]|null} dots 유령 시점에서만 전달 */
-    draw(selfX, selfY, now, dpr, dots = null, markers = null) {
+    /** @param extras {{ doors?: number[][][], alarms?: {x,y}[] }} 닫힌 문 타일 · 사보타주 수리 지점(위기 중) */
+    draw(selfX, selfY, now, dpr, dots = null, markers = null, extras = null) {
       const w = Math.round(canvas.clientWidth * dpr), h = Math.round(canvas.clientHeight * dpr);
       if (!w || !h) return;
       if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
@@ -87,6 +88,18 @@ function createView(canvas, map, opts) {
       g.drawImage(cache, 0, 0);
       const { s, ox, oy } = layout(map, w, h, opts.pad * dpr);
       drawMissionMarkers(g, { s, ox, oy }, markers, dpr, opts.pulse);
+      if (extras?.doors?.length) {
+        g.fillStyle = C.mapDoorEdge;
+        for (const tiles of extras.doors) for (const [tx, ty] of tiles) g.fillRect(ox + tx * s, oy + ty * s, Math.max(1, s), Math.max(1, s));
+      }
+      if (extras?.alarms?.length) {
+        const on = Math.floor(now / 500) % 2 === 0; // 1Hz
+        g.strokeStyle = C.alarm; g.fillStyle = on ? C.alarm : C.bg0; g.lineWidth = 1.5 * dpr;
+        for (const a of extras.alarms) {
+          const r = (opts.pulse ? 6 : 3.2) * dpr, x = ox + a.x * s, y = oy + a.y * s;
+          g.beginPath(); g.moveTo(x, y - r); g.lineTo(x + r, y + r * 0.8); g.lineTo(x - r, y + r * 0.8); g.closePath(); g.fill(); g.stroke();
+        }
+      }
       const ts = map.tileSize;
       if (dots) {
         g.strokeStyle = C.bg0; g.lineWidth = 1 * dpr;
@@ -107,6 +120,11 @@ function createView(canvas, map, opts) {
       g.beginPath(); g.arc(mx, my, (opts.pulse ? 5 : 3) * dpr, 0, Math.PI * 2); g.fill(); g.stroke();
     },
     invalidate() { key = ''; },
+    /** 타일 좌표 → 캔버스 안 CSS px (지도 위에 버튼을 올릴 때) */
+    toCss(tx, ty) {
+      const { s, ox, oy } = layout(map, canvas.clientWidth, canvas.clientHeight, opts.pad);
+      return { x: ox + tx * s, y: oy + ty * s };
+    },
   };
 }
 

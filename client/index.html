@@ -133,6 +133,7 @@
     <!-- 4. 게임 -->
     <section id="screen-game" class="screen screen-game hidden">
       <canvas id="game-canvas" class="game-canvas"></canvas>
+      <div id="alarm-edge" class="alarm-edge hidden" aria-hidden="true"></div>
       <div class="hud" id="hud">
         <div class="hud-tl">
           <span id="hud-room" class="hud-chip hud-room"></span>
@@ -145,6 +146,7 @@
           </div>
         </div>
         <div class="hud-tc">
+          <div id="hud-sabotage" class="hud-sabotage hidden" role="alert"><span class="hud-sabotage-icon" aria-hidden="true"></span><span id="hud-sabotage-name"></span><span id="hud-sabotage-time" class="num"></span><span id="hud-sabotage-where" class="hud-sabotage-where"></span></div>
           <div id="hud-missions" class="hud-chip hud-missions hidden">
             <span class="field-label">미션 진행</span><div class="bar"><div class="bar-fill" id="mission-bar-fill"></div></div><span id="mission-pct" class="num mission-pct">0%</span>
           </div>
@@ -168,6 +170,7 @@
         <div class="hud-br">
           <div class="action-row">
             <div id="ability-bar" class="ability-bar"></div>
+            <button class="act-btn act-sabotage hidden" id="act-sabotage" data-icon="sabotage" aria-label="사보타주 (X)"><span class="act-label">사보타주</span><kbd class="act-key">X</kbd></button>
             <button class="act-btn act-report" id="act-report" disabled aria-label="시체 신고 (R)"><span class="act-label">신고</span><kbd class="act-key">R</kbd></button>
             <button class="act-btn act-use" id="act-use"><span class="act-label">사용</span></button>
           </div>
@@ -178,6 +181,7 @@
         <div id="joystick-zone" class="joystick-zone hidden">
           <div id="joystick" class="joystick hidden"><div class="joystick-knob"></div></div>
         </div>
+        <div id="center-msg" class="center-msg hidden" role="status"><p id="center-msg-title" class="center-msg-title"></p><p id="center-msg-sub" class="center-msg-sub"></p></div>
         <div id="prompt" class="prompt hidden"><kbd>E</kbd> <span id="prompt-text">사용</span></div>
       </div>
 
@@ -185,11 +189,14 @@
       <div id="map-overlay" class="overlay hidden">
         <div class="map-frame">
           <div class="map-head">
-            <h2>우주선 지도</h2>
+            <h2 id="map-title">우주선 지도</h2>
             <span class="hint" id="map-hint">내 위치만 표시됩니다</span>
             <button class="icon-btn" id="btn-map-close" aria-label="지도 닫기" data-icon="close"></button>
           </div>
-          <canvas id="fullmap" class="fullmap"></canvas>
+          <div class="fullmap-wrap">
+            <canvas id="fullmap" class="fullmap"></canvas>
+            <div id="sabotage-layer" class="sabotage-layer hidden"></div>
+          </div>
         </div>
       </div>
 
@@ -200,10 +207,10 @@
             <h2>설정</h2>
             <button class="icon-btn" id="btn-menu-close" aria-label="닫기" data-icon="close"></button>
           </div>
-          <label class="toggle"><input type="checkbox" id="pref-lowspec" /><span>저사양 모드</span><small>시야 계산·화질을 낮춰 프레임을 올립니다</small></label>
+          <label class="toggle"><input type="checkbox" id="pref-lowspec" /><span>저사양 모드</span><small>화질을 낮춰 더 부드럽게 돌아가요</small></label>
           <label class="toggle"><input type="checkbox" id="pref-minimap" /><span>미니맵 표시</span></label>
           <label class="toggle"><input type="checkbox" id="pref-rotate" /><span>세로 화면에서 가로로 보기</span></label>
-          <label class="toggle"><input type="checkbox" id="pref-music" /><span>배경 음악</span><small>투표 중에는 멈춥니다 · 음소거하면 함께 꺼집니다</small></label>
+          <label class="toggle"><input type="checkbox" id="pref-music" /><span>배경 음악</span><small>투표 중엔 잠시 멈춰요</small></label>
           <div class="volume-rows">
             <label class="volume-row"><span>전체 볼륨</span><input type="range" id="vol-master" min="0" max="100" step="5" aria-label="전체 볼륨" /><span class="num" id="vol-master-v"></span></label>
             <label class="volume-row"><span>효과음</span><input type="range" id="vol-sfx" min="0" max="100" step="5" aria-label="효과음 볼륨" /><span class="num" id="vol-sfx-v"></span></label>
@@ -246,7 +253,7 @@
       <!-- 유령 화면 틴트 · 사망 연출 -->
       <div id="death-fx" class="death-fx hidden" aria-live="assertive">
         <p class="death-title">사망했습니다</p>
-        <p class="death-sub">유령 상태 · 다른 플레이어에게 보이지 않아요</p>
+        <p class="death-sub">이제 산 사람들에게는 보이지 않아요</p>
       </div>
 
       <!-- 벤트 안: 연결된 벤트 방향 화살표 (화면 좌표) -->

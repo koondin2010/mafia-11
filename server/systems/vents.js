@@ -20,8 +20,9 @@ function placeIn(p, v) {
   p.moving = false;
 }
 
-function fx(game, v, now) {
-  game.ventFx.push({ x: v.x * WORLD.TILE, y: v.y * WORLD.TILE, at: now });
+/** 출입 연출: 벤트 뚜껑 열림/닫힘 + 그 사람이 웅크리며 들어가고 나오는 모습. 색·방향은 그 자리를 보는 사람에게만 */
+function fx(game, v, now, kind, p) {
+  game.ventFx.push({ x: v.x * WORLD.TILE, y: v.y * WORLD.TILE, at: now, kind, id: p.id, color: p.color, facing: p.facing });
 }
 
 /** @returns {{ ok: boolean, reason?: string }} */
@@ -48,7 +49,7 @@ export function ventAction(game, playerId, { action, ventId } = {}) {
     p.vent = best.id;
     p.ventAt = now;
     placeIn(p, best);
-    fx(game, best, now);
+    fx(game, best, now, 'enter', p);
     return { ok: true };
   }
   if (action === 'move') {
@@ -67,7 +68,7 @@ export function ventAction(game, playerId, { action, ventId } = {}) {
     p.vent = null;
     p.ventAt = now;
     placeIn(p, cur);
-    fx(game, cur, now);
+    fx(game, cur, now, 'exit', p);
     return { ok: true };
   }
   return { ok: false, reason: 'badAction' };

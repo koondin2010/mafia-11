@@ -29,6 +29,7 @@ export const MESSAGE_SCHEMA = Object.freeze({
   [C2S.VOTE]: { target: 'string' },
   [C2S.SKIP_DISCUSS]: { on: 'boolean' },
   [C2S.VENT]: { action: 'string', 'ventId?': 'string' },
+  [C2S.SABOTAGE]: { kind: 'string', 'roomId?': 'string' },
   [C2S.RESUME]: { token: 'string' },
   [C2S.PING]: { c: 'number' },
   [C2S.KICK]: { playerId: 'string' },
@@ -72,6 +73,7 @@ export function parseMessage(raw) {
     if (Math.abs(out.dx) > 1.5 || Math.abs(out.dy) > 1.5) return null;
   }
   if (out.t === C2S.VENT && !['enter', 'move', 'exit'].includes(out.action)) return null;
+  if (out.t === C2S.SABOTAGE && !['power', 'oxygen', 'doors'].includes(out.kind)) return null;
   return out;
 }
 

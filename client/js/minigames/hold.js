@@ -14,7 +14,7 @@ export default {
     const btn = el('button', { type: 'button', class: 'mg-hold-btn' }, '누르고 있기');
     container.append(el('div', { class: 'mg-hold' },
       el('div', { class: 'mg-tank' }, fill, el('div', { class: 'mg-tank-marks' })),
-      el('div', { class: 'mg-hold-side' }, pct, btn, el('p', { class: 'hint' }, '손을 떼면 압력이 천천히 빠져요 · Space 키도 됩니다'))));
+      el('div', { class: 'mg-hold-side' }, pct, btn, el('p', { class: 'hint' }, '떼면 천천히 빠져요. Space 키로도 돼요'))));
 
     let held = false, v = 0, last = api.now(), raf = 0, sent = false, alive = true, lastTickV = 0;
     const press = (e) => {

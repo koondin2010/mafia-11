@@ -10,13 +10,14 @@
 //   - 목록 payload는 본인에게만, 진짜/가짜 구분 필드 없음(같은 모양).
 //   - 퍼즐은 publicPuzzle만 보낸다. secret은 서버에만.
 //   - 다른 사람에게는 스냅샷의 busy(세션 중) 하나만 — 진짜/가짜 동일.
-import { MISSION, PHASE, S2C, WORLD } from '../../shared/constants.js';
+import { MISSION, PHASE, S2C, WORLD, SABOTAGE } from '../../shared/constants.js';
 import { MISSIONS, getMission, getLocation, stationIdOf } from '../../shared/theme.js';
 import { hasLineOfSight } from '../../shared/physics.js';
 import { randomInt } from 'node:crypto';
 import { callRoleHook } from '../roles/index.js';
 import { getMissionType } from '../missions/index.js';
 import { checkGameEnd } from './gameEnd.js';
+import { resolveCrisis } from './sabotage.js';
 
 const MAX_SAME_ROOM = 2; // 한 사람 배정 안에서 첫 단계 방이 같은 미션은 최대 2개
 
@@ -60,7 +61,8 @@ export function assignMissions(game) {
     p.missionSession = null;
     p.missionStarts = [];
     if (!kind) continue;
-    for (const missionId of pickMissions(count, rand)) {
+    const extra = game.getRoleOf(p)?.extraMissions ?? 0; // 직업 속성: 미션을 더 받는다(스파이)
+    for (const missionId of pickMissions(count + extra, rand)) {
       p.missions.push({ missionId, stepIndex: 0, doneSteps: 0, fake: kind === 'fake' });
       if (kind === 'real') total += getMission(missionId).steps.length;
     }
@@ -102,6 +104,31 @@ function stationOf(game, stationId) {
 /* ───────── 세션 ───────── */
 
 /**
+ * 사보타주 수리 세션 (missionId 'sabotage:<kind>') — 진행 중인 위기의 수리 지점에서, 산 사람만(팀 무관).
+ * 일반 미션과 같은 세션·같은 퍼즐 메시지를 쓰고, 성공하면 resolveCrisis.
+ */
+function startFix(game, p, kind, now) {
+  const def = SABOTAGE.CRISES[kind];
+  if (!def || game.sabotage?.crisis?.kind !== kind) return { ok: false, reason: 'done' };
+  if (!p.alive) return { ok: false, reason: 'dead' };
+  const st = game.map.objects.find((o) => o.type === 'fix' && o.kind === kind);
+  if (!st) return { ok: false, reason: 'notAssigned' };
+  const sx = st.x * WORLD.TILE, sy = st.y * WORLD.TILE;
+  if (Math.hypot(p.x - sx, p.y - sy) > MISSION.STATION_RANGE_TILES * WORLD.TILE) return { ok: false, reason: 'range' };
+  if (!hasLineOfSight(game.grid, p.x, p.y, sx, sy)) return { ok: false, reason: 'blocked' };
+  const type = getMissionType(def.type);
+  const { publicPuzzle, secret } = type.generate(def.params, randOf(game));
+  const missionId = `sabotage:${kind}`;
+  p.missionSession = { missionId, stepIndex: 0, stationId: st.id, type: def.type, params: def.params, secret, startedAt: now, x: sx, y: sy, fix: kind };
+  p.inputQueue.length = 0;
+  p.lastSeq = p.lastQueuedSeq;
+  p.moveBudget = 0;
+  p.moving = false;
+  sendTo(game, p, { t: S2C.MISSION_PUZZLE, missionId, stepIndex: 0, type: def.type, puzzle: publicPuzzle, title: def.fixName, desc: def.fixDesc, roomId: def.roomId });
+  return { ok: true };
+}
+
+/**
  * missionStart 검증 → 퍼즐 생성. 실패 시 { ok:false, reason }.
  * reason: phase | noPlayer | rate | busy | notAssigned | done | range | blocked
  */
@@ -116,6 +143,7 @@ export function startMission(game, playerId, { missionId } = {}) {
   p.missionStarts.push(now);
   if (p.missionSession) return { ok: false, reason: 'busy' };
   if (p.vent) return { ok: false, reason: 'vent' };
+  if (typeof missionId === 'string' && missionId.startsWith('sabotage:')) return startFix(game, p, missionId.slice(9), now);
   const entry = p.missions?.find((e) => e.missionId === missionId);
   if (!entry) return { ok: false, reason: 'notAssigned' };
   const mission = getMission(missionId);
@@ -160,6 +188,15 @@ export function submitMission(game, playerId, { answer } = {}) {
   if (!type.check(s.secret, answer)) return { ok: false, reason: 'wrong' }; // 같은 세션에서 재시도(코드 유지)
   if (now - s.startedAt < type.minMs(s.params)) return { ok: false, reason: 'tooFast' };
 
+  if (s.fix) {
+    endSession(p);
+    if (!resolveCrisis(game, s.fix, now)) return { ok: false, reason: 'noSession', closed: true };
+    const result = { ok: true, closed: true, missionId: s.missionId, stepIndex: 0, missionDone: true, fix: s.fix };
+    sendTo(game, p, { t: S2C.MISSION_RESULT, ...result });
+    // 같은 위기를 고치던 다른 사람의 창은 닫는다
+    for (const o of game.players.values()) if (o.missionSession?.fix === s.fix) cancelMissionSession(game, o, 'fixed');
+    return result;
+  }
   const entry = p.missions.find((e) => e.missionId === s.missionId);
   endSession(p);
   if (!entry || entry.stepIndex !== s.stepIndex) return { ok: false, reason: 'noSession', closed: true };
@@ -175,6 +212,10 @@ export function submitMission(game, playerId, { answer } = {}) {
     if (missionDone) p.stats.missionsDone += 1; // 결과 화면 통계 (진짜 미션만, 미션 단위)
     callRoleHook(p.roleId, 'onMissionComplete', game.ctxFor(p, { missionId: entry.missionId, stepIndex: s.stepIndex, missionDone }));
     checkGameEnd(game);
+  } else {
+    // 가짜 단계 완료: 진행도엔 영향 없음. 직업 훅만(스파이 — 전부 끝내면 능력 해금)
+    const allDone = p.missions.every((e) => e.stepIndex >= getMission(e.missionId).steps.length);
+    callRoleHook(p.roleId, 'onFakeMissionComplete', game.ctxFor(p, { missionId: entry.missionId, missionDone, allDone }));
   }
   return result;
 }

@@ -1,6 +1,6 @@
 // 레이아웃 데이터 → 런타임 맵(타일 그리드, 방 룩업, 오브젝트, 스폰).
 // 모든 좌표는 타일 단위(소수 가능). 물리 계산은 px(= 타일 × TILE)로 변환해서 쓴다.
-import { WORLD } from '../../shared/constants.js';
+import { WORLD, SABOTAGE } from '../../shared/constants.js';
 import { LOCATIONS, allSteps } from '../../shared/theme.js';
 
 export const T = Object.freeze({ VOID: 0, WALL: 1, ROOM: 2, HALL: 3, PROP: 4 });
@@ -143,6 +143,47 @@ export function buildMap(layout, { maxPlayers = 15 } = {}) {
     objects.push(vent);
   }
 
+  // 사보타주 수리 지점: 비고체 오브젝트 { type:'fix', kind }
+  for (const r of layout.rooms) {
+    for (const [kind, [sx, sy]] of Object.entries(r.sabotage ?? {})) {
+      const def = SABOTAGE.CRISES[kind];
+      if (!def) { problems.push(`${r.id}: 알 수 없는 사보타주 ${kind}`); continue; }
+      if (def.roomId !== r.id) problems.push(`사보타주 ${kind}: ${def.roomId} 방이어야 하는데 ${r.id}에 배치됨`);
+      objects.push({ id: `fix:${kind}`, type: 'fix', kind, x: r.rect.x + sx + 0.5, y: r.rect.y + sy + 0.5, roomId: r.id });
+    }
+  }
+  for (const kind of Object.keys(SABOTAGE.CRISES)) if (!objects.some((o) => o.type === 'fix' && o.kind === kind)) problems.push(`사보타주 ${kind}: 수리 지점 없음`);
+
+  // 문: doorRooms의 출입구 = 그 방 바닥(4방향)에 붙은 복도 타일. 이어진(8방향) 타일끼리 문 하나
+  //   대각선으로만 방과 닿은 복도 타일은 양옆이 벽이거나 이미 문이라서 닫으면 틈이 없다
+  const doors = [];
+  for (const roomId of layout.doorRooms ?? []) {
+    const idx = rooms.findIndex((r) => r.id === roomId);
+    if (idx < 0) { problems.push(`문: 없는 방 ${roomId}`); continue; }
+    const cells = new Set();
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      if (tiles[at(x, y)] !== T.HALL) continue;
+      if ([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([ox, oy]) => inside(x + ox, y + oy) && roomGrid[at(x + ox, y + oy)] === idx)) cells.add(at(x, y));
+    }
+    let n = 0;
+    while (cells.size) {
+      const first = cells.values().next().value;
+      cells.delete(first);
+      const group = [first];
+      for (let i = 0; i < group.length; i++) {
+        const cx = group[i] % W, cy = Math.floor(group[i] / W);
+        for (const [ox, oy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) { // 모서리 깎인 입구는 대각선 계단 모양
+          const k = at(cx + ox, cy + oy);
+          if (cells.has(k)) { cells.delete(k); group.push(k); }
+        }
+      }
+      const pts = group.map((k) => [k % W, Math.floor(k / W)]);
+      const cx = pts.reduce((a, p) => a + p[0], 0) / pts.length + 0.5, cy = pts.reduce((a, p) => a + p[1], 0) / pts.length + 0.5;
+      doors.push({ id: `door:${roomId}:${n++}`, roomId, tiles: pts, x: +cx.toFixed(2), y: +cy.toFixed(2) });
+    }
+    if (!n) problems.push(`문: ${roomId}에 출입구가 없음`);
+  }
+
   // 스폰: 긴급 버튼 둘레 원형
   const spawns = Array.from({ length: maxPlayers }, (_, i) => {
     const a = (i / maxPlayers) * Math.PI * 2 - Math.PI / 2;
@@ -153,7 +194,7 @@ export function buildMap(layout, { maxPlayers = 15 } = {}) {
     id: layout.id, name: layout.name, width: W, height: H, tileSize: WORLD.TILE,
     tiles, roomGrid, rooms,
     corridors: layout.corridors.map((c) => ({ ...c })),
-    props, objects, spawns, vents,
+    props, objects, spawns, vents, doors,
     hubRoomId: layout.hubRoomId,
     emergency: { ...layout.emergency },
     hull: hull ? hull.map((pt) => [...pt]) : null,
@@ -181,6 +222,7 @@ export function serializeMap(map) {
     // 미션 단계 지점(정적 맵 데이터 — 누구에게 배정됐는지는 없다)
     stations: map.objects.filter((o) => o.type === 'mission').map((o) => ({ stationId: o.stationId, missionId: o.missionId, stepIndex: o.stepIndex, type: o.stepType, x: o.x, y: o.y, roomId: o.roomId })),
     vents: map.vents.map(({ id, x, y, roomId, links }) => ({ id, x, y, roomId, links })),
+    doors: map.doors.map(({ id, roomId, tiles, x, y }) => ({ id, roomId, tiles, x, y })), // 문 사보타주 출입구(정적 데이터)
     emergency: map.emergency,
     hubRoomId: map.hubRoomId,
     hull: map.hull,

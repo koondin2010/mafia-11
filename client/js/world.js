@@ -32,6 +32,8 @@ const STEP = 1 / WORLD.INPUT_HZ; // 입력 1개 = 이동 STEP초 (서버와 동�
 const MAX_ACC = 0.25; // 프레임이 크게 밀려도 한 번에 따라잡는 최대 시간
 
 export function createWorld(map) {
+  // 맵은 탭 안에서 캐시된다 — 지난 판에 닫혀 있던 문을 연다
+  for (const d of map.doors ?? []) for (const [x, y] of d.tiles) { const i = y * map.grid.width + x; map.grid.solid[i] = 0; map.grid.opaque[i] = 0; }
   return {
     map,
     ready: false,
@@ -65,7 +67,28 @@ export function createWorld(map) {
     shotSeen: new Set(),
     infected: false, // 내가 역병 발병 상태(모두에게 초록 연출)
     progress: null, // 미션 진행도 {done,total} — 설정(missionBarMode)이 hidden이면 null
+    unlocked: new Set(), // 해금된 잠긴 능력 (스파이 황금 칼)
+    sabotage: null, // 진행 중인 위기 {kind, leftMs} (sabotageAt 기준)
+    sabotageAt: 0,
+    sabotageReadyMs: null, // canSabotage 직업만: 위기 공용 쿨타임
+    doorReadyMs: null, // canSabotage 직업만: { roomId: ms | -1(닫힘) }
+    doorsClosed: new Set(), // 닫힌 문 id
   };
+}
+
+/** 닫힌 문 → 충돌·시야 그리드에 반영 (서버와 같은 규칙: 문 타일은 원래 복도) */
+export function syncDoors(world, closedIds) {
+  const next = new Set(closedIds ?? []);
+  const prev = world.doorsClosed;
+  if (next.size === prev.size && [...next].every((id) => prev.has(id))) return false;
+  const g = world.map.grid;
+  for (const d of world.map.doors ?? []) {
+    const closed = next.has(d.id);
+    if (closed === prev.has(d.id)) continue;
+    for (const [x, y] of d.tiles) { const i = y * g.width + x; g.solid[i] = closed ? 1 : 0; g.opaque[i] = closed ? 1 : 0; }
+  }
+  world.doorsClosed = next;
+  return true;
 }
 
 const q3 = (v) => Math.round(v * 1000) / 1000;
@@ -133,7 +156,7 @@ export function applySnapshot(world, snap, now, moveSpeed) {
     const key = `${f.x},${f.y},${Math.round((st - f.age) / 100)}`;
     if (world.ventFxSeen.has(key)) continue;
     world.ventFxSeen.add(key);
-    world.ventFx.push({ x: f.x, y: f.y, at: now - f.age, fresh: true });
+    world.ventFx.push({ x: f.x, y: f.y, at: now - f.age, fresh: true, kind: f.kind, id: f.id, color: f.color, facing: f.facing });
   }
   if (world.ventFxSeen.size > 200) world.ventFxSeen.clear();
   for (const f of snap.shots ?? []) {
@@ -143,6 +166,12 @@ export function applySnapshot(world, snap, now, moveSpeed) {
   }
   if (world.shotSeen.size > 100) world.shotSeen = new Set([...world.shotSeen].slice(-50));
   world.infected = !!snap.self.infected;
+  world.unlocked = new Set(snap.self.unlocked ?? []);
+  world.sabotage = snap.sabotage ?? null;
+  world.sabotageAt = now;
+  world.sabotageReadyMs = snap.sabotageReadyMs ?? null;
+  world.doorReadyMs = snap.doorReadyMs ?? null;
+  syncDoors(world, snap.doorsClosed);
 
   // ── 내 캐릭터: 서버 위치에서 ack 이후 입력을 다시 적용 (같은 STEP으로 계산하므로 보통 오차 0) ──
   const p = { x: snap.self.x, y: snap.self.y };
@@ -178,6 +207,7 @@ function applyOthers(world, snap) {
     e.busy = !!o.busy; // 미션 중(진짜/가짜 구분 없음)
     e.inVent = !!o.inVent; // 벤트 안 (유령 시점에만 온다)
     e.infected = !!o.infected; // 역병 발병 — 초록 연출
+    e.mark = o.mark ?? null; // 표식(군기) — 붙인 사람·유령에게만 온다
     const last = e.buf[e.buf.length - 1];
     if (last && Math.hypot(last.x - o.x, last.y - o.y) > SNAP_DIST) e.buf.length = 0; // 순간이동 → 보간 없이
     e.buf.push({ t: st, x: o.x, y: o.y, facing: o.facing, moving: o.moving });

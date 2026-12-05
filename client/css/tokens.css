@@ -24,6 +24,17 @@
   --shot: #FFE3A3; /* 총격 섬광·탄도 */
   --infect: #8BD957; /* 역병 감염 표식·발병 연출 */
   --ok: #7FB77E;
+  --vote-yes: #3FA85C; /* 투표 확인 [투표] */
+  --vote-no: #D94F4F; /* 투표 확인 [취소] */
+  --on-solid: #0E1116; /* 색 버튼 위 글자 */
+  --gold: #F2C94C; /* 스파이 황금 칼 */
+  --gold-soft: rgba(242, 201, 76, 0.16);
+  --alarm: #E5484D; /* 사보타주 경보 */
+  --alarm-edge: rgba(229, 72, 77, 0.55);
+  --alarm-soft: rgba(229, 72, 77, 0.14);
+  --map-door: #5A4C36; /* 닫힌 문 */
+  --map-door-edge: #D9A441;
+  --mark: #F2994A; /* 군기 표식 */
   --warn: #D9A441;
   --scrim: rgba(5, 7, 10, 0.72); /* 오버레이 배경 (blur 없음) */
   --hud-bar: rgba(8, 10, 13, 0.62);

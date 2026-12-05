@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { WORLD, TIMING, DEFAULT_SETTINGS, PHASE, S2C } from '../shared/constants.js';
 import { Game } from '../server/game.js';
 import { Lobby } from '../server/lobby.js';
-import { registerRole, unregisterRole, validateRoleDef, getRole } from '../server/roles/index.js';
+import { registerRole, unregisterRole, validateRoleDef } from '../server/roles/index.js';
 import { tallyVotes } from '../server/systems/vote.js';
 import examplePolice from '../server/roles/_example_police.js';
 import { fakeClock, quietLog, seededRand, setupRoom } from './_helpers.js';
@@ -213,8 +213,8 @@ test('추방 직업 공개 / 비공개 · 익명 투표면 voteMap 없음', () =
     clock.advance(TIMING.VOTE_EARLY_END_MS);
     const r = events.find((x) => x.ev === 'meetingResult').result;
     assert.equal(r.ejectedId, list[0].id);
-    if (reveal) assert.deepEqual(r.ejectedRole, { name: getRole('mafia').name, team: 'mafia' });
-    else { assert.equal(r.roleHidden, true); assert.equal(r.ejectedRole, undefined); }
+    if (reveal) { assert.equal(r.ejectedMafia, true); assert.equal(r.mafiaLeft, 1); assert.equal('ejectedRole' in r, false); }
+    else { assert.equal(r.roleHidden, true); assert.equal(r.ejectedMafia, undefined); assert.equal(r.mafiaLeft, undefined); }
     assert.equal('voteMap' in r, !anon);
     clock.advance(TIMING.MEETING_RESULT_MS);
     assert.equal(game.phase, PHASE.PLAYING, '마피아 1명 남음 → 계속');
@@ -523,4 +523,19 @@ test('로비: skipDiscuss → 모두에게 discussSkip, meetingStart에 skipNeed
   assert.equal(clients[1].last(S2C.MEETING_START).skipNeeded, 4);
   lobby.handle(clients[1], { t: 'skipDiscuss', on: true });
   assert.deepEqual(clients[3].last(S2C.DISCUSS_SKIP), { t: S2C.DISCUSS_SKIP, ids: [clients[1].id], needed: 4 });
+});
+
+test('회의 동안 능력 쿨타임이 흐르지 않는다 (킬 외 능력은 남은 시간 그대로)', () => {
+  const { game, clock, list } = playing({ settings: { emergencyInitialCooldown: 0 } });
+  const c = list[1];
+  c.cooldowns.test = game.now() + 20000; // 20초 남은 가상 능력
+  const e = game.map.emergency;
+  put(c, e.x - 2.5, e.y);
+  assert.equal(game.emergencyButton(c.id).ok, true);
+  clock.advance(5000);
+  assert.equal(game.buildSnapshot(c).self.cooldowns.test, 20000, '회의 중 스냅샷 남은 시간 고정');
+  clock.advance(game.settings.discussTime * 1000 - 5000);
+  clock.advance(game.settings.voteTime * 1000 + TIMING.MEETING_RESULT_MS);
+  assert.equal(game.phase, PHASE.PLAYING);
+  assert.equal(c.cooldowns.test - game.now(), 20000, '회의가 끝나도 남은 시간 그대로');
 });

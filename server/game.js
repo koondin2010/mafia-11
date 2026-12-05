@@ -21,7 +21,9 @@ import { PhaseTimer } from './phaseTimer.js';
 import { assignRoles, getRole, callRoleHook } from './roles/index.js';
 import { initEmergency, onMeetingEnded, canCallEmergency, canReportBody, emergencyRemainingMs } from './emergency.js';
 import { checkWin, countAliveByCamp, countTotalByCamp } from './systems/winCheck.js';
-import { initAbilityCooldowns, useAbility, cooldownRemaining, resetAbilityCooldowns, usesLeft } from './systems/abilities.js';
+import { initAbilityCooldowns, useAbility, cooldownRemaining, resetAbilityCooldowns, usesLeft, pauseCooldowns, resumeCooldowns, unlockAbility } from './systems/abilities.js';
+import { initSabotage, tickSabotage, cancelSabotageForMeeting, afterMeetingSabotage, sabotageSnapshot, requestSabotage } from './systems/sabotage.js';
+import { clearMarks, markVisibleTo, isMuted } from './systems/marks.js';
 import { performKill, clearBodies } from './systems/kill.js';
 import { reportBody, callEmergency, beginMeeting, castVote, checkAllVoted, resolveMeeting, publicResult, requestSkipDiscuss, checkDiscussSkip, emitDiscussSkip } from './systems/meeting.js';
 import { ventAction, exitAllVents, pruneVentFx } from './systems/vents.js';
@@ -84,13 +86,15 @@ export class Game extends EventEmitter {
     this.phase = PHASE.LOBBY;
     this.emergency = null; // { readyAt }
     this.meeting = null; // { cause, callerId, bodyId, bodyRoomId, startedAt, votes: Map, earlyEnd, outcome } (systems/meeting.js)
-    this.ventFx = []; // 벤트 열림 연출 [{x,y,at}]
+    this.ventFx = []; // 벤트 출입 연출 [{x,y,at,kind:'enter'|'exit',id,color,facing}]
     this.shotFx = []; // 총격 연출 [{id,x1,y1,x2,y2,at}] (능력 fx 'shot')
     this.shotSeq = 0;
+    this.cooldownPausedAt = null; // 회의 중이면 능력 쿨타임이 멈춘 시각 (systems/abilities.js)
     this.declaredWin = null; // 직업 훅이 선언한 승리(사이코패스 추방 등) — 다음 승패 판정에서 우선
     this.round = 0;
     /** @type {Array<{id,playerId,color,x,y,roomId}>} 시체 (스냅샷엔 시야 안의 것만, 색·좌표만) */
     this.bodies = [];
+    this.marks = new Map(); // 직업 표식 (systems/marks.js) — 군기 등
     this.bodySeq = 0;
     this.missionStats = { done: 0, total: 0 }; // 진짜 미션 단계 진행도
     this.meetingProgress = { done: 0, total: 0 }; // missionBarMode='meeting'용 고정값
@@ -197,12 +201,16 @@ export class Game extends EventEmitter {
       if (prev === PHASE.ROLE_REVEAL) {
         initEmergency(this, now);
         initAbilityCooldowns(this, now); // 킬은 killInitialCooldown부터
+        initSabotage(this, now);
         assignMissions(this); // 진짜/가짜 목록 배정 + 각자에게 missionAssigned
       } else if (prev === PHASE.MEETING_RESULT) {
         onMeetingEnded(this, now); // 긴급 공용 쿨타임 시작 — 원인(신고/긴급) 무관
+        resumeCooldowns(this, now); // 회의 동안 멈춰 있던 능력 쿨타임을 이어서
         resetAbilityCooldowns(this, { onlyAbility: 'kill' }, now); // 킬 쿨타임은 일반 쿨타임(killCooldown)으로 재시작
         advanceInfections(this); // 이번 회의에서 감염된 사람은 이제 발병(초록 연출)
         clearBodies(this);
+        afterMeetingSabotage(this, now); // 사보타주 공용 쿨타임 다시
+        clearMarks(this); // 표식은 "다음 회의까지" — 회의가 끝나면 사라진다
       }
       this.meeting = null;
       exitAllVents(this);
@@ -217,6 +225,8 @@ export class Game extends EventEmitter {
 
     [PHASE.MEETING_DISCUSS](prev, data) {
       // 시작 처리(이동·미션·벤트 정지, 진행도 고정, onMeetingStart)는 systems/meeting.js
+      pauseCooldowns(this); // 회의 동안 능력 쿨타임 정지
+      cancelSabotageForMeeting(this); // 위기 취소 + 문 열기
       beginMeeting(this, data);
       this.emit('meetingStart', {});
       // discussTime = 0이면 callMeeting이 곧바로 VOTE로 넘긴다
@@ -383,6 +393,23 @@ export class Game extends EventEmitter {
   }
 
   /** 킬 파이프라인 (능력 정의의 use에서 호출) */
+  /** 잠긴 능력 해금 (직업 훅에서) */
+  unlockAbility(player, abilityId, readyInMs = 0) {
+    unlockAbility(this, player, abilityId, readyInMs);
+  }
+
+  /** 사보타주 요청 (systems/sabotage.js) */
+  requestSabotage(playerId, req) {
+    const r = requestSabotage(this, playerId, req);
+    this.flushActions();
+    return r;
+  }
+
+  /** 회의 중 채팅 금지인가 (표식 mutes — lobby 채팅 처리에서 본다) */
+  isMuted(playerId) {
+    return isMuted(this, playerId);
+  }
+
   kill(killer, victim, ability) {
     return performKill(this, killer, victim, ability);
   }
@@ -435,6 +462,8 @@ export class Game extends EventEmitter {
     this.lastTickAt = now;
     stepMovement(this, dt, now);
     tickMissionSessions(this, now);
+    tickSabotage(this, now);
+    if (this.phase !== PHASE.PLAYING) return; // 사보타주 시간 초과로 게임이 끝났다
     pruneVentFx(this, now);
     if (this.shotFx.length) this.shotFx = this.shotFx.filter((f) => now - f.at < SHOT.FX_MS);
     this.tickNo += 1;
@@ -467,6 +496,8 @@ export class Game extends EventEmitter {
       if (p.vent) o.inVent = true; // 벤트 안 — 유령 수신자에게만 도달한다
       if (p.missionSession) o.busy = true; // "작업 중" — 진짜/가짜 구분 없음
       if (isSick(p)) o.infected = true; // 역병 발병 — 모두에게 보이는 초록 연출
+      const mark = markVisibleTo(this, viewer, p.id); // 표식은 붙인 사람과 유령에게만
+      if (mark) o.mark = mark;
       others.push(o);
     }
     const bodies = [];
@@ -480,7 +511,7 @@ export class Game extends EventEmitter {
     }
     const ventFx = [];
     for (const f of this.ventFx) {
-      if (ghostView || canSee(this.grid, viewer, f, radius)) ventFx.push({ x: r1(f.x), y: r1(f.y), age: Math.round(now - f.at) });
+      if (ghostView || canSee(this.grid, viewer, f, radius)) ventFx.push({ x: r1(f.x), y: r1(f.y), age: Math.round(now - f.at), kind: f.kind, id: f.id, color: f.color, facing: f.facing });
     }
     // 총격: 들리는 거리 안이면 소리용 거리(d, 타일)만, 양 끝 중 하나라도 보이면 좌표까지(유령은 전부)
     const shots = [];
@@ -501,13 +532,15 @@ export class Game extends EventEmitter {
       phase: this.phase,
       self: {
         x: r1(viewer.x), y: r1(viewer.y), roomId: viewer.roomId, alive: viewer.alive,
-        cooldowns: cooldownRemaining(viewer, now), uses: usesLeft(this, viewer), vent: viewer.vent,
+        cooldowns: cooldownRemaining(viewer, now, this.cooldownPausedAt), uses: usesLeft(this, viewer), vent: viewer.vent,
         ...(isSick(viewer) ? { infected: true } : {}),
+        ...(viewer.unlocked ? { unlocked: Object.keys(viewer.unlocked) } : {}),
       },
       others,
       bodies,
       emergencyRemainingMs: Math.round(emergencyRemainingMs(this, now)), // 공용 정보(누출 아님)
     };
+    Object.assign(snap, sabotageSnapshot(this, viewer, now));
     if (ventFx.length) snap.ventFx = ventFx;
     if (shots.length) snap.shots = shots;
     const progress = progressForSnapshot(this); // missionBarMode에 따라 (숨김이면 없음)

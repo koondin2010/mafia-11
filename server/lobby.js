@@ -15,6 +15,7 @@ import { getVisibleRoleInfo, getRole, serializeRole } from './roles/index.js';
 import { emergencyRemainingMs } from './emergency.js';
 import { WIN_REASON_LABEL } from './systems/winCheck.js';
 import { discussSkipNeeded } from './systems/meeting.js';
+import { markVisibleTo } from './systems/marks.js';
 
 const MEETING_PHASES = new Set([PHASE.MEETING_DISCUSS, PHASE.MEETING_VOTE, PHASE.MEETING_RESULT]);
 
@@ -143,6 +144,7 @@ export class Lobby {
       [C2S.VOTE]: this.vote,
       [C2S.SKIP_DISCUSS]: this.skipDiscuss,
       [C2S.VENT]: this.vent,
+      [C2S.SABOTAGE]: this.sabotage,
       [C2S.RESUME]: this.resume,
       [C2S.PING]: this.ping,
       [C2S.KICK]: this.kick,
@@ -654,6 +656,7 @@ export class Lobby {
       return true;
     }
     const game = room.game;
+    if (game.isMuted(p.id)) return this.error(client, ERR.CHAT_MUTED, '이번 회의에서는 말할 수 없어요.');
     const speakerAlive = game.getPlayer(p.id)?.alive === true;
     const entry = { id: ++room.chatSeq, at: now, from, text, channel: speakerAlive ? 'alive' : 'ghost' };
     room.meetingChat.push({ msg: entry, channel: entry.channel });
@@ -756,10 +759,13 @@ export class Lobby {
       const o = { id: gp.id, name: gp.name, color: gp.color, alive: gp.alive };
       const info = getVisibleRoleInfo(viewer, gp, { settings: s });
       if (info) o.role = info;
+      const mark = gp.id !== viewer.id ? markVisibleTo(game, viewer, gp.id) : null; // 표식: 붙인 사람·유령에게만
+      if (mark) o.mark = mark;
       return o;
     });
     return {
         t: S2C.MEETING_START,
+        ...(game.isMuted(viewer.id) ? { muted: true } : {}), // 본인만: 이번 회의 채팅 금지
         kind: m.cause,
         callerId: m.callerId,
         callerName: caller?.name ?? '',
@@ -894,6 +900,14 @@ export class Lobby {
     if (!game) return false;
     const r = game.vent(client.id, { action: msg.action, ventId: msg.ventId });
     if (!r.ok) client.send({ t: S2C.VENT_DENIED, action: msg.action, reason: r.reason });
+    return r.ok;
+  }
+
+  sabotage(client, msg) {
+    const game = this.roomOf(client)?.game;
+    if (!game) return false;
+    const r = game.requestSabotage(client.id, { kind: msg.kind, roomId: msg.roomId });
+    if (!r.ok) client.send({ t: S2C.SABOTAGE_DENIED, kind: msg.kind, reason: r.reason, ...(r.remainingMs ? { remainingMs: r.remainingMs } : {}) });
     return r.ok;
   }
 

@@ -2,19 +2,21 @@
 // + 3단계: 능력 버튼(킬) · 대상 링 · 시체 · 유령 화면 · 사망 연출 · 결과 화면.
 // + 4단계: 미션 스테이션(내 기준 상태) · 미션 목록 · 미니게임 모달 · 진행 바 · 지도 마커 · 미션 중 아이콘.
 // + 5단계: 신고 · 긴급 버튼(공용 쿨타임 표시) · 회의 화면(screens/meeting.js) · 벤트(화살표 이동) · 효과음 · 결과 통계.
-import { C2S, PHASE, WORLD, DEFAULT_MAP_ID, REPORT_RANGE_TILES, SHOT } from '/shared/constants.js';
+import { C2S, PHASE, WORLD, DEFAULT_MAP_ID, REPORT_RANGE_TILES, SHOT, SABOTAGE, sabotageFixId } from '/shared/constants.js';
 import { hasLineOfSight } from '/shared/physics.js';
 import { $, el, show } from '../dom.js';
 import { iconSvg, ICON_PATHS } from '../icons.js';
 import { createMissionModal } from '../missionModal.js';
 import { canvasDpr, getPref } from '../prefs.js';
 import { isTouch, onLayoutChange } from '../orientation.js';
-import { loadMap, createWorld, predict, applySnapshot, sampleOthers, resetPrediction, roomAt, cooldownLeft } from '../world.js';
+import { loadMap, createWorld, predict, applySnapshot, sampleOthers, resetPrediction, roomAt, cooldownLeft, syncDoors } from '../world.js';
+import { updateCrisisHud, drawFixPoint, drawDoors, updateSabotageButton, renderSabotageLayer, invalidateSabotageLayer } from '../sabotageUi.js';
+import { drawVentLid, ventAnimFor, lidOpen, crouch, VENT_ANIM_MS } from '../render/ventAnim.js';
 import { createCamera, fitCamera, updateCamera, applyCamera, worldToScreen } from '../render/camera.js';
 import { createMapRenderer, drawStation } from '../render/mapRender.js';
 import { drawPlayer, drawBody, drawTargetRing, drawSplat, SPLAT_MS, drawInfectAura, drawBodyInfectMark, drawShot, SHOT_MS } from '../render/playerRender.js';
 import { colors } from '../render/palette.js';
-import { buildAbilityButtons, abilityGroups, setButtonAbility, pickTarget, pickBody, paintAbilityButton } from '../abilities.js';
+import { buildAbilityButtons, abilityGroups, setButtonAbility, pickTarget, pickBody, paintAbilityButton, NO_TARGET } from '../abilities.js';
 import { createFog, createVignette } from '../render/fog.js';
 import { createMinimap, createFullMap } from '../render/minimap.js';
 import { createInput } from '../input.js';
@@ -42,6 +44,7 @@ const activeAbility = new Map(); // groupKey → 지금 버튼에 보이는 능�
 let abilityRoleKey = ''; // 버튼을 만든 직업 (바뀌면 다시 만든다)
 const abilityTargets = new Map(); // abilityId → 현재 대상 { id, x, y } | null
 const cooldownTotals = new Map(); // abilityId → 이번 쿨타임의 전체 길이(ms, 게이지용)
+const examined = new Set(); // 내가 조사한 시체 id (장의사 — 같은 시체는 다시 고르지 않는다)
 let nearBody = null;
 const GHOST_TINT_ALPHA = 0.25;
 let modal = null;
@@ -50,16 +53,21 @@ let stationStatus = new Map(); // stationId → 'active' | 'done' (내 목록 �
 let pendingStart = 0; // missionStart를 보낸 시각 (응답 전 중복 전송 방지)
 let listCollapsed = false;
 let busyPath = null;
+let markPath = null;
 let lastGhostView = null;
 const START_WAIT_MS = 1500;
-const VENT_FX_MS = 520;
 const VENT_ARROW_R = 96; // 화면 px: 내 캐릭터에서 화살표까지
 let ventById = new Map();
+let fixPoints = []; // 사보타주 수리 지점 [{id, kind, x, y, roomId}]
+let sabotageMapOpen = false; // 지도가 사보타주 모드로 열려 있다
+let centerTimer = 0;
 let ventArrowKey = '';
 let ventKeyLatch = false; // 벤트 안에서 방향키: 한 번 누를 때 한 번만 이동
 let pendingVent = 0;
 let shake = { until: 0, mag: 0 };
 let lastVent = null, lastVentChange = -1e9, lastFoot = 0, lastInfected = false;
+let selfVentAnim = null; // 내 벤트 출입 연출 { kind:'enter'|'exit', at }
+let lastExitVent = null; // 방금 나온 벤트 (뚜껑 닫힘 연출)
 
 /* ───── 캔버스 크기 ───── */
 
@@ -92,6 +100,18 @@ function findNearTarget() {
     if (world.alive && !hasLineOfSight(world.map.grid, sx, sy, ox, oy)) continue;
     bestD = d;
     best = { kind: 'mission', x: ox, y: Math.min(oy - ts * 0.6, sy - 20), label: m.name, missionId: m.missionId };
+  }
+  // 사보타주 수리 지점: 위기 중 · 산 사람만 (팀 무관 — 서버와 같은 규칙)
+  if (world.alive && world.sabotage && !world.vent) {
+    const f = fixPoints.find((o) => o.kind === world.sabotage.kind);
+    if (f) {
+      const ox = f.x * ts, oy = f.y * ts;
+      const d = Math.hypot(ox - sx, oy - sy);
+      if (d <= WORLD.INTERACT_MISSION_TILES * ts && d < bestD && hasLineOfSight(world.map.grid, sx, sy, ox, oy)) {
+        bestD = d;
+        best = { kind: 'mission', x: ox, y: Math.min(oy - ts * 0.6, sy - 20), label: SABOTAGE.CRISES[f.kind].fixName, missionId: sabotageFixId(f.kind) };
+      }
+    }
   }
   if (world.alive && world.vent) {
     const v = ventById.get(world.vent);
@@ -240,13 +260,15 @@ export function onMissions() {
 export function onMissionPuzzle(c, m) {
   pendingStart = 0;
   if (!running || c.state.phase !== PHASE.PLAYING) { c.sendQuiet(C2S.MISSION_CANCEL, {}); return; }
-  const mission = c.state.missions.find((x) => x.missionId === m.missionId);
+  // 사보타주 수리는 내 목록에 없다 — 서버가 퍼즐과 함께 이름·설명을 보낸다
+  const mission = c.state.missions.find((x) => x.missionId === m.missionId)
+    ?? (m.title ? { name: m.title, desc: m.desc ?? '', roomName: world?.map.rooms.find((r) => r.id === m.roomId)?.name ?? '', stepCount: 1 } : null);
   input?.reset(); // 이동 키를 누른 채로 열려도 멈춘다(세션 중엔 서버도 이동을 멈춘다)
   modal.open(mission, m);
 }
 
-const START_FAIL_TEXT = { range: '조금 더 가까이 가야 해요', blocked: '벽에 가로막혀 있어요', done: '이미 끝낸 미션이에요', vent: '벤트 안에서는 할 수 없어요' };
-const CLOSE_TEXT = { timeout: '시간이 지나 미션이 닫혔어요', range: '미션 지점에서 너무 멀어졌어요' }; // 회의로 닫힐 때는 토스트 없이 (회의 화면이 바로 뜬다)
+const START_FAIL_TEXT = { range: '조금 더 가까이 가야 해요', blocked: '벽에 가로막혀 있어요', done: '이미 끝났어요', vent: '벤트 안에서는 할 수 없어요' };
+const CLOSE_TEXT = { timeout: '시간이 지나 미션이 닫혔어요', range: '미션 지점에서 너무 멀어졌어요', fixed: '다른 사람이 먼저 고쳤어요' }; // 회의로 닫힐 때는 토스트 없이 (회의 화면이 바로 뜬다)
 
 export function onMissionResult(c, m) {
   if (m.stage === 'start') {
@@ -257,6 +279,7 @@ export function onMissionResult(c, m) {
   }
   const wasOpen = modal?.isOpen();
   if (m.ok) sfx(m.missionDone ? 'mission' : 'step');
+  if (m.ok && m.fix) showCenter(`${SABOTAGE.CRISES[m.fix]?.fixName ?? '수리'} 완료`, '');
   modal?.result(m);
   if (!m.ok && m.closed && wasOpen && CLOSE_TEXT[m.reason]) c.toast(CLOSE_TEXT[m.reason]);
 }
@@ -312,8 +335,8 @@ function useAbility(a) {
   if (cooldownLeft(world, a.id, performance.now()) > 0) return;
   const target = abilityTargets.get(a.id);
   if (!target) return;
-  sfx(a.target === 'nearbyBody' ? 'infect' : 'ability');
-  ctx.sendQuiet(C2S.USE_ABILITY, { id: a.id, targetId: target.id });
+  sfx(a.targetHint === 'uninfectedBody' ? 'infect' : 'ability');
+  ctx.sendQuiet(C2S.USE_ABILITY, target.self ? { id: a.id } : { id: a.id, targetId: target.id });
 }
 
 function report() {
@@ -324,7 +347,9 @@ function report() {
 
 function onKey(code) {
   if (ctx.state.phase !== PHASE.PLAYING || modal?.isOpen()) return false;
+  if (code === 'Escape' && !$('map-overlay').classList.contains('hidden')) { setMapMode(false); show($('map-overlay'), false); return true; }
   if (code === 'KeyR') { report(); return true; }
+  if (code === 'KeyX' && ctx.state.role?.canSabotage) { toggleSabotageMap(); return true; }
   for (const g of abilityGroups(ctx.state.role)) {
     const a = activeAbility.get(g.key) ?? g.abilities.at(-1);
     if (a.key && code === `Key${a.key.toUpperCase()}`) { pressGroup(g.key); return true; }
@@ -349,14 +374,15 @@ function updateAbilities(now) {
   if (key !== abilityRoleKey) {
     abilityRoleKey = key;
     abilityButtons = buildAbilityButtons($('ability-bar'), state.role, pressGroup);
+    $('ability-bar').dataset.team = state.role?.team ?? ''; // 시민팀 능력은 초록, 마피아는 빨강으로 준비 표시
     activeAbility.clear();
     abilityTargets.clear();
   }
   const alive = world.alive && !world.vent && state.phase === PHASE.PLAYING;
   show($('ability-bar'), world.alive);
   const others = [];
-  for (const [id, e] of world.others) others.push({ id, x: e.x, y: e.y, ghost: e.ghost });
-  const opts = { grid: world.map.grid, settings: state.settings, isTeammate };
+  for (const [id, e] of world.others) others.push({ id, x: e.x, y: e.y, ghost: e.ghost, mark: e.mark });
+  const opts = { grid: world.map.grid, settings: state.settings, isTeammate, examined };
   for (const g of abilityGroups(state.role)) {
     const b = abilityButtons.get(g.key);
     if (!b) continue;
@@ -366,11 +392,16 @@ function updateAbilities(now) {
       const left = cooldownLeft(world, a.id, now);
       if (left <= 0) cooldownTotals.delete(a.id);
       else if (left > (cooldownTotals.get(a.id) ?? 0)) cooldownTotals.set(a.id, left);
-      const target = !alive ? null : a.target === 'nearbyBody' ? pickBody(a, world.draw, world.bodies, opts) : pickTarget(a, world.draw, others, opts);
+      const locked = a.locked && !world.unlocked.has(a.id);
+      const target = !alive || locked ? null : a.target === 'nearbyBody' ? pickBody(a, world.draw, world.bodies, opts)
+        : a.target === 'none' || a.target === 'self' ? NO_TARGET : pickTarget(a, world.draw, others, opts);
       abilityTargets.set(a.id, target);
       if (!shown && target && left <= 0 && world.uses?.[a.id] !== 0) shown = a;
     }
     shown ??= g.abilities.at(-1);
+    // 잠긴 능력(해금 전)만 있는 버튼은 숨긴다 — 스파이: 가짜 미션을 다 끝내면 황금 칼이 나타난다
+    const hidden = g.abilities.every((a) => a.locked && !world.unlocked.has(a.id));
+    if (b.hidden !== hidden) b.hidden = hidden;
     for (const a of g.abilities) if (a !== shown) abilityTargets.set(a.id, null); // 대상 링은 보이는 능력 것만
     if (activeAbility.get(g.key) !== shown && activeAbility.has(g.key) && shown.target === 'nearbyBody') sfx('prompt');
     activeAbility.set(g.key, shown);
@@ -401,8 +432,53 @@ function findNearBody() {
 
 function toggleMap() {
   const ov = $('map-overlay');
-  show(ov, ov.classList.contains('hidden'));
+  const open = ov.classList.contains('hidden') || sabotageMapOpen;
+  setMapMode(false);
+  show(ov, open);
   fullMap?.invalidate();
+}
+
+/** 마피아: 사보타주 버튼 → 지도가 열리고 전력실·산소 생성실·문 위에 버튼이 뜬다 */
+function toggleSabotageMap() {
+  if (ctx.state.phase !== PHASE.PLAYING || !ctx.state.role?.canSabotage) return;
+  const ov = $('map-overlay');
+  const open = ov.classList.contains('hidden') || !sabotageMapOpen;
+  setMapMode(open);
+  show(ov, open);
+  fullMap?.invalidate();
+  sfx(open ? 'modalOpen' : 'modalClose');
+}
+
+function setMapMode(sabotage) {
+  sabotageMapOpen = sabotage;
+  $('map-overlay').classList.toggle('map-overlay-sabotage', sabotage);
+  $('map-title').textContent = sabotage ? '사보타주' : '우주선 지도';
+  show($('sabotage-layer'), sabotage);
+  invalidateSabotageLayer();
+}
+
+/** 화면 가운데 잠깐 뜨는 알림 (영매사 · 장의사 · 해금) */
+function showCenter(title, sub = '', { gold = false, ms = 3200 } = {}) {
+  const box = $('center-msg');
+  $('center-msg-title').textContent = title;
+  $('center-msg-sub').textContent = sub;
+  box.classList.toggle('is-gold', gold);
+  show(box, false); void box.offsetWidth; show(box, true);
+  clearTimeout(centerTimer);
+  centerTimer = setTimeout(() => show(box, false), ms);
+}
+
+/** 직업 능력 결과(본인에게만). 게임 화면에서 처리했으면 true */
+export function onAbilityResult(_c, msg) {
+  if (msg.ability === 'seance') { showCenter(`현재 ${msg.ghosts}명의 유령이 있습니다.`); sfx('rolePop'); return true; }
+  if (msg.ability === 'autopsy') {
+    examined.add(msg.bodyId);
+    showCenter(`${msg.name || '이 사람'}의 직업은 ${msg.roleName}`, msg.infected ? '역병에 감염된 시체예요' : '', { ms: 4200 });
+    sfx('rolePop');
+    return true;
+  }
+  if (msg.ability === 'unlock') { showCenter(`${msg.name ?? '새 능력'}을 얻었습니다`, '가짜 미션을 모두 끝냈어요', { gold: true }); sfx('rolePop'); return true; }
+  return false;
 }
 
 /* ───── 프레임 ───── */
@@ -427,7 +503,11 @@ function frame(t) {
   state.selfUses = world.uses; // 회의 화면의 능력 버튼이 남은 횟수를 본다
   // 내 벤트 출입·이동 소리
   if (world.vent !== lastVent) {
-    if (state.phase === PHASE.PLAYING && world.alive) sfx(!lastVent ? 'ventIn' : world.vent ? 'ventMove' : 'ventOut');
+    if (state.phase === PHASE.PLAYING && world.alive) {
+      sfx(!lastVent ? 'ventIn' : world.vent ? 'ventMove' : 'ventOut');
+      selfVentAnim = !lastVent ? { kind: 'enter', at: now } : !world.vent ? { kind: 'exit', at: now } : null;
+      if (!world.vent) lastExitVent = lastVent;
+    }
     lastVent = world.vent;
     lastVentChange = now;
   }
@@ -462,6 +542,10 @@ function frame(t) {
   const time = now / 1000;
   const ghostView = !world.alive;
 
+  // 문(닫힌 문은 철판) · 사보타주 수리 지점
+  drawDoors(g, world.map, world.doorsClosed, ts, C);
+  for (const f of fixPoints) drawFixPoint(g, f, ts, playing && world.sabotage?.kind === f.kind, time, C);
+
   // 미션 스테이션 (상태는 내 목록 기준. 화면 근처만)
   const vw = cam.viewW / cam.scale / 2 + ts * 2, vh = cam.viewH / cam.scale / 2 + ts * 2;
   for (const st of stationById.values()) {
@@ -470,16 +554,25 @@ function frame(t) {
   }
 
   // 벤트 (맵 오브젝트 — 누구에게나 보인다. 쓸 수 있는지는 직업)
+  world.ventFx = world.ventFx.filter((f) => now - f.at < VENT_ANIM_MS);
+  const selfT = selfVentAnim ? (now - selfVentAnim.at) / VENT_ANIM_MS : 2;
+  if (selfT > 1) selfVentAnim = null;
   for (const v of ventById.values()) {
     if (Math.abs(v.x * ts - cam.x) > vw || Math.abs(v.y * ts - cam.y) > vh) continue;
-    drawVent(g, v.x * ts, v.y * ts, ts, C, v.id === world.vent);
+    let open = ventAnimFor(world.ventFx, v.x * ts, v.y * ts, now);
+    if (selfVentAnim && v.id === (world.vent ?? lastExitVent)) open = Math.max(open, lidOpen(selfT));
+    drawVentLid(g, v.x * ts, v.y * ts, ts, C, open);
   }
-  // 벤트 열림 연출
-  world.ventFx = world.ventFx.filter((f) => now - f.at < VENT_FX_MS);
+  // 남의 벤트 출입: 소리 + 들어가는 사람은 (스냅샷에서 빠졌으니) 연출 데이터로 웅크리며 사라지는 모습을 그린다
   for (const f of world.ventFx) {
-    // 남의 벤트 출입 소리 (내 출입은 아래 내 벤트 상태 변화에서 따로 낸다)
     if (f.fresh) { f.fresh = false; if (now - f.at < 250 && now - lastVentChange > 700) sfx('vent'); }
-    drawVentFx(g, f.x, f.y, ts, (now - f.at) / VENT_FX_MS, C);
+    if (f.kind === 'enter' && f.id !== state.you && f.color) {
+      const t = (now - f.at) / VENT_ANIM_MS;
+      const c = crouch('enter', t);
+      g.globalAlpha = c.alpha;
+      drawPlayer(g, f.x, f.y, f.color, f.facing ?? 1, false, 0, null, { pose: 'alive', time, squash: c.squash, sink: c.sink });
+      g.globalAlpha = 1;
+    }
   }
 
   // 시체 (서버가 보이는 것만 보냄. 유령에게는 전부)
@@ -490,14 +583,17 @@ function frame(t) {
 
   // 능력 대상 링 (발밑)
   updateAbilities(now);
-  for (const t of abilityTargets.values()) if (t) drawTargetRing(g, t.x, t.y, time);
+  for (const t of abilityTargets.values()) if (t && !t.self) drawTargetRing(g, t.x, t.y, time);
 
   // 다른 플레이어(서버가 시야 안만 보냄. 유령 항목은 유령 시점에만 온다) → 나
   for (const [id, e] of world.others) {
     const p = nameOf(id);
     if (p && e.inVent) g.globalAlpha = 0.35; // 유령 시점: 벤트 안 플레이어는 흐리게
-    if (p) drawPlayer(g, e.x, e.y, p.color, e.facing, e.moving, e.walk, p.name, { pose: e.ghost ? 'ghost' : 'alive', time, nameColor: nameColor(p, C) });
+    const ex = !e.ghost && !e.inVent ? world.ventFx.find((f) => f.kind === 'exit' && f.id === id) : null; // 벤트에서 튀어나오는 중
+    const cr = ex ? crouch('exit', (now - ex.at) / VENT_ANIM_MS) : null;
+    if (p) drawPlayer(g, e.x, e.y, p.color, e.facing, e.moving, e.walk, p.name, { pose: e.ghost ? 'ghost' : 'alive', time, nameColor: nameColor(p, C), squash: cr?.squash, sink: cr?.sink });
     g.globalAlpha = 1;
+    if (p && e.mark && !e.ghost) drawMark(g, e.x, e.y, C); // 군기 표식 (서버가 붙인 사람·유령에게만 보낸다)
     if (p && e.infected && !e.ghost) drawInfectAura(g, e.x, e.y, time, id.length, fx.particles); // 역병 발병자
     if (p && e.busy) drawBusyIcon(g, e.x, e.y, C);
   }
@@ -540,8 +636,9 @@ function frame(t) {
   // 나는 항상 또렷하게 (마스크 위)
   applyCamera(g, cam, dpr);
   const me = nameOf(state.you);
-  if (world.vent) g.globalAlpha = 0.4; // 벤트 안: 나만 흐리게 보인다(다른 사람에겐 안 보임)
-  drawPlayer(g, selfX, selfY, me?.color ?? 'silver', world.facing, world.moving, world.walk, me?.name, { pose: ghostView ? 'ghost' : 'alive', time, nameColor: nameColor(me, C) });
+  const selfCr = selfVentAnim && !ghostView ? crouch(selfVentAnim.kind, selfT) : null;
+  if (world.vent) g.globalAlpha = selfCr ? Math.max(0.4, selfCr.alpha) : 0.4; // 벤트 안: 나만 흐리게 보인다(다른 사람에겐 안 보임)
+  drawPlayer(g, selfX, selfY, me?.color ?? 'silver', world.facing, world.moving, world.walk, me?.name, { pose: ghostView ? 'ghost' : 'alive', time, nameColor: nameColor(me, C), squash: selfCr?.squash, sink: selfCr?.sink });
   if (world.infected && !ghostView) drawInfectAura(g, selfX, selfY, time, 0, fx.particles);
   g.globalAlpha = 1;
   if (world.infected !== lastInfected) {
@@ -567,14 +664,21 @@ function frame(t) {
   rep.classList.toggle('is-ready', !!nearBody);
   updateVentArrows();
   updateEmergencyHud(now);
+  updateCrisisHud(world, now, world.map, playing);
+  updateSabotageButton(world, state.role, playing && world.alive);
+  if (sabotageMapOpen && mapOpen) renderSabotageLayer(world, world.map, fullMap, now, ctx.send);
   // 유령만: 미니맵/전체 지도에 모든 플레이어 점
   const dots = ghostView ? [...world.others].map(([id, e]) => ({ x: e.x, y: e.y, color: nameOf(id)?.color, ghost: e.ghost })) : null;
   const markers = missionMarkers();
-  if (getPref('minimap')) minimap.draw(selfX, selfY, now, dpr, dots, markers);
-  if (mapOpen) fullMap.draw(selfX, selfY, now, dpr, dots, markers);
+  const extras = {
+    doors: [...world.doorsClosed].map((id) => world.map.doors.find((d) => d.id === id)?.tiles ?? []),
+    alarms: playing && world.sabotage ? fixPoints.filter((f) => f.kind === world.sabotage.kind) : [],
+  };
+  if (getPref('minimap')) minimap.draw(selfX, selfY, now, dpr, dots, markers, extras);
+  if (mapOpen) fullMap.draw(selfX, selfY, now, dpr, dots, markers, extras);
   updateProgressBar();
   if (ghostView !== lastGhostView) { lastGhostView = ghostView; renderMissionList(); }
-  const hint = ghostView ? '유령 시점 · 모든 플레이어 위치가 보입니다' : '내 위치만 표시됩니다';
+  const hint = ghostView ? '유령이라 모두의 위치가 보여요' : '내 위치만 보여요';
   if ($('map-hint').textContent !== hint) $('map-hint').textContent = hint;
   updatePhaseHud();
 
@@ -656,40 +760,19 @@ function renderPhaseOverlay() {
   if (wasHidden) { const panel = ov.querySelector('.gameover-panel'); panel.style.animation = 'none'; void panel.offsetWidth; panel.style.animation = ''; }
 }
 
-/* ───── 벤트 그리기 ───── */
+/* ───── 표식 ───── */
 
-function drawVent(g, x, y, ts, C, open) {
-  const w = ts * 0.9, h = ts * 0.62;
-  g.fillStyle = C.mapVent;
-  g.strokeStyle = C.mapVentEdge;
-  g.lineWidth = 1.5;
-  g.beginPath();
-  if (g.roundRect) g.roundRect(x - w / 2, y - h / 2, w, h, 3); else g.rect(x - w / 2, y - h / 2, w, h);
-  g.fill(); g.stroke();
-  if (open) return; // 내가 들어가 있는 벤트: 뚜껑이 열린 듯 비워 둔다
-  g.beginPath();
-  for (let i = 1; i <= 3; i++) {
-    const yy = y - h / 2 + (h * i) / 4;
-    g.moveTo(x - w / 2 + 4, yy); g.lineTo(x + w / 2 - 4, yy);
-  }
-  g.stroke();
-}
-
-function drawVentFx(g, x, y, ts, t, C) {
-  const a = 1 - t;
-  g.globalAlpha = Math.max(0, a * 0.8);
-  g.strokeStyle = C.mapVentEdge;
-  g.lineWidth = 2;
-  for (let i = 0; i < 6; i++) { // 사방으로 튀는 먼지
-    const ang = (i / 6) * Math.PI * 2 + 0.4;
-    const r0 = ts * 0.3, r1 = ts * (0.4 + t * 0.7);
-    g.beginPath();
-    g.moveTo(x + Math.cos(ang) * r0, y + Math.sin(ang) * r0);
-    g.lineTo(x + Math.cos(ang) * r1, y + Math.sin(ang) * r1);
-    g.stroke();
-  }
-  g.beginPath(); g.arc(x, y, ts * (0.35 + t * 0.5), 0, Math.PI * 2); g.stroke();
-  g.globalAlpha = 1;
+/** 군기 표식: 머리 위 주황 호루라기 배지 (서버가 붙인 사람·유령에게만 보낸다) */
+function drawMark(g, x, y, C) {
+  markPath ??= new Path2D('M3 10h11a4.5 4.5 0 1 1-4.5 4.5M3 10v4.5h6.5M14 10V6.5');
+  const cx = x + 14, cy = y - 40, r = 8;
+  g.fillStyle = C.bg1; g.strokeStyle = C.mark; g.lineWidth = 1.5;
+  g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fill(); g.stroke();
+  g.save();
+  g.translate(cx - 6, cy - 6); g.scale(0.5, 0.5);
+  g.lineWidth = 2.6; g.lineCap = 'round'; g.lineJoin = 'round';
+  g.stroke(markPath);
+  g.restore();
 }
 
 /** 연결이 끊김: 입력을 멈추고 미션 창을 닫는다(서버도 세션을 취소한다). 화면은 그대로 두고 재접속을 기다린다 */
@@ -749,6 +832,7 @@ export function init(c) {
   });
   $('mission-list-toggle').addEventListener('click', () => { listCollapsed = !listCollapsed; renderMissionList(); });
   $('act-report').addEventListener('click', report);
+  $('act-sabotage').addEventListener('click', toggleSabotageMap);
 }
 
 export async function enter() {
@@ -770,6 +854,10 @@ export async function enter() {
   stationById = new Map((map.stations ?? []).map((st) => [st.stationId, st]));
   ventById = new Map((map.vents ?? []).map((v) => [v.id, { ...v, roomName: map.rooms.find((r) => r.id === v.roomId)?.name ?? '' }]));
   ventArrowKey = '';
+  fixPoints = (map.objects ?? []).filter((o) => o.type === 'fix');
+  examined.clear();
+  selfVentAnim = null;
+  setMapMode(false);
   rebuildStationStatus();
   lastGhostView = null;
   pendingStart = 0;
@@ -782,6 +870,7 @@ export async function enter() {
     fullMap = createFullMap($('fullmap'), map);
   } else {
     resetPrediction(world);
+    syncDoors(world, []); // 지난 판에 닫혀 있던 문
   }
   if (ctx.state.dev) { // 개발 모드 전용: 자동 측정 스크립트가 예측 상태·내 활성 스테이션을 읽는다
     window.__mafiaWorld = world;
@@ -798,7 +887,7 @@ export function leave() {
   running = false;
   cancelAnimationFrame(raf);
   input?.setEnabled(false);
-  for (const id of ['map-overlay', 'menu-overlay', 'phase-overlay', 'death-fx', 'vent-arrows']) show($(id), false);
+  for (const id of ['map-overlay', 'menu-overlay', 'phase-overlay', 'death-fx', 'vent-arrows', 'hud-sabotage', 'alarm-edge', 'center-msg']) show($(id), false);
   meeting.close(true);
   if (modal?.isOpen()) { modal.close(); ctx.sendQuiet(C2S.MISSION_CANCEL, {}); }
   abilityRoleKey = ''; abilityTargets.clear(); cooldownTotals.clear();

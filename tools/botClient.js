@@ -9,10 +9,13 @@
 // --missions:   시민 봇은 타일 BFS로 내 현재 단계 스테이션까지 걸어가 미션을 시작 → 받은 퍼즐을 풀어 제출(서버 최소 시간 지킴).
 //               마피아 봇은 가짜 미션 몇 개를 같은 방식으로 "하는 척"한다(서버는 목록만 체크).
 // --flaky:     봇이 무작위로 연결을 끊었다가(0.3~4초) 같은 세션 토큰으로 resume → 받은 fullState로 상태를 복구한다.
+// --stay:      게임이 끝나도 나가지 않고 대기실에서 다시 준비한다(브라우저로 여러 판 확인할 때).
 // --random-roles: 방장 봇이 특수 직업 인원을 무작위로 정한다(직업 계약 + 실제 게임 진행 검사용).
+// 사보타주(--aggressive + --missions): 마피아팀 봇이 가끔 전력·산소 위기나 문 닫기를 쓰고, 산 시민 봇은 위기가 뜨면 수리 지점으로 가서 고친다.
+//               스파이 봇은 가짜 미션을 전부 끝내 황금 칼이 풀릴 때까지 킬을 쓰지 않는다(스냅샷 self.unlocked 배열).
 // 봇은 서버가 보내 주는 정보(스냅샷 시야, 자기 직업 메타, 자기 미션 목록·퍼즐)만 쓴다 — 실제 클라와 같은 조건.
 import WebSocket from 'ws';
-import { C2S, S2C, PHASE, WORLD, DEFAULT_MAP_ID, abilityRangeTiles } from '../shared/constants.js';
+import { C2S, S2C, PHASE, WORLD, DEFAULT_MAP_ID, abilityRangeTiles, sabotageFixId } from '../shared/constants.js';
 import { makeGrid } from '../shared/physics.js';
 
 const argv = process.argv.slice(2);
@@ -24,6 +27,7 @@ const missionsMode = flag('missions');
 const meetingsMode = flag('meetings');
 const flaky = flag('flaky');
 const randomRoles = flag('random-roles');
+const stay = flag('stay');
 const FAKE_LIMIT = 2; // 마피아 봇이 하는 척할 가짜 미션 수
 let room = (opt('room', '') ?? '').toUpperCase();
 const count = Math.min(14, Number(opt('count', 5)));
@@ -43,7 +47,10 @@ async function loadMapData() {
   const http = url.replace(/^ws/, 'http').replace(/\/ws$/, '');
   const res = await fetch(`${http}/api/map/${DEFAULT_MAP_ID}`);
   const m = await res.json();
-  mapData = { ...m, grid: makeGrid(m), stationById: new Map(m.stations.map((s) => [s.stationId, s])) };
+  mapData = {
+    ...m, grid: makeGrid(m), stationById: new Map(m.stations.map((s) => [s.stationId, s])),
+    fixByKind: new Map(m.objects.filter((o) => o.type === 'fix').map((o) => [o.kind, o])),
+  };
   return mapData;
 }
 
@@ -83,7 +90,10 @@ function solvePuzzle(type, pz) {
 
 function randomRoleSettings() {
   const r = (n) => Math.floor(Math.random() * (n + 1));
-  return { mafiaCount: 1 + r(1), roleGunner: r(1), rolePlague: r(1), roleGoose: r(2), roleMechanic: r(2), roleVigilante: r(2), rolePsycho: r(1) };
+  return {
+    mafiaCount: 1 + r(1), roleGunner: r(1), rolePlague: r(1), roleSpy: r(1), roleDisciplinarian: r(1),
+    roleGoose: r(1), roleMechanic: r(1), roleVigilante: r(1), roleUndertaker: r(1), rolePolitician: r(1), roleMedium: r(1), rolePsycho: r(1),
+  };
 }
 
 function startBot(i, { host = false, onRoom } = {}) {
@@ -92,13 +102,20 @@ function startBot(i, { host = false, onRoom } = {}) {
   const name = `봇${i + 1}`;
   let phase = PHASE.LOBBY, seq = 0, dir = { dx: 0, dy: 0 }, nextTurn = 0, last = null, stuck = 0;
   let role = null, teammates = new Set(), settings = null, self = null, others = [], alive = true;
-  let detourUntil = 0, lastTry = 0, started = false;
+  let detourUntil = 0, lastTry = 0, started = false, readyAt = 0;
   // 미션 모드 상태
   let missions = [], lastAnswer = null, path = null, pathFor = null, inSession = false, startAt = 0, fakeDone = 0, repathAt = 0;
   const isMafiaBot = () => role?.team === 'mafia';
+  let crisis = null, sabotageAt = 0; // 진행 중인 위기 { kind } (스냅샷 공용 정보)
+  const needsAllFakes = () => role?.abilities?.some((a) => a.locked); // 해금형(스파이): 가짜 미션을 다 해야 킬이 생긴다
   const nextMission = () => {
     if (!missionsMode || !mapData || !self) return null;
-    if (isMafiaBot() && fakeDone >= FAKE_LIMIT) return null;
+    // 위기 중엔 산 시민팀 봇이 수리 지점으로 (마피아는 모른 척 하던 일을 계속)
+    if (crisis && alive && !isMafiaBot()) {
+      const f = mapData.fixByKind.get(crisis.kind);
+      if (f) return { m: { missionId: sabotageFixId(crisis.kind), stationId: f.id }, st: f };
+    }
+    if (isMafiaBot() && fakeDone >= FAKE_LIMIT && !needsAllFakes()) return null;
     let best = null, bd = Infinity;
     for (const m of missions) {
       if (m.done || !m.stationId) continue;
@@ -121,7 +138,8 @@ function startBot(i, { host = false, onRoom } = {}) {
       send(C2S.VOTE, { target });
     }, wait);
   };
-  const killAbility = () => role?.abilities?.find((a) => a.target === 'nearbyPlayer');
+  // 첫 번째 nearbyPlayer 능력(킬). 잠긴 능력은 해금(self.unlocked) 뒤에만
+  const killAbility = () => role?.abilities?.find((a) => a.target === 'nearbyPlayer' && (!a.locked || self?.unlocked?.includes(a.id)));
   const pick = () => {
     const a = Math.random() * Math.PI * 2;
     dir = Math.random() < 0.15 ? { dx: 0, dy: 0 } : { dx: Math.cos(a), dy: Math.sin(a) };
@@ -182,7 +200,8 @@ function startBot(i, { host = false, onRoom } = {}) {
           } else if (flag('roles')) send(C2S.SET_SETTINGS, { settings: { roleGunner: 1, rolePlague: 1, rolePsycho: 1 } });
         }
         const me = m.players.find((p) => p.id === m.you);
-        if (m.phase === PHASE.LOBBY && !host && !me?.ready) send(C2S.SET_READY, { ready: true });
+        // 준비: 방 상태가 몰려 와도 1초에 한 번만 (레이트리밋)
+        if (m.phase === PHASE.LOBBY && !host && !me?.ready && Date.now() - readyAt > 1000) { readyAt = Date.now(); send(C2S.SET_READY, { ready: true }); }
         if (host && m.phase === PHASE.LOBBY && !started && m.players.length >= count && m.players.every((p) => p.isHost || p.ready)) {
           started = true;
           send(C2S.START_GAME);
@@ -233,6 +252,7 @@ function startBot(i, { host = false, onRoom } = {}) {
         break;
       case S2C.ABILITY_DENIED: break;
       case S2C.GAME_OVER:
+        if (stay) { alive = true; path = null; inSession = false; fakeDone = 0; crisis = null; break; }
         if (!results.over) {
           results.over = true;
           console.log(`게임 종료: ${m.winner} 승 (${m.reasonText})`);
@@ -242,10 +262,29 @@ function startBot(i, { host = false, onRoom } = {}) {
         }
         break;
       case S2C.ERROR: console.log(`${name}: ${m.msg}`); break;
+      case S2C.SABOTAGE_DENIED: if (m.kind !== 'doors') console.log(`${name}: 사보타주 거부 ${m.reason}`); break;
       case S2C.SNAPSHOT:
         // 벽에 막혀 제자리면 방향을 바꾼다
         if (last && Math.hypot(m.self.x - last.x, m.self.y - last.y) < 0.5 && (dir.dx || dir.dy)) stuck += 1; else stuck = 0;
         last = m.self; self = m.self; others = m.others;
+        if ((m.sabotage?.kind ?? null) !== (crisis?.kind ?? null)) {
+          path = null; inSession = false;
+          if (i === 0 && missionsMode) console.log(m.sabotage ? `위기: ${m.sabotage.kind}` : '위기 해결');
+        }
+        crisis = m.sabotage ?? null;
+        // 사보타주: 쓸 수 있는 봇(스냅샷에 sabotageReadyMs가 오는 사람)이 가끔 위기나 문 닫기
+        if (aggressive && missionsMode && alive && phase === PHASE.PLAYING && m.sabotageReadyMs !== undefined && Date.now() - sabotageAt > 4000) {
+          sabotageAt = Date.now();
+          if (!crisis && m.sabotageReadyMs === 0 && Math.random() < 0.4) {
+            const kind = Math.random() < 0.5 ? 'power' : 'oxygen';
+            console.log(`${name}: 사보타주 ${kind}`);
+            send(C2S.SABOTAGE, { kind });
+          }
+          else {
+            const ready = Object.entries(m.doorReadyMs ?? {}).filter(([, ms]) => ms === 0).map(([id]) => id);
+            if (ready.length && Math.random() < 0.15) send(C2S.SABOTAGE, { kind: 'doors', roomId: ready[Math.floor(Math.random() * ready.length)] });
+          }
+        }
         // 시체 감염 능력(target 'nearbyBody')이 있으면 가까운 감염 안 된 시체에 쓴다
         if (alive && phase === PHASE.PLAYING) {
           const ib = role?.abilities?.find((a) => a.target === 'nearbyBody');

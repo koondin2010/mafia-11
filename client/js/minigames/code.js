@@ -10,7 +10,7 @@ export default {
     const len = puzzle.length;
     const codeCells = [...puzzle.code].map((d) => el('span', { class: 'mg-code-digit num' }, d));
     const shown = el('div', { class: 'mg-code-show' }, ...codeCells);
-    const shownLabel = el('p', { class: 'field-label' }, puzzle.hideAfterMs ? '코드 · 잠시 뒤 가려져요' : '코드');
+    const shownLabel = el('p', { class: 'field-label' }, puzzle.hideAfterMs ? '코드 (곧 가려져요)' : '코드');
     const inCells = Array.from({ length: len }, () => el('span', { class: 'mg-code-cell num' }));
     const entry = el('div', { class: 'mg-code-entry' }, ...inCells);
     const pad = el('div', { class: 'mg-pad' });

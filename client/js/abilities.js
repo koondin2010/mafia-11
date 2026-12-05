@@ -5,10 +5,15 @@ import { hasLineOfSight } from '/shared/physics.js';
 import { el } from './dom.js';
 import { iconSvg } from './icons.js';
 
-/** 클라가 HUD 버튼으로 다루는 능력: 플레이 중 · 가까운 플레이어/시체 대상 (회의 중 능력은 회의 카드에) */
+const HUD_TARGETS = ['nearbyPlayer', 'nearbyBody', 'none', 'self'];
+
+/** 클라가 HUD 버튼으로 다루는 능력: 플레이 중 · 가까운 플레이어/시체 대상 또는 대상 없음(영매사) (회의 중 능력은 회의 카드에) */
 export function buttonAbilities(role) {
-  return (role?.abilities ?? []).filter((a) => (a.target === 'nearbyPlayer' || a.target === 'nearbyBody') && (a.phases ?? ['playing']).includes('playing'));
+  return (role?.abilities ?? []).filter((a) => HUD_TARGETS.includes(a.target) && (a.phases ?? ['playing']).includes('playing'));
 }
+
+/** 대상이 필요 없는 능력은 항상 "대상 있음"으로 본다 */
+export const NO_TARGET = Object.freeze({ id: null, self: true });
 
 /**
  * 버튼 묶음: 같은 slot의 능력은 버튼 하나를 나눠 쓴다(역병의사: 감염/킬). slot이 없으면 능력마다 버튼.
@@ -35,7 +40,8 @@ export function setButtonAbility(b, a) {
   b.querySelector('.act-label').textContent = a.label;
   b.querySelector('.act-key').textContent = (a.key ?? '').toUpperCase();
   b.setAttribute('aria-label', `${a.label} (${(a.key ?? '').toUpperCase()})`);
-  b.classList.toggle('is-infect', a.target === 'nearbyBody');
+  b.classList.toggle('is-infect', a.target === 'nearbyBody' && a.targetHint === 'uninfectedBody');
+  b.classList.toggle('is-gold', !!a.gold);
 }
 
 /** #ability-bar 안에 버튼을 다시 만든다. 반환: groupKey → button. onPress(groupKey) */
@@ -63,7 +69,8 @@ export function pickTarget(ability, self, others, { grid, settings, isTeammate }
   let best = null, bestD = Infinity;
   for (const o of others) {
     if (o.ghost) continue;
-    if (ability.targetHint === 'notTeammates' && isTeammate(o.id)) continue;
+    if ((ability.targetHint === 'notTeammates' || ability.targetHint === 'unmarked') && isTeammate(o.id)) continue;
+    if (ability.targetHint === 'unmarked' && o.mark) continue; // 이미 표식이 있는 사람(군기)
     const d = Math.hypot(o.x - self.x, o.y - self.y);
     if (d > range || d >= bestD) continue;
     if (!hasLineOfSight(grid, self.x, self.y, o.x, o.y)) continue;
@@ -72,12 +79,13 @@ export function pickTarget(ability, self, others, { grid, settings, isTeammate }
   return best;
 }
 
-/** 시체 대상(nearbyBody): 사거리 + 벽 + 아직 감염 안 된 것(서버가 표식을 보내 준 경우) */
-export function pickBody(ability, self, bodies, { grid, settings }) {
+/** 시체 대상(nearbyBody): 사거리 + 벽 + targetHint(감염 안 된 것 / 아직 조사 안 한 것) */
+export function pickBody(ability, self, bodies, { grid, settings, examined }) {
   const range = abilityRangeTiles(ability, settings) * grid.ts;
   let best = null, bestD = Infinity;
   for (const b of bodies) {
-    if (b.infected) continue;
+    if (ability.targetHint === 'uninfectedBody' && b.infected) continue;
+    if (ability.targetHint === 'unexaminedBody' && examined?.has(b.id)) continue;
     const d = Math.hypot(b.x - self.x, b.y - self.y);
     if (d > range || d >= bestD) continue;
     if (!hasLineOfSight(grid, self.x, self.y, b.x, b.y)) continue;

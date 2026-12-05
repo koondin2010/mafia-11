@@ -5,6 +5,7 @@
 //   MEETING_RESULT ──RESULT_SHOW_MS──▶ checkGameEnd ? GAME_OVER : PLAYING(시체 정리·허브 복귀·킬 쿨타임·긴급 쿨타임)
 //
 // 직업 ID로 분기하지 않는다: 투표 가중치는 직업 voteWeight, 이벤트는 훅(onMeetingStart/onVoteCast/onVoteResolved).
+import { crisisActive } from './sabotage.js';
 import { PHASE, WORLD, MEETING_CAUSE, REPORT_RANGE_TILES, TIMING } from '../../shared/constants.js';
 import { hasLineOfSight } from '../../shared/physics.js';
 import { callRoleHook } from '../roles/index.js';
@@ -46,6 +47,7 @@ export function callEmergency(game, playerId) {
   if (p.vent) return { ok: false, reason: 'vent' };
   const e = game.map.emergency;
   if (Math.hypot(e.x * WORLD.TILE - p.x, e.y * WORLD.TILE - p.y) > WORLD.INTERACT_EMERGENCY_TILES * WORLD.TILE) return { ok: false, reason: 'range' };
+  if (crisisActive(game)) return { ok: false, reason: 'sabotage' }; // 사보타주 위기 중엔 긴급 버튼 불가(신고는 가능)
   if (!canCallEmergency(game, now)) return { ok: false, reason: 'cooldown', remainingMs: emergencyRemainingMs(game, now) };
   return game.callMeeting(MEETING_CAUSE.EMERGENCY, playerId);
 }
@@ -170,6 +172,13 @@ export function resolveMeeting(game) {
   const weights = Object.fromEntries(alive.map((p) => [p.id, game.getRoleOf(p)?.voteWeight ?? 1]));
   const outcome = tallyVotes({ votes: m?.votes ?? new Map(), weights, aliveIds: alive.map((p) => p.id) });
   let ejected = null;
+  // 추방 면제 직업(정치인 — 속성 ejectImmune): 최다 득표여도 추방되지 않는다. 이름은 결과에 공개된다
+  const top = outcome.ejectedId ? game.getPlayer(outcome.ejectedId) : null;
+  if (top && game.getRoleOf(top)?.ejectImmune) {
+    outcome.immuneId = top.id;
+    outcome.ejectedId = null;
+    outcome.reason = 'immune';
+  }
   if (outcome.ejectedId) {
     ejected = game.getPlayer(outcome.ejectedId);
     if (ejected) {
@@ -182,10 +191,18 @@ export function resolveMeeting(game) {
   return { outcome, ejected };
 }
 
+/** 살아 있는 마피아팀 수 (추방 결과 "마피아가 N명 남았습니다") */
+export function aliveMafiaCount(game) {
+  let n = 0;
+  for (const p of game.players.values()) if (p.alive && game.getRoleOf(p)?.team === 'mafia') n += 1;
+  return n;
+}
+
 /**
  * 모두에게 보낼 결과. 진행 중에는 아무것도 공개하지 않고, 여기서만 공개한다.
  *  - anonymousVotes: 누가 누구에게 투표했는지(voteMap) 제거, 득표 수만
- *  - revealRoleOnEject: 추방자의 팀/직업 이름 공개 (아니면 roleHidden)
+ *  - revealRoleOnEject: 추방자가 마피아팀이었는지(직업 이름은 아님 — 중립은 "마피아가 아니었습니다") + 남은 마피아 수
+ *  - 추방 면제(immune): 누가 어떤 직업이라 추방되지 않았는지는 항상 공개(그 직업의 효과)
  */
 export function publicResult(game, { outcome, ejected }) {
   const s = game.settings;
@@ -197,12 +214,13 @@ export function publicResult(game, { outcome, ejected }) {
   };
   if (!s.anonymousVotes) out.voteMap = { ...outcome.voteMap };
   if (ejected) {
-    if (s.revealRoleOnEject) {
-      const role = game.getRoleOf(ejected);
-      out.ejectedRole = { name: role.name, team: role.team };
-    } else {
-      out.roleHidden = true;
-    }
+    if (s.revealRoleOnEject) out.ejectedMafia = game.getRoleOf(ejected)?.team === 'mafia';
+    else out.roleHidden = true;
   }
+  if (outcome.immuneId) {
+    const p = game.getPlayer(outcome.immuneId);
+    out.immune = { id: outcome.immuneId, roleName: game.getRoleOf(p)?.name ?? '' };
+  }
+  if ((s.revealRoleOnEject && ejected) || outcome.immuneId) out.mafiaLeft = aliveMafiaCount(game);
   return out;
 }

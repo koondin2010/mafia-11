@@ -11,6 +11,18 @@ export const BODY_R = 13; // 캐릭터 몸통 반지름(월드 px). 충돌 반�
 export function drawPlayer(g, x, y, colorId, facing, moving, walk, name, opts = {}) {
   const C = colors();
   const pose = opts.pose ?? 'alive';
+  // 벤트 출입: 발 기준으로 세로를 누르고 가로를 살짝 퍼뜨린다(모양은 그대로, 변환만)
+  const sq = opts.squash ?? 1;
+  if (sq !== 1 || opts.sink) {
+    const foot = y + BODY_R * 0.95;
+    g.save();
+    g.translate(x, foot + (opts.sink ?? 0) * BODY_R * 2);
+    g.scale(1 + (1 - Math.min(1, sq)) * 0.3, sq);
+    g.translate(-x, -foot);
+    drawPlayer(g, x, y, colorId, facing, false, 0, sq > 0.9 ? name : null, { ...opts, squash: 1, sink: 0 });
+    g.restore();
+    return;
+  }
   if (pose === 'alive') {
     // 바닥 그림자 대신 얇은 발판 타원(평평한 단색)
     g.fillStyle = C.mapPropDark;

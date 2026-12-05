@@ -13,9 +13,9 @@ import { teamColor } from '../hud.js';
 const BANNER_MS = 1700;
 const CHIPS_MS = 2600; // 결과: 표 칩을 먼저 보여 주고, 그 뒤 추방 연출
 const REASON_TEXT = {
-  tie: '동점이라 아무도 추방되지 않았어요',
-  skip: '건너뛰기가 많아 아무도 추방되지 않았어요',
-  none: '아무도 투표하지 않았어요',
+  tie: '동점',
+  skip: '건너뛰기가 더 많았습니다',
+  none: '아무도 투표하지 않았습니다',
 };
 const TEAM_LABEL = { mafia: '마피아', citizen: '시민', neutral: '중립' };
 
@@ -68,7 +68,10 @@ export function onStart(c, msg) {
   show($('meeting-result'), false);
   $('meeting-chat-list').replaceChildren();
   $('meeting-chat-input').value = '';
-  $('meeting-chat-input').placeholder = m.meAlive ? '메시지 (모두에게)' : '유령끼리만 보이는 메시지';
+  const chatInput = $('meeting-chat-input');
+  chatInput.placeholder = m.muted ? '이번 회의에서는 말할 수 없어요' : m.meAlive ? '메시지' : '유령끼리만 보여요';
+  chatInput.disabled = !!m.muted;
+  $('meeting-chat-form').querySelector('button').disabled = !!m.muted;
   // 배너
   const report = msg.kind === 'report';
   const banner = $('meeting-banner');
@@ -242,6 +245,14 @@ function select(target) {
   renderFoot();
 }
 
+function cancelSelect() {
+  if (!m?.selected) return;
+  m.selected = null;
+  sfx('unselect');
+  renderCards();
+  renderFoot();
+}
+
 function confirmVote() {
   if (!canVoteNow() || !m.selected) return;
   if (!ctx.send(C2S.VOTE, { target: m.selected })) return;
@@ -302,8 +313,9 @@ function renderCards() {
     if (m.voted.has(p.id) && !r) badges.append(el('span', { class: 'mcard-voted', 'aria-label': '투표함' }));
     if (p.id === m.callerId) badges.append(el('span', { class: 'mcard-caller', title: '소집자' }));
     if (phase === PHASE.MEETING_DISCUSS && m.skipIds.has(p.id)) badges.append(el('span', { class: 'mcard-skip', title: '토론 건너뛰기' }));
+    if (p.mark) badges.append(el('span', { class: 'mcard-mark', title: '군기 — 이번 회의 채팅 금지' }));
     for (const b of badges.children) {
-      b.innerHTML = iconSvg(b.classList.contains('mcard-voted') ? 'check' : b.classList.contains('mcard-skip') ? 'skip' : (m.kind === 'report' ? 'report' : 'alarm'));
+      b.innerHTML = iconSvg(b.classList.contains('mcard-voted') ? 'check' : b.classList.contains('mcard-skip') ? 'skip' : b.classList.contains('mcard-mark') ? 'whistle' : (m.kind === 'report' ? 'report' : 'alarm'));
     }
     const abilityBtns = p.alive && !isYou ? abilities.map((a) => {
       const left = a.uses === null || a.uses === undefined ? Infinity : (m.abilityUses?.[a.id] ?? a.uses);
@@ -325,7 +337,12 @@ function renderCards() {
       el('span', { class: 'mcard-sub' }, !p.alive ? '사망' : p.role && !isYou ? p.role.name : isYou && p.role ? p.role.name : '')),
     badges,
     chips(p.id));
-    if (abilityBtns.length) return el('div', { class: 'mcard-wrap' }, card, el('div', { class: 'mcard-actions' }, abilityBtns));
+    // 고르면 이름 옆에 "투표할까요?" + 초록 [투표] / 빨강 [취소]
+    const ask = voting && m.selected === p.id ? el('div', { class: 'vote-ask', role: 'group', 'aria-label': `${p.name}에게 투표할까요?` },
+      el('span', { class: 'vote-ask-q' }, '투표할까요?'),
+      el('button', { type: 'button', class: 'vote-ask-btn is-yes', 'data-quiet': true, onclick: (e) => { e.stopPropagation(); confirmVote(); } }, '투표'),
+      el('button', { type: 'button', class: 'vote-ask-btn is-no', 'data-quiet': true, onclick: (e) => { e.stopPropagation(); cancelSelect(); } }, '취소')) : null;
+    if (abilityBtns.length || ask) return el('div', { class: 'mcard-wrap' }, card, ask, abilityBtns.length ? el('div', { class: 'mcard-actions' }, abilityBtns) : null);
     return card;
   });
   $('meeting-cards').replaceChildren(...cards);
@@ -341,16 +358,19 @@ function renderFoot() {
   const hint = $('meeting-hint');
   const skip = $('vote-skip'), conf = $('vote-confirm');
   const voting = canVoteNow();
-  show(skip, voting); show(conf, voting);
+  // 사람 투표는 카드 옆 확인으로, 건너뛰기만 여기서 확정
+  show(skip, voting); show(conf, voting && m.selected === 'skip');
   skip.classList.toggle('is-on', m.selected === 'skip');
-  conf.disabled = !m.selected;
-  conf.textContent = m.selected === 'skip' ? '건너뛰기로 투표' : m.selected ? `${m.players.find((p) => p.id === m.selected)?.name ?? ''}에게 투표` : '투표';
+  skip.textContent = m.selected === 'skip' ? '취소' : '건너뛰기';
+  conf.disabled = m.selected !== 'skip';
+  conf.textContent = '건너뛰기로 투표';
   let text = '';
-  if (!m.meAlive) text = '유령은 투표할 수 없어요 · 유령끼리만 대화할 수 있어요';
+  if (!m.meAlive) text = '유령끼리만 대화할 수 있어요';
+  else if (m.muted) text = '군기가 잡혀 이번 회의에서는 말할 수 없어요';
   else if (m.result) text = '';
-  else if (phase === PHASE.MEETING_DISCUSS) text = m.skipIds.has(ctx.state.you) ? `토론 건너뛰기 ${m.skipIds.size}/${m.skipNeeded} · ${m.skipNeeded}명이 모이면 바로 투표로 넘어가요` : `토론 시간이에요 · ${m.skipNeeded}명이 건너뛰기를 누르면 바로 투표`;
+  else if (phase === PHASE.MEETING_DISCUSS) text = '';
   else if (m.myVote) text = m.myVote === 'skip' ? '건너뛰기에 투표했어요' : `${m.players.find((p) => p.id === m.myVote)?.name ?? ''}에게 투표했어요`;
-  else if (phase === PHASE.MEETING_VOTE) text = m.selected ? '확정하면 바꿀 수 없어요' : '의심되는 사람을 고르거나 건너뛰세요';
+  else if (phase === PHASE.MEETING_VOTE) text = m.selected ? '' : '의심되는 사람을 누르세요';
   hint.textContent = text;
   const ds = $('discuss-skip');
   const discussing = phase === PHASE.MEETING_DISCUSS && m.meAlive && !m.result;
@@ -384,6 +404,12 @@ function tickTimer() {
 
 /* ───── 추방 연출 ───── */
 
+/** 받침 있으면 '은', 없으면 '는' (한글이 아니면 '는') */
+function josaEun(word) {
+  const c = String(word ?? '').charCodeAt(String(word ?? '').length - 1);
+  return c >= 0xac00 && c <= 0xd7a3 && (c - 0xac00) % 28 !== 0 ? '은' : '는';
+}
+
 function showEject() {
   if (!m?.result) return;
   const r = m.result;
@@ -393,24 +419,24 @@ function showEject() {
   stage.replaceChildren();
   if (ejected) stage.append(el('div', { class: 'eject-body' }, characterCanvas(ejected.color, 72)));
   const title = $('eject-title'), sub = $('eject-sub');
+  const leftLine = typeof r.mafiaLeft === 'number' ? `마피아가 ${r.mafiaLeft}명 남았습니다.` : '';
+  sub.style.color = 'var(--text-2)';
   if (ejected) {
-    title.textContent = `${ejected.name} 추방`;
-    if (r.ejectedRole) {
-      const team = r.ejectedRole.team;
-      const nm = r.ejectedRole.name ?? '';
-      const last = nm.charCodeAt(nm.length - 1);
-      const batchim = last >= 0xac00 && last <= 0xd7a3 && (last - 0xac00) % 28 !== 0;
-      sub.textContent = team === 'mafia' ? '마피아였습니다' : team === 'neutral' ? `${nm}${batchim ? '이었' : '였'}습니다` : '시민이었습니다';
-      sub.style.color = teamColor(team);
+    if (typeof r.ejectedMafia === 'boolean') {
+      title.textContent = `${ejected.name}${josaEun(ejected.name)} ${r.ejectedMafia ? '마피아였습니다.' : '마피아가 아니었습니다.'}`;
+      sub.textContent = leftLine;
     } else {
-      sub.textContent = '직업은 공개되지 않아요';
-      sub.style.color = 'var(--text-2)';
+      title.textContent = `${ejected.name}${josaEun(ejected.name)} 우주로 추방되었습니다.`;
+      sub.textContent = '';
     }
     sfx('eject');
+  } else if (r.immune) {
+    title.textContent = `${r.immune.roleName}${josaEun(r.immune.roleName)} 추방되지 않았습니다.`;
+    sub.textContent = leftLine;
+    sfx('noEject');
   } else {
-    title.textContent = '아무도 추방되지 않았어요';
+    title.textContent = '아무도 추방되지 않았습니다.';
     sub.textContent = REASON_TEXT[r.reason] ?? '';
-    sub.style.color = 'var(--text-2)';
     sfx('noEject');
   }
   box.classList.toggle('has-body', !!ejected);

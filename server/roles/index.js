@@ -12,9 +12,14 @@ import vigilante from './vigilante.js';
 import gunner from './gunner.js';
 import plague from './plague.js';
 import psycho from './psycho.js';
+import undertaker from './undertaker.js';
+import politician from './politician.js';
+import medium from './medium.js';
+import spy from './spy.js';
+import disciplinarian from './disciplinarian.js';
 
 /** ▼ 등록된 직업 목록 — 새 직업은 여기에 추가 */
-const ROLE_DEFS = [mafia, gunner, plague, citizen, goose, mechanic, vigilante, psycho];
+const ROLE_DEFS = [mafia, gunner, plague, spy, disciplinarian, citizen, goose, mechanic, vigilante, undertaker, politician, medium, psycho];
 
 /**
  * 훅 이름. 반환값은 onKillAttempt만 의미가 있다({ cancel: true, reason }이면 킬 취소). 나머지 훅의 반환값은 무시한다.
@@ -24,12 +29,13 @@ const ROLE_DEFS = [mafia, gunner, plague, citizen, goose, mechanic, vigilante, p
  *  - onMeetingStart(ctx: { meeting })         전원(회의 시작 직후)
  *  - onVoteCast(ctx: { target })              투표한 사람 직업에서 (target = playerId | 'skip')
  *  - onVoteResolved(ctx: { outcome })         전원(집계 직후, 읽기 전용)
+ *  - onFakeMissionComplete(ctx: { missionId, missionDone, allDone })  가짜 미션 단계를 끝낸 사람 직업에서
  */
 export const HOOK_NAMES = Object.freeze([
   'onAssigned', 'onKillAttempt', 'onDeath', 'onKill', 'onMeetingStart',
-  'onVoteCast', 'onVoteResolved', 'onMissionComplete', 'onRoundStart',
+  'onVoteCast', 'onVoteResolved', 'onMissionComplete', 'onFakeMissionComplete', 'onRoundStart',
 ]);
-const TARGET_HINTS = ['any', 'notTeammates'];
+const TARGET_HINTS = ['any', 'notTeammates', 'uninfectedBody', 'unexaminedBody', 'unmarked'];
 const TARGET_TYPES = ['nearbyPlayer', 'nearbyBody', 'player', 'anyAlivePlayer', 'self', 'none'];
 const ABILITY_FX = ['shot'];
 const PHASE_KEYS = Object.keys(ABILITY_PHASES); // 'playing' | 'meeting'
@@ -57,6 +63,10 @@ export function validateRoleDef(def) {
   need(VISION_SETTINGS.includes(def.visionSetting), `visionSetting은 ${VISION_SETTINGS.join('|')} 중 하나`);
   need(def.voteWeight === undefined || (typeof def.voteWeight === 'number' && def.voteWeight >= 0 && def.voteWeight <= 10), 'voteWeight는 0~10 숫자(선택, 기본 1)');
   need(def.canVent === undefined || typeof def.canVent === 'boolean', 'canVent는 boolean(선택, 기본 false)');
+  need(def.ejectImmune === undefined || typeof def.ejectImmune === 'boolean', 'ejectImmune은 boolean(선택 — 투표로 추방되지 않음)');
+  need(def.canSabotage === undefined || typeof def.canSabotage === 'boolean', 'canSabotage는 boolean(선택, 기본 = 마피아팀)');
+  need(def.seesInfection === undefined || typeof def.seesInfection === 'boolean', 'seesInfection은 boolean(선택 — 감염된 시체 표식을 본다)');
+  need(def.extraMissions === undefined || (Number.isInteger(def.extraMissions) && def.extraMissions >= 0 && def.extraMissions <= 10), 'extraMissions는 0~10 정수(선택 — 미션을 더 받는다)');
   need(def.iconId === undefined || typeof def.iconId === 'string', 'iconId는 문자열(선택, 클라 icons.js의 직업 아이콘)');
   need(def.countSetting === undefined || (typeof def.countSetting === 'string' && SETTINGS_SCHEMA[def.countSetting]?.type === 'int'), 'countSetting은 int 설정 키(선택)');
   need(Array.isArray(def.abilities), 'abilities(배열) 필요');
@@ -81,6 +91,8 @@ export function validateRoleDef(def) {
     need(!a || a.cooldownScale === undefined || (typeof a.cooldownScale === 'number' && a.cooldownScale > 0 && a.cooldownScale <= 10), `${at}.cooldownScale은 0 초과 10 이하(선택, 기본 1)`);
     need(!a || a.teleport === undefined || typeof a.teleport === 'boolean', `${at}.teleport는 boolean(선택, 기본 KILL.TELEPORT)`);
     need(!a || a.fx === undefined || ABILITY_FX.includes(a.fx), `${at}.fx는 ${ABILITY_FX.join('|')}(선택)`);
+    need(!a || a.locked === undefined || typeof a.locked === 'boolean', `${at}.locked는 boolean(선택 — 처음엔 못 쓰고 game.unlockAbility로 해금)`);
+    need(!a || a.gold === undefined || typeof a.gold === 'boolean', `${at}.gold는 boolean(선택 — 황금 버튼 표시)`);
     need(!a || a.slot === undefined || typeof a.slot === 'string', `${at}.slot은 문자열(선택 — 같은 slot 능력은 버튼 하나를 나눠 쓴다)`);
     need(a && typeof a.use === 'function', `${at}.use(함수) 필요`);
   }
@@ -111,6 +123,10 @@ export function registerRole(def, { test = false } = {}) {
     fakeMissions: def.fakeMissions ?? !def.hasMissions,
     voteWeight: def.voteWeight ?? 1,
     canVent: def.canVent ?? false,
+    ejectImmune: def.ejectImmune ?? false,
+    canSabotage: def.canSabotage ?? def.team === 'mafia',
+    seesInfection: def.seesInfection ?? false,
+    extraMissions: def.extraMissions ?? 0,
   }));
   if (test) testRoleIds.add(def.id);
 }
@@ -148,6 +164,7 @@ export function serializeRole(role) {
     hasMissions: role.hasMissions,
     visionSetting: role.visionSetting,
     canVent: role.canVent,
+    canSabotage: role.canSabotage,
     // 클라가 능력 버튼을 자동으로 만드는 메타 (함수 제외). 판정은 서버가 다시 한다.
     abilities: role.abilities.map((a) => ({
       id: a.id, name: a.name, label: a.name, key: a.key, description: a.description ?? '',
@@ -155,7 +172,7 @@ export function serializeRole(role) {
       cooldown: a.cooldown, cooldownKey: typeof a.cooldown === 'string' ? a.cooldown : null,
       target: a.target, range: a.range ?? null, rangeBonus: a.rangeBonus ?? 0, cooldownScale: a.cooldownScale ?? 1,
       slot: a.slot ?? null, targetHint: a.targetHint ?? 'any',
-      usableIn: a.usableIn, phases: a.phases, uses: a.uses ?? null,
+      usableIn: a.usableIn, phases: a.phases, uses: a.uses ?? null, locked: !!a.locked, gold: !!a.gold,
     })),
   };
 }

@@ -1,6 +1,6 @@
 // 맵 검증 — 부팅 시 + `npm run validate-map`.
 // ① 허브에서 모든 방/미션 지점/스폰 도달 ② 스폰·오브젝트가 벽 위가 아님 ③ 허브 정중앙
-// ④ 통로 폭 최소 3타일 ⑤ 장소 15곳 전부 존재 ⑥ 미션 단계 지점(단계마다 1개·방 안·도달·방마다 1개 이상) ⑦ 벤트 연결(양방향)·위치 (+ 이동 시간 통계)
+// ④ 통로 폭 최소 3타일 ⑤ 장소 15곳 전부 존재 ⑥ 미션 단계 지점(단계마다 1개·방 안·도달·방마다 1개 이상) ⑦ 벤트 연결(양방향)·위치 ⑧ 사보타주 수리 지점·문 (+ 이동 시간 통계)
 import { WORLD } from '../../shared/constants.js';
 import { LOCATIONS, allSteps } from '../../shared/theme.js';
 import { T } from './buildMap.js';
@@ -91,6 +91,16 @@ export function validateMap(map) {
       else if (!vents.find((o) => o.id === l).links.includes(v.id)) errors.push(`⑦ 벤트 ${v.id}→${l} 연결이 한쪽 방향만 있음`);
     }
     for (const o of st) if (Math.hypot(o.x - v.x, o.y - v.y) < 2) errors.push(`⑦ 벤트 ${v.id}가 미션 지점 ${o.stationId}와 2타일 미만`);
+  }
+
+  // ⑧ 사보타주: 수리 지점은 미션 지점·벤트와 2.5타일 이상 · 문 타일 위에 미션 지점·벤트·수리 지점·스폰이 없음
+  const fixes = map.objects.filter((o) => o.type === 'fix');
+  for (const f of fixes) {
+    for (const o of [...st, ...vents]) if (Math.hypot(o.x - f.x, o.y - f.y) < 2.5) errors.push(`⑧ 수리 지점 ${f.id}가 ${o.stationId ?? o.id}와 2.5타일 미만`);
+  }
+  for (const d of map.doors ?? []) {
+    const cells = new Set(d.tiles.map(([x, y]) => `${x},${y}`));
+    for (const o of [...st, ...vents, ...fixes, ...map.spawns]) if (cells.has(`${Math.floor(o.x)},${Math.floor(o.y)}`)) errors.push(`⑧ 문 ${d.id} 위에 ${o.stationId ?? o.id ?? '스폰'}`);
   }
 
   // ③ 허브 정중앙

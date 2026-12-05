@@ -3,7 +3,7 @@
 `npm run cheat-test`가 실제 서버를 띄우고 조작된 클라이언트처럼 메시지를 보내 만든 표다. 다시 돌리면 이 파일이 새로 쓰인다.
 각 항목은 기대한 거부/무시가 일어났는지, 게임 상태가 바뀌지 않았는지, 그 뒤에도 서버가 `/healthz`에 응답하는지를 함께 본다.
 
-- 마지막 실행: 2026-12-05 06:51 UTC · 결과 **33/33 통과**
+- 마지막 실행: 2026-12-05 09:54 UTC · 결과 **34/34 통과**
 - 서버: 개발 모드 + 시간 배속 ×10 (회의를 여는 데만 개발용 debug 메시지 사용 — 운영 모드에서 debug가 거부되는 것은 `test/http.test.js`)
 - 별도로 단위 테스트가 보는 것: Origin 검사·4KB·운영 모드 debug 거부(`test/http.test.js`), 같은 토큰 두 번째 연결 인계·강퇴·잠금·방 코드 문자·MAX_ROOMS(`test/reconnect.test.js`), 직업 정보 누수(`test/roleContract.test.js`)
 
@@ -33,6 +33,7 @@
 | 능력 | 조작된 targetId(없는 id · 자기 자신 · 먼 사람)로 킬 | abilityDenied · 아무도 안 죽음 | 통과 | 3/3 거부 |
 | 능력 | 시민이 마피아 능력(kill) · 없는 능력 id 사용 | abilityDenied | 통과 | 2/2 거부 |
 | 미션 | 배정 안 된 미션·먼 스테이션 시작, 세션 없이 제출 | missionResult ok:false | 통과 | 거부 2개 |
+| 사보타주 | 시민이 전력·산소·문 사보타주 요청 · 위기 없이 수리 시작 | sabotageDenied(role) · missionResult ok:false | 통과 | 거부 role,role · 수리 done |
 | 회의 | 시체 없이 신고 · 버튼에서 먼 곳의 긴급 회의 | reportDenied · emergencyDenied(range) | 통과 | range · range |
 | 투표 | 두 번 투표(다른 대상으로 바꾸기) | 두 번째는 denied · 첫 표 유지 | 통과 | 거부(already) |
 | 투표 | 없는 사람에게 투표 | denied | 통과 | 거부(badTarget) |

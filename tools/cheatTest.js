@@ -307,6 +307,19 @@ async function main() {
     const r = c.since(i).filter((m) => m.t === S2C.MISSION_RESULT);
     return { ok: r.length >= 1 && r.every((m) => !m.ok), detail: `거부 ${r.length}개` };
   });
+  await check('사보타주', '시민이 전력·산소·문 사보타주 요청 · 위기 없이 수리 시작', 'sabotageDenied(role) · missionResult ok:false', async () => {
+    const c = citizens[0];
+    const i = c.mark();
+    c.send(C2S.SABOTAGE, { kind: 'power' });
+    await sleep(600); // 동작 간격(ACTION_GAP) 지나서
+    c.send(C2S.SABOTAGE, { kind: 'doors', roomId: 'cargo' });
+    c.send(C2S.MISSION_START, { missionId: 'sabotage:oxygen' });
+    await sleep(400);
+    const d = c.since(i).filter((m) => m.t === S2C.SABOTAGE_DENIED);
+    const r = c.since(i).filter((m) => m.t === S2C.MISSION_RESULT);
+    const snap = c.last(S2C.SNAPSHOT);
+    return { ok: d.length >= 1 && d.every((m) => m.reason === 'role' || m.reason === 'rate') && r.length === 1 && !r[0].ok && !snap?.sabotage && !snap?.doorsClosed, detail: `거부 ${d.map((m) => m.reason).join(',')} · 수리 ${r[0]?.reason}` };
+  });
   await check('회의', '시체 없이 신고 · 버튼에서 먼 곳의 긴급 회의', 'reportDenied · emergencyDenied(range)', async () => {
     const c = citizens[0];
     const i = c.mark();

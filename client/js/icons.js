@@ -40,6 +40,20 @@ const P = {
   roleGunner: '<path d="M3 8h16v4h-8l-1.5 1.5V17a1 1 0 0 1-1 1H6.5a1 1 0 0 1-1-1.2L6.5 12H3z"/><path d="M19 9.5h2M12 12v2.5"/>',
   rolePlague: '<path d="M4 8.5h12"/><path d="M6 8.5V7a4 4 0 0 1 8 0v1.5"/><path d="M6 10.5c0 4 1.5 7 4.5 7 1.5 0 2.8-1.3 4-3l6 .5-5.5-3.5c-.5-.6-1-1-1-1.5"/><circle cx="9.5" cy="11.5" r="1.4"/>',
   rolePsycho: '<path d="M5 5c4-1.5 10-1.5 14 0v6a7 7 0 0 1-14 0z"/><path d="M8 9.5l2.2 1M16 9.5l-2.2 1"/><path d="M8.5 14c2 2.2 5 2.2 7 0"/>',
+  // 7단계 직업 · 능력 · 사보타주
+  roleUndertaker: '<path d="M7 21V9a5 5 0 0 1 10 0v12z"/><path d="M12 10.5v6M9.5 13h5"/>',
+  rolePolitician: '<path d="M6 21h12M8 21l1-8h6l1 8"/><path d="M7 13h10"/><rect x="10" y="3.5" width="4" height="6" rx="2"/><path d="M12 9.5V13"/>',
+  roleMedium: '<circle cx="12" cy="11" r="6.5"/><path d="M7 20h10M8.5 17.5l-1 2.5M15.5 17.5l1 2.5"/><path d="M9.5 9.5a3 3 0 0 1 2.5-2"/>',
+  roleSpy: '<path d="M3 11h18M6 11l1.5-5.5h9L18 11"/><circle cx="8.5" cy="15.5" r="2.5"/><circle cx="15.5" cy="15.5" r="2.5"/><path d="M11 15.5h2"/>',
+  roleDisciplinarian: '<path d="M4 9h12a4 4 0 0 1 0 8H9a5 5 0 0 1-5-5z"/><circle cx="10" cy="13" r="1.6"/><path d="M16 9V5.5h3"/>',
+  magnifier: '<circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5.5 5.5"/>',
+  ghostCount: '<path d="M6 20V10a6 6 0 0 1 12 0v10l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5z"/><path d="M10 10v.5M14 10v.5"/>',
+  bladeGold: '<path d="M19.5 4.5L9 15l-2-2L17.5 2.5z"/><path d="M6 12l6 6M8 16l-3.5 3.5M4.5 18l1.5 1.5"/><path d="M14 5l2.5 2.5"/>',
+  whistle: '<path d="M3 10h11a4.5 4.5 0 1 1-4.5 4.5"/><path d="M3 10v4.5h6.5"/><path d="M14 10V6.5M17 5l2-2M19 8.5h2.5"/>',
+  sabotage: '<path d="M12 3.5l9.5 16.5h-19z"/><path d="M12 10v4.5M12 17.2v.1"/>',
+  bolt: '<path d="M13.5 2.5L5 13.5h6l-1 8 8.5-11h-6z"/>',
+  oxygen: '<circle cx="9" cy="14" r="5"/><circle cx="16.5" cy="7.5" r="3.5"/><path d="M7.5 14h3"/>',
+  door: '<path d="M5 21V4h14v17M3 21h18"/><path d="M12 4v17"/><path d="M9.5 12.5v.1M14.5 12.5v.1"/>',
 };
 
 /** 등록된 아이콘 이름 (직업 계약 테스트가 직업 iconId를 확인한다) */

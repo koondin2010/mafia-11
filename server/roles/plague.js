@@ -32,6 +32,7 @@ export default {
       initialCooldown: null,
       range: INFECTION.INFECT_RANGE_TILES,
       target: 'nearbyBody',
+      targetHint: 'uninfectedBody',
       slot: 'kill',
       phases: ['playing'],
       uses: null,

@@ -9,9 +9,9 @@
 npm install
 npm start            # http://localhost:3000  (PORT 환경변수로 변경)
 npm run dev          # 파일 변경 시 자동 재시작
-npm test             # node:test — winCheck, roles, emergency, lobby, game, theme, movement, vision, map, kill, missions, meeting, roles2, reconnect, roleContract, http
+npm test             # node:test — winCheck, roles, emergency, lobby, game, theme, movement, vision, map, kill, missions, meeting, roles2, roles3, sabotage, colors, reconnect, roleContract, http
 npm run check        # ESLint(no-unused-vars·no-undef) + test + validate-map + cheat-test — 배포 전 한 번에
-npm run cheat-test   # 실제 서버에 조작된 클라처럼 공격 33가지 → docs/SECURITY_CHECK.md 갱신
+npm run cheat-test   # 실제 서버에 조작된 클라처럼 공격 34가지 → docs/SECURITY_CHECK.md 갱신
 npm run loadtest     # 방 10 × 봇 10, 60초 → docs/PERF.md 부하 표 갱신
 node tools/clientPerf.js [low4,normal4,low1,normal1]   # 헤드리스 Chromium 프레임 측정(Playwright 있을 때)
 npm run validate-map # 맵 검증 + 허브→각 방 이동 시간 출력 (서버 부팅 때도 자동 실행, 실패 시 부팅 중단)
@@ -24,6 +24,8 @@ node tools/botClient.js --create --count 7 --aggressive --missions --meetings --
 npm run soak         # 서버를 띄우고 7봇(--aggressive --missions --meetings, 짝수 판은 --roles 추가) 게임 20판(4판씩 동시) — 전부 GAME_OVER에 도달해야 통과
 npm run soak -- --flaky --random-roles   # + 봇이 무작위로 끊겼다가 세션 토큰으로 resume · 판마다 직업 인원 무작위 (끝나면 /stats로 메모리·남은 방 출력)
 node tools/botClient.js --create --count 7 --flaky --random-roles ...   # 봇 단독으로도 같은 옵션
+node tools/botClient.js --room ABCD --count 7 --stay --missions   # 게임이 끝나도 나가지 않고 다음 판도 준비 (브라우저로 여러 판 확인)
+# --aggressive --missions 조합이면 마피아팀 봇이 가끔 전력·산소 위기·문 닫기를 쓰고, 산 시민 봇은 수리 지점으로 가서 고친다
 MAFIA_TIME_SCALE=5 npm start   # 개발 전용 시간 배속: 페이즈 타이머·능력/긴급 쿨타임을 5배 빠르게 (운영 모드에선 무시)
 NODE_ENV=production npm start   # 운영 모드 (디버그 패널/디버그 메시지/시간 배속 비활성)
 docker build -t mafia11 . && docker run -p 3000:3000 mafia11   # Node 22 alpine · 운영 의존성만 · node 사용자 · /healthz 헬스체크
@@ -85,7 +87,7 @@ mafia-11/
 │  ├─ roles/
 │  │  ├─ index.js       레지스트리, 스키마 검증, assignRoles, getVisibleRoleInfo, serializeRole, callRoleHook
 │  │  ├─ distribution.js 직업 구성표(데이터)
-│  │  ├─ mafia.js / gunner.js(총잡이) / plague.js(역병의사) / citizen.js / goose.js(캐나다 거위) / mechanic.js(기계공) / vigilante.js(자경단) / psycho.js(사이코패스, 중립)
+│  │  ├─ mafia.js / gunner.js(총잡이) / plague.js(역병의사) / spy.js(스파이) / disciplinarian.js(군기반장) / citizen.js / goose.js(캐나다 거위) / mechanic.js(기계공) / vigilante.js(자경단) / undertaker.js(장의사) / politician.js(정치인) / medium.js(영매사) / psycho.js(사이코패스, 중립)
 │  │  └─ _example_police.js  등록 안 된 샘플 직업 (회의 중 1회 조사 · phases·uses·voteWeight 예시)
 │  └─ systems/
 │     ├─ winCheck.js    진영 카운트 + 미션 진행도만 보는 승패 판정 순수 함수
@@ -97,6 +99,8 @@ mafia-11/
 │     ├─ meeting.js     신고·긴급 버튼 검증, 회의 시작/투표 접수/조기 종료/결과(추방)·공개 규칙
 │     ├─ vote.js        투표 집계 순수 함수 tallyVotes (voteWeight·동점·건너뛰기)
 │     ├─ vents.js       벤트 enter/move/exit (직업 canVent), 연출 ventFx
+│     ├─ sabotage.js    사보타주: 전력·산소 위기(제한 시간·수리·시간 초과 = 마피아 승리) + 문 닫기(그리드 고체화·밀어내기·방별 쿨타임)
+│     ├─ marks.js       표식(군기): 대상별 {kind, by, mutes} — 건 사람·유령에게만 보임, 회의 끝나면 지움
 │     ├─ infection.js   역병: 시체 감염(infectBody)·신고 전파(spreadOnReport)·발병(advanceInfections)·회의 시 사망(plagueDeaths)
 │     └─ gameEnd.js     checkGameEnd — 승리 판정 → GAME_OVER (킬·퇴장·추방 결과 뒤 호출)
 ├─ client/
@@ -116,12 +120,13 @@ mafia-11/
 │     ├─ world.js       맵 로드, 내 위치 예측·보정, 다른 플레이어 보간
 │     ├─ input.js       키보드 + 터치 조이스틱/버튼
 │     ├─ abilities.js   능력 버튼 자동 생성, 대상 선택(사거리·벽·동료 제외), 쿨타임 게이지
+│     ├─ sabotageUi.js  위기 HUD(남은 초·경보 테두리)·수리 지점·문 그리기·사보타주 지도 버튼
 │     ├─ missionModal.js 미션 모달(퍼즐 → 미니게임 mount, 제출/취소/결과 중계, Esc)
 │     ├─ minigames/     index.js(레지스트리) · hold.js · wires.js · code.js
 │     ├─ hud.js         방 이름·안내문·메뉴·토글
 │     ├─ sound.js       효과음(WebAudio 합성, 파일 없음) sfx(name) — 음소거 설정을 따른다
 │     ├─ music.js       배경 음악(WebAudio 실시간 연주) setMusic({active, mode})
-│     ├─ render/        character.js, playerRender.js, mapRender.js(청크), camera.js, fog.js, minimap.js, stars.js, palette.js
+│     ├─ render/        character.js, playerRender.js, mapRender.js(청크), camera.js, fog.js, minimap.js, stars.js, palette.js, ventAnim.js(벤트 뚜껑·웅크리기)
 │     └─ screens/       title.js, room.js, roleReveal.js, game.js, meeting.js(게임 화면 위 회의 오버레이)
 ├─ shared/              서버·클라 공용 ES 모듈
 │  ├─ constants.js      메시지 타입, 페이즈·전환표, 설정 스키마(기본/최소/최대), 색상, 에러 코드, 제한값, WORLD(타일·속도·틱)
@@ -134,8 +139,8 @@ mafia-11/
 ```
 
 ### 메시지 흐름
-- C→S: `resume{token}, ping{c}, kick{playerId}, setLock{locked}, createRoom, joinRoom, leaveRoom, setSettings, setReady, setColor, chat, startGame, backToLobby, debug, input{seq,dx,dy}, useAbility{id,targetId?}, missionStart{missionId}, missionSubmit{answer}, missionCancel{}, report{}, emergency{}, vote{target}, skipDiscuss{on}, vent{action,ventId?}`
-- S→C: `welcome{dev,serverNow,serverVersion}, session{token,roomCode}, resumed{fullState}, resumeFailed{reason:expired|roomGone|kicked,msg}, replaced, kicked, roomClosed, pong{c,serverNow}, roomState, settings, chatMsg, roleReveal, phaseChange, leftRoom, error{code,msg}, snap, abilityDenied{id,reason}(요청자만), youDied{}(본인만), gameOver{winner,reason,reasonText,players[{id,name,color,role,alive}]}, missionAssigned{list}·missionListUpdate{list}·missionPuzzle{missionId,stepIndex,type,puzzle}·missionResult{ok,reason?,closed?,stage?,missionId?,stepIndex?,missionDone?}`(전부 본인만), `meetingStart · voteStatus · discussSkip{ids,needed} · meetingResult · reportDenied · emergencyDenied · ventDenied · abilityResult`
+- C→S: `resume{token}, ping{c}, kick{playerId}, setLock{locked}, createRoom, joinRoom, leaveRoom, setSettings, setReady, setColor, chat, startGame, backToLobby, debug, input{seq,dx,dy}, useAbility{id,targetId?}, missionStart{missionId}, missionSubmit{answer}, missionCancel{}, report{}, emergency{}, vote{target}, skipDiscuss{on}, vent{action,ventId?}, sabotage{kind:'power'|'oxygen'|'doors', roomId?}`
+- S→C: `welcome{dev,serverNow,serverVersion}, session{token,roomCode}, resumed{fullState}, resumeFailed{reason:expired|roomGone|kicked,msg}, replaced, kicked, roomClosed, pong{c,serverNow}, roomState, settings, chatMsg, roleReveal, phaseChange, leftRoom, error{code,msg}, snap, abilityDenied{id,reason}(요청자만), youDied{}(본인만), gameOver{winner,reason,reasonText,players[{id,name,color,role,alive}]}, missionAssigned{list}·missionListUpdate{list}·missionPuzzle{missionId,stepIndex,type,puzzle}·missionResult{ok,reason?,closed?,stage?,missionId?,stepIndex?,missionDone?}`(전부 본인만), `meetingStart · voteStatus · discussSkip{ids,needed} · meetingResult · reportDenied · emergencyDenied · ventDenied · abilityResult · sabotageDenied{kind,reason,remainingMs?}`
 - HTTP: `GET /healthz`(`{ok,version}`) · `GET /stats`(STATS_TOKEN이 맞을 때만, 아니면 404) · `GET /diag` · `GET /api/roles`(공개 직업 정보) · `GET /api/map/:id` → 직렬화된 맵(타일·방 룩업 문자열, 방, 오브젝트, `stations`). 스폰 좌표는 보내지 않는다. `GET /api/rooms` → 열린 방 목록.
 - 검증은 두 층이다. `net.js`가 모양(타입·필수 필드·크기)을 보고, `lobby.js`가 값의 범위·권한(방장)·페이즈를 본다.
 - **직업이 담긴 모든 전송은 `getVisibleRoleInfo`를 거친다.** 대상은 `roomState`(플레이어별로 따로 생성)와 `roleReveal`(동료 목록)이다. `phaseChange`에는 직업 정보를 넣지 않는다. GAME_OVER의 전원 공개도 `roomState` + `revealAll`로 처리한다.
@@ -200,7 +205,7 @@ PLAYING ──report / emergency──▶ MEETING_DISCUSS ──discussTime(0이
 - **집계** (`vote.js tallyVotes`, 순수): 직업 `voteWeight`(기본 1)로 가중. 단독 최다이고 건너뛰기보다 **많아야** 추방. 결과 `{ejectedId|null, reason: majority|tie|skip|none, tally, skip, voteMap}`. 미투표는 기권(집계 제외), 죽은 사람의 표/죽은 대상은 무시.
 - **결과** `meetingResult {ejectedId, reason, tally, skip, voteMap?, ejectedRole?{name,team} | roleHidden?}` — `anonymousVotes`면 voteMap 제거(득표 수만), `revealRoleOnEject`면 추방자 직업 이름·팀 공개. 추방은 시체 없는 사망(`killPlayer(..., {createBody:false, cause:'eject'})`) + `onDeath{cause:'eject'}` → `onVoteResolved` 훅. 승패는 결과를 보여 준 뒤 판정.
 - **채팅**: 대기실과 회의(DISCUSS·VOTE·RESULT)에서만. 회의 중 산 사람 말 → 전원, 유령 말 → **유령에게만**(서버가 수신자를 거른다, `channel: alive|ghost`). 1초 1개 · 100자 · textContent로 표시. 회의 채팅은 대기실 기록에 남지 않는다. PLAYING·GAME_OVER에선 거부.
-- **화면** (`screens/meeting.js`): 배너 "시체 발견"/"긴급 회의"(1.7초) → 카드 그리드(character.js) + 채팅(유령 말은 흐린 기울임 + "유령" 태그) + 페이즈·남은 초·시간 막대(마지막 5초 빨강·틱 소리). 투표: 카드 선택 → [○○에게 투표] / [건너뛰기]. 결과: 카드에 투표자 색 칩(익명이면 "N표") → 추방 연출(우주로 회전하며 날아감) + "○○ 추방 / 마피아였습니다 / 시민이었습니다 / 직업은 공개되지 않아요" 또는 "아무도 추방되지 않았어요" + 사유 → PLAYING이면 페이드아웃. 추방당한 본인은 사망 연출 대신 회의 화면 연출만.
+- **화면** (`screens/meeting.js`): 배너 "시체 발견"/"긴급 회의"(1.7초) → 카드 그리드(character.js) + 채팅(유령 말은 흐린 기울임 + "유령" 태그) + 페이즈·남은 초·시간 막대(마지막 5초 빨강·틱 소리). 투표: 카드 선택 → 카드 아래 "투표할까요? [투표] [취소]"(7단계) / [건너뛰기]. 결과: 카드에 투표자 색 칩(익명이면 "N표") → 추방 연출(우주로 회전하며 날아감) + "○○는 마피아였습니다 / 마피아가 아니었습니다" + "마피아가 n명 남았습니다"(7단계) 또는 "아무도 추방되지 않았습니다" + 사유 → PLAYING이면 페이드아웃. 추방당한 본인은 사망 연출 대신 회의 화면 연출만.
 - **GAME_OVER**: 승리 팀 색 얇은 띠 + 팀 색 제목 + 한국어 사유(`WIN_REASON_LABEL`) + 표(직업·생존·킬·완료 미션) + 8px 슬라이드업. 통계는 `player.stats {kills, missionsDone}`(가짜 미션 제외, 미션 단위).
 
 ### 벤트 · 새 직업 (5단계)
@@ -239,6 +244,27 @@ PLAYING ──report / emergency──▶ MEETING_DISCUSS ──discussTime(0이
 - **운영 모드**(`NODE_ENV=production`): debug 메시지 거부(`DEBUG_DISABLED`), 디버그 패널 숨김, 시간 배속 무시. 클라에 `console.log` 없음.
 - **검사 도구**: `test/roleContract.test.js`(등록된 모든 직업: 스키마·아이콘·정보 노출·훅 안전성·진영 집계 — 직업을 추가하면 자동 포함), `test/reconnect.test.js`, `test/http.test.js`(실제 서버: 엔드포인트·헤더·Origin·4KB·운영 모드), `tools/cheatTest.js`, soak `--flaky`(20판 모두 GAME_OVER 확인됨), loadtest(100명 ≈ CPU 12%·RSS 100MB).
 
+### 7단계 — 사보타주 · 새 직업 · 회의 손질
+- **회의 중 쿨타임 정지**: MEETING_DISCUSS 진입 때 `pauseCooldowns`(멈춘 시각 `game.cooldownPausedAt`), PLAYING으로 돌아올 때 `resumeCooldowns`가 멈춰 있던 만큼 모든 `readyAt`을 뒤로 민다(그다음 킬 재시작). 회의 중 스냅샷·`useAbility`는 멈춘 시각 기준. 모든 능력(킬·군기·교령·조사 …)에 똑같이 적용된다.
+- **투표 확인**: 카드를 누르면 카드 아래에 "투표할까요? [투표(초록 `--vote-yes`)] [취소(빨강 `--vote-no`)]". 건너뛰기는 하단 버튼 → 확인. 좁은 카드는 컨테이너 쿼리로 버튼이 두 번째 줄.
+- **추방 결과 문구** (`revealRoleOnEject`, 기본 ON): "OO는 마피아였습니다." / "OO는 마피아가 아니었습니다."(마피아팀 여부만 — 중립은 구분 불가) + "마피아가 n명 남았습니다." 서버 `meetingResult.ejectedMafia`·`mafiaLeft`. 직업 이름은 보내지 않는다. `ejectImmune` 직업(정치인)이 최다 득표면 추방 없이 `immune{id, roleName}` → "정치인은 추방되지 않았습니다." + 남은 마피아 수.
+- **색 겹침 없음**: 15색(`COLORS`)이 서로 충분히 다르고(`test/colors.test.js`), 한 방에서 같은 색 선택 불가.
+- **사보타주** (`server/systems/sabotage.js`, 직업 속성 `canSabotage` — 기본 = 마피아팀):
+  - 위기 `power`(전력실, 전력 복구 = hold 10초) · `oxygen`(산소 생성실, 6자리 코드 2.5초 뒤 가려짐). 한 번에 하나, 게임 시작 15초 대기, 끝나면 공용 쿨타임 `sabotageCooldown`(기본 30초). 제한 시간 `sabotageTime`(기본 45초) 안에 아무나(산 사람) 그 방 수리 지점(`fix:<kind>`, 레이아웃 `rooms[].sabotage`)에서 수리 미션(missionId `sabotage:<kind>`, 미션 세션 재사용)을 끝내면 해결. 시간이 다 되면 `endGame('mafia','sabotage')`. 위기 중엔 긴급 버튼 불가(`emergencyDenied{reason:'sabotage'}`), 시체 신고는 가능, 회의가 열리면 취소.
+  - 문 닫기 `doors{roomId}`: `layout.doorRooms` 6개 방의 출입구(buildMap이 복도-방 경계 타일을 8방향 연결로 묶어 자동 생성, 18개)를 10초 동안 고체+불투명으로 → 이동·시야 차단, 걸쳐 있던 사람은 밀려남. 방마다 20초 쿨타임. 위기와 별개.
+  - 스냅샷: 모두 `sabotage{kind,leftMs}`·`doorsClosed[doorId]`, `canSabotage` 직업만 `sabotageReadyMs`·`doorReadyMs{roomId: ms | -1(닫힘)}`. 거부 `sabotageDenied{reason: phase|role|rate|badRoom|active|cooldown}`.
+  - 클라: 마피아팀 [사보타주](X) → 지도가 사보타주 모드로 열리고 전력실·산소 생성실·문 방 위에 버튼(쿨타임 숫자). 위기 중 상단 가운데 "이름 · 남은 초 · 방", 화면 테두리 1초 주기 빨간 경보(reduced-motion이면 고정), 미니맵 경고 삼각형, 수리 지점 깜빡임, 마지막 10초 틱 소리. Esc로 지도 닫기.
+- **벤트 연출** (`render/ventAnim.js`): 뚜껑이 위로 젖혀졌다 닫히고(0.48초), 캐릭터는 발 기준 세로 눌림·가라앉음(`drawPlayer opts.squash/sink`, 모양은 그대로)으로 웅크려 들어가거나 튀어나온다. 서버 `ventFx[{kind:'enter'|'exit', id, color, facing}]`.
+- **미션 모달**: 패널 폭을 화면에 맞춰(`min(100%, max(110u, 680px))`) 폰 회전 화면에서도 가로 스크롤 없음, 낮은 화면은 `max-height` 미디어 쿼리로 압축.
+- **새 직업**
+  - 장의사(`undertaker`, 시민): 조사(Q, `nearbyBody`, 15초) → 본인에게만 `abilityResult{ability:'autopsy', name, roleName, team, infected}` → 화면 가운데 표시. 패시브 `seesInfection: true`(감염 시체 표식이 보임).
+  - 정치인(`politician`, 시민): `ejectImmune: true`.
+  - 영매사(`medium`, 시민): 교령(Q, target `none`, 초기·재사용 30초) → `abilityResult{ability:'seance', ghosts}` → "현재 n명의 유령이 있습니다."
+  - 스파이(`spy`, 마피아): `extraMissions: 2`(가짜 미션 +2). 킬은 `locked`·`gold`(황금 칼, `cooldownScale 0.5`) — 훅 `onFakeMissionComplete{allDone}`에서 `game.unlockAbility(player,'kill',5000)` → 스냅샷 `self.unlocked[]` → 버튼이 나타남 + 가운데 알림.
+  - 군기반장(`disciplinarian`, 마피아): 기본 킬 + 군기(F, `nearbyPlayer`, 25초, 다른 팀·표식 없는 사람). `setMark(kind:'discipline', mutes:true)` — 한 사람에게만(새로 걸면 옮겨 감). 표식은 건 사람·유령에게만(스냅샷 `others[].mark`, 회의 카드 `players[].mark`), 걸린 사람은 그 회의 채팅 불가(`ERR.CHAT_MUTED`, 입력창 비활성), 회의가 끝나면 사라짐.
+- **새 직업·능력 속성**: 직업 `ejectImmune` · `canSabotage` · `seesInfection` · `extraMissions(0~10)`, 능력 `locked`(해금 전 사용 불가, 버튼 숨김) · `gold`(황금 버튼) · target `'none'`, `targetHint` `unmarked`·`unexaminedBody`·`uninfectedBody`. 훅 `onFakeMissionComplete`. 시스템 코드는 이 속성만 본다.
+- **문구 손질**: 설명이 긴 안내·"·" 나열을 짧은 한 문장으로, 능력 버튼은 팀 색, 도움말에 X(사보타주)·F 추가.
+
 ## 4. 맵 편집 / 추가
 - 맵 데이터는 **타일 단위**, 물리는 px(1타일 = `WORLD.TILE` 32px). 타일 코드: `0` 우주(빈칸) `1` 벽 `2` 방 바닥 `3` 복도 `4` 소품. 이동은 2·3만 가능, 시야는 0·1만 막는다(소품 너머는 보임).
 - 방 고치기: `server/map/shipLayout.js`에서 `rooms[].rect/cut/pillars/props/stations`, `corridors`를 고친다(파일 머리 주석 참고) → `npm run validate-map`.
@@ -271,7 +297,7 @@ PLAYING ──report / emergency──▶ MEETING_DISCUSS ──discussTime(0이
 4. 능력 로직은 직업 파일의 `abilities[].canTarget/canUse/use`에, 이벤트 반응은 `hooks`에 쓴다. 공통 검증(페이즈·생존·쿨타임·사거리·벽)은 시스템이 하므로 직업은 직업만의 조건만 쓴다.
 5. `npm test`를 돌린다. 정의가 잘못되었으면 서버가 부팅 중에 에러를 낸다.
 6. 시야는 `visionSetting: 'visionCrew' | 'visionMafia'`(어느 방 설정 값을 쓸지)로 정한다. 시스템은 이 속성만 본다. (1단계의 `visionCitizen` 설정은 `visionCrew`로 이름이 바뀌었다.)
-7. **하지 말 것:** `game.js`, `lobby.js`, `winCheck.js`, `vision.js`, `meeting.js`, `vents.js`에 `if (roleId === '...')`를 추가하지 말 것. 시스템 코드는 직업의 속성(`team`, `countsAs`, `seesTeammates`, `hasMissions`, `canVent`, `voteWeight`, `countSetting`, `iconId`, 능력의 `rangeBonus`·`cooldownScale`·`teleport`·`fx`·`slot`)과 훅만 참조한다. 중립 승리처럼 판정을 바꿔야 하면 훅에서 `game.declareWin`을 부른다.
+7. **하지 말 것:** `game.js`, `lobby.js`, `winCheck.js`, `vision.js`, `meeting.js`, `vents.js`에 `if (roleId === '...')`를 추가하지 말 것. 시스템 코드는 직업의 속성(`team`, `countsAs`, `seesTeammates`, `hasMissions`, `canVent`, `voteWeight`, `countSetting`, `iconId`, `ejectImmune`, `canSabotage`, `seesInfection`, `extraMissions`, 능력의 `rangeBonus`·`cooldownScale`·`teleport`·`fx`·`slot`·`locked`·`gold`)과 훅만 참조한다. 중립 승리처럼 판정을 바꿔야 하면 훅에서 `game.declareWin`을 부른다.
 8. 방 설정으로 인원을 정하려면 `shared/constants.js`의 `SETTINGS_SCHEMA`에 int 키를 추가하고, `SETTINGS_GROUPS`의 `roles` 탭 시민팀/마피아팀 `sections`에 키를 넣은 뒤 직업 정의에 `countSetting: '<키>'`.
 
 **정의 형태**
@@ -304,7 +330,7 @@ export default {
   }],
   hooks: {                     // 전부 선택. 반환값은 onKillAttempt만 의미가 있다
     // onAssigned, onKillAttempt, onDeath{killer, cause:'kill'|'eject', body?}, onKill, onMeetingStart{meeting},
-    // onVoteCast{target}, onVoteResolved{outcome}, onMeetingEnded, onMissionComplete, onRoundStart
+    // onVoteCast{target}, onVoteResolved{outcome}, onMeetingEnded, onMissionComplete, onFakeMissionComplete{missionId,missionDone,allDone}, onRoundStart
     // 훅 안에서 페이즈를 바꾸려면 ctx.game.afterAction(fn) — 지금 동작(킬 등)이 다 끝난 뒤 실행된다
   },
 };
@@ -343,6 +369,7 @@ citizen: { filler: 'citizen', special: [{ roleId: 'police', minPlayers: 6 }] },
 - [x] **5단계 — 회의·투표·승패**: 신고·긴급 버튼(공용 쿨타임 HUD), 회의 상태머신(DISCUSS→VOTE→RESULT, 조기 종료·끊김 기권), 투표 집계(voteWeight·동점·건너뛰기)·익명 투표·추방 직업 공개, 회의/유령 채팅 분리, 추방 연출, 결과 화면 통계, 능력 `phases`·`uses`·`anyAlivePlayer`, 벤트(마피아·기계공), 새 직업 캐나다 거위·기계공·자경단 + 직업 인원 설정 탭, WebAudio 효과음·킬 화면 흔들림, `--meetings` 봇, `npm run soak`, `MAFIA_TIME_SCALE`, 회귀 테스트(스폰 중복·막힌 스폰)
 - [x] **5.5 — 직업 확장·맵 꾸밈**: 총잡이(원격 사격·2배 쿨타임)·역병의사(1회 킬 + 시체 감염 → 신고자 감염 → 다음 회의 사망)·사이코패스(중립, 추방되면 단독 승리) + `declareWin`, 능력 속성(`rangeBonus`·`cooldownScale`·`teleport`·`fx`·`slot`·`nearbyBody`), 직업 아이콘 HUD(! → 팝업), 방별 바닥 재질·벽 장식·색, `--roles` 봇
 - [x] **6단계 — 재접속·안정화·소리 정리·배포·마무리**: 세션 토큰 재접속(fullState·유예·두 번째 연결 인계), 하트비트·자동 재연결·ping 표시, 방 단위 오류 격리·제한값·`/healthz`·`/stats`·JSON 로그·틱 측정, 보안 헤더·CSP·캐시·gzip, 강퇴·잠금·초대 링크·버전 알림, 소리/연출 감사(`audio.js`·reduced-motion·저사양), 게임 방법 모달·F1, 직업 계약 테스트·cheat-test·`--flaky`/`--random-roles` soak·loadtest·ESLint·`npm run check`, Dockerfile·`.env.example`·`/diag`·배포 문서, 저사양 모드 캔버스 0.6배
+- [x] **7단계 — 사보타주·새 직업·회의 손질**: 회의 중 능력 쿨타임 정지, 투표 확인(초록/빨강), 추방 결과 "마피아였습니다/아니었습니다 + 남은 마피아 수", 사보타주(전력·산소 위기 + 문 닫기, 시간 초과 = 마피아 승리), 장의사·정치인·영매사·스파이·군기반장 + 표식(marks), 벤트 뚜껑·웅크리기 연출, 폰 미션 모달 맞춤, 문구 손질, 봇 사보타주/수리·`--stay`, cheat-test 34
 
 ### 문서
 | 문서 | 내용 |

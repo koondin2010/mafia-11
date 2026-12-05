@@ -27,6 +27,31 @@ export function resetAbilityCooldowns(game, { onlyAbility } = {}, now = game.now
   }
 }
 
+/**
+ * 회의(토론·투표·결과) 동안 모든 능력 쿨타임은 흐르지 않는다.
+ * 회의 시작에 멈춘 시각을 기록하고, PLAYING으로 돌아올 때 멈춰 있던 시간만큼 준비 시각을 뒤로 민다.
+ */
+export function pauseCooldowns(game, now = game.now()) {
+  game.cooldownPausedAt = now;
+}
+
+export function resumeCooldowns(game, now = game.now()) {
+  const at = game.cooldownPausedAt;
+  game.cooldownPausedAt = null;
+  if (at === null || at === undefined) return 0;
+  const shift = Math.max(0, now - at);
+  for (const p of game.players.values()) {
+    for (const [id, readyAt] of Object.entries(p.cooldowns ?? {})) if (readyAt > at) p.cooldowns[id] = readyAt + shift;
+  }
+  return shift;
+}
+
+/** 잠긴 능력 해금(직업 훅에서) — readyInMs 뒤부터 쓸 수 있다. 스냅샷 self.unlocked로 본인에게 알린다 */
+export function unlockAbility(game, player, abilityId, readyInMs = 0, now = game.now()) {
+  (player.unlocked ??= {})[abilityId] = true;
+  player.cooldowns[abilityId] = now + readyInMs / game.timeScale;
+}
+
 export function setCooldown(player, abilityId, ms, now) {
   player.cooldowns[abilityId] = now + ms;
 }
@@ -40,10 +65,11 @@ export function usesLeft(game, player) {
   return out;
 }
 
-/** 스냅샷용: 남은 ms만 */
-export function cooldownRemaining(player, now) {
+/** 스냅샷용: 남은 ms만. 회의 중(pausedAt)이면 멈춘 시각 기준 */
+export function cooldownRemaining(player, now, pausedAt = null) {
   const out = {};
-  for (const [id, readyAt] of Object.entries(player.cooldowns ?? {})) out[id] = Math.max(0, Math.ceil(readyAt - now));
+  const t = pausedAt ?? now;
+  for (const [id, readyAt] of Object.entries(player.cooldowns ?? {})) out[id] = Math.max(0, Math.ceil(readyAt - t));
   return out;
 }
 
@@ -61,8 +87,9 @@ export function useAbility(game, playerId, { id, targetId }) {
   // 페이즈: 능력의 phases('playing' | 'meeting') → usableIn
   if (!ability.usableIn.includes(game.phase)) return { ok: false, reason: 'phase' };
   if (!player.alive) return { ok: false, reason: 'dead' };
+  if (ability.locked && !player.unlocked?.[id]) return { ok: false, reason: 'locked' }; // 해금 전 능력(스파이 황금 칼)
   if (player.vent) return { ok: false, reason: 'vent' };
-  if ((player.cooldowns[id] ?? 0) > now) return { ok: false, reason: 'cooldown' };
+  if ((player.cooldowns[id] ?? 0) > (game.cooldownPausedAt ?? now)) return { ok: false, reason: 'cooldown' }; // 회의 중엔 멈춘 시각 기준
   if (ability.uses !== null && ability.uses !== undefined && (player.abilityUses[id] ?? 0) >= ability.uses) return { ok: false, reason: 'noUses' };
   const ctx = game.ctxFor(player, { ability });
 
