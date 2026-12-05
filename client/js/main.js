@@ -1,5 +1,5 @@
 // 화면 전환 관리 + 서버 메시지 → 상태 반영.
-import { S2C, PHASE, GAME_NAME } from '/shared/constants.js';
+import { S2C, C2S, PHASE, GAME_NAME } from '/shared/constants.js';
 import { Net } from './net.js';
 import { $, show } from './dom.js';
 import { hydrateIcons, setIcon } from './icons.js';
@@ -12,6 +12,7 @@ import * as game from './screens/game.js';
 import * as meeting from './screens/meeting.js';
 import { sfx } from './sound.js';
 import { setMusic } from './music.js';
+import * as help from './help.js';
 
 document.title = GAME_NAME;
 
@@ -22,7 +23,8 @@ const SCREEN_NODES = {
   roleReveal: $('screen-reveal'),
   game: $('screen-game'),
 };
-const TOKEN_KEY = 'mafia11.token';
+const TOKEN_KEY = 'mafia11.token'; // 기기 id (강퇴 재입장 막기용) — 재접속 토큰과 별개
+const SESSION_KEY = 'mafia11.session'; // { token, roomCode } — 서버가 발급한 재접속 토큰
 
 /** 클라 상태 (서버가 진실, 여기는 화면 표시용 사본) */
 const state = {
@@ -63,6 +65,13 @@ function sessionToken() {
     localStorage.setItem(TOKEN_KEY, tok);
   }
   return tok;
+}
+
+function loadSession() {
+  try { const s = JSON.parse(localStorage.getItem(SESSION_KEY) ?? 'null'); return s?.token ? s : null; } catch { return null; }
+}
+function saveSession(s) {
+  try { if (s) localStorage.setItem(SESSION_KEY, JSON.stringify(s)); else localStorage.removeItem(SESSION_KEY); } catch { /* 저장 불가 */ }
 }
 
 const ctx = {
@@ -109,10 +118,69 @@ function syncMusic() {
 
 /* ───── 서버 메시지 ───── */
 
+let loadedVersion = null;
 net.on(S2C.WELCOME, (m) => {
   state.dev = !!m.dev;
   state.clockOffset = m.serverNow - Date.now();
+  // 이 페이지를 연 뒤 서버가 새 버전으로 바뀌었으면 알림만(진행 중인 게임을 강제로 새로고침하지 않는다)
+  if (m.serverVersion) {
+    if (!loadedVersion) loadedVersion = m.serverVersion;
+    else if (m.serverVersion !== loadedVersion) show($('version-bar'), true);
+  }
+  // 재접속: 저장된 세션이 있으면 다른 무엇보다 먼저 resume
+  const sess = loadSession();
+  if (sess) net.send(C2S.RESUME, { token: sess.token });
 });
+
+/** 방에 들어가면 서버가 재접속 토큰을 준다 */
+net.on(S2C.SESSION, (m) => saveSession({ token: m.token, roomCode: m.roomCode }));
+
+/** fullState로 어느 페이즈였든 화면을 다시 만든다 (기존 메시지 처리기를 순서대로 다시 탄다) */
+net.on(S2C.RESUMED, (m) => {
+  state.clockOffset = m.serverNow - Date.now();
+  const sameRole = state.role && m.role?.role && state.role.id === m.role.role.id && state.room?.code === m.room.code;
+  state.role = sameRole ? state.role : m.role?.role ?? null; // 같은 판이면 직업 배지 "!" 상태 유지
+  state.teammates = m.role?.teammates ?? [];
+  state.missions = m.missions ?? [];
+  state.gameOver = m.gameOver ?? null;
+  state.chat = [...(m.chat ?? [])];
+  state.phaseInfo = { ...m.phase, serverNow: m.serverNow, resumed: true, data: m.gameOver ? { winner: m.gameOver.winner, reason: m.gameOver.reason } : {} };
+  state.room = m.room;
+  state.you = m.room.you;
+  state.settings = m.settings;
+  state.phase = m.room.phase;
+  if (!m.meeting) meeting.close(true);
+  route();
+  room.onChat?.(ctx, { history: true });
+  game.onMissions?.(ctx);
+  if (m.meeting) meeting.restore(ctx, m.meeting);
+  game.onResumed?.(ctx);
+  if (m.snapshot) game.onSnapshot?.(ctx, m.snapshot);
+  if (state.current === 'game') game.render?.(ctx);
+  hideConnBanner();
+});
+
+function backToTitle(msg) {
+  saveSession(null);
+  state.room = null;
+  state.phase = null;
+  state.role = null;
+  state.gameOver = null;
+  state.missions = [];
+  meeting.close(true);
+  route();
+  if (msg) { title.showMessage(msg, 'RESUME'); toast(msg); }
+}
+
+net.on(S2C.RESUME_FAILED, (m) => backToTitle(m.msg));
+net.on(S2C.KICKED, (m) => backToTitle(m.msg ?? '방장이 강퇴했어요.'));
+net.on(S2C.ROOM_CLOSED, (m) => backToTitle(m.msg));
+net.on(S2C.REPLACED, () => {
+  // 같은 세션으로 다른 탭/기기에서 접속함 — 이 탭은 자동 재연결을 멈추고 안내
+  net.stop();
+  show($('replaced-overlay'), true);
+});
+$('btn-replaced-take').addEventListener('click', () => { show($('replaced-overlay'), false); net.connect(); });
 
 net.on(S2C.ROOM_STATE, (m) => {
   state.room = m;
@@ -199,6 +267,7 @@ net.on(S2C.GAME_OVER, (m) => {
 });
 
 net.on(S2C.LEFT_ROOM, () => {
+  saveSession(null);
   state.room = null;
   state.phase = null;
   state.role = null;
@@ -215,24 +284,41 @@ net.on(S2C.ERROR, (m) => {
 
 /* ───── 연결 상태 ───── */
 
+// 끊겨도 화면은 그대로 두고(게임 중이면 멈춘 채) 위에 바만 띄운다. 다시 연결되면 resume → fullState로 복구
 const banner = $('conn-banner');
-const STATUS_TEXT = {
-  failed: '서버에 연결할 수 없어요. 주소와 인터넷 연결을 확인한 뒤 다시 연결해 주세요.',
-  lost: '서버와 연결이 끊어졌어요. 다시 연결하면 처음 화면으로 돌아갑니다.',
-  connecting: '서버에 연결하는 중',
-};
+let wakingSince = 0;
+function hideConnBanner() { show(banner, false); }
+function connText(s) {
+  if (s === 'lost') return '연결이 끊겼어요 · 다시 연결 중';
+  if (s === 'waking') {
+    const sec = Math.round((Date.now() - wakingSince) / 1000);
+    return sec < 75 ? `서버를 깨우는 중이에요 (최대 1분) · ${sec}초` : '서버에 연결할 수 없어요. 인터넷 연결을 확인하거나 연결 진단을 열어 보세요';
+  }
+  return '서버에 연결하는 중';
+}
+let wakeTick = 0;
 net.onStatus((s) => {
-  if (s === 'open') { show(banner, false); return; }
-  $('conn-text').textContent = STATUS_TEXT[s] ?? '';
+  clearInterval(wakeTick);
+  if (s === 'open' || s === 'stopped') {
+    // 방에 있었다면 resumed가 올 때까지 바를 유지(WELCOME에서 resume을 보낸다)
+    if (s === 'stopped' || !loadSession()) hideConnBanner();
+    return;
+  }
+  if (s === 'waking' && !wakingSince) wakingSince = Date.now();
+  const render = () => {
+    $('conn-text').textContent = connText(s);
+    show($('conn-diag'), s === 'waking' && Date.now() - wakingSince > 20000);
+  };
+  render();
+  if (s === 'waking') wakeTick = setInterval(render, 1000);
   show($('conn-retry'), s !== 'connecting');
   show(banner, true);
-  if (s === 'lost' || s === 'failed') {
-    state.room = null;
-    state.phase = null;
-    route();
-  }
+  if (s === 'lost') game.onConnectionLost?.(ctx);
 });
-$('conn-retry').addEventListener('click', () => net.connect());
+$('conn-retry').addEventListener('click', () => net.connectNow());
+net.on(S2C.WELCOME, () => { if (!loadSession()) hideConnBanner(); });
+$('btn-version-reload').addEventListener('click', () => location.reload());
+$('btn-version-close').addEventListener('click', () => show($('version-bar'), false));
 
 /* ───── 버튼 클릭음 (자기 소리가 따로 있는 버튼은 data-quiet) ───── */
 document.addEventListener('click', (e) => {
@@ -261,5 +347,6 @@ onLayoutChange(syncFullscreenIcons);
 initStars($('stars'));
 for (const s of Object.values(SCREENS)) s.init?.(ctx);
 meeting.init(ctx);
+help.init(ctx);
 route();
 net.connect();

@@ -22,6 +22,7 @@ import * as hud from '../hud.js';
 import { colorHex } from '../render/character.js';
 import * as meeting from './meeting.js';
 import { sfx } from '../sound.js';
+import { effects } from '../audio.js';
 
 const RAYS_NORMAL = 96;
 const RAYS_LOW = 48;
@@ -437,7 +438,7 @@ function frame(t) {
   predict(world, input.vector(), dt, now, {
     send: (m) => ctx.sendQuiet(C2S.INPUT, m),
     moveSpeed,
-    active: playing && !world.vent && !hud.isOverlayOpen('menu-overlay') && !modal.isOpen(), // 지도가 열려 있어도 이동 가능, 미션·벤트 중엔 정지
+    active: playing && ctx.net.isOpen() && !world.vent && !hud.isOverlayOpen('menu-overlay') && !modal.isOpen(), // 지도가 열려 있어도 이동 가능, 미션·벤트 중·연결 끊김엔 정지
   });
   sampleOthers(world, now, dt);
   if (!world.ready) { drawWaiting(); return; }
@@ -448,9 +449,10 @@ function frame(t) {
 
   const dpr = canvasDpr();
   const low = getPref('lowSpec');
+  const fx = effects(); // 저사양·reduced-motion이면 흔들림·파티클·큰 섬광 끔 (audio.js)
   // 화면 흔들림(킬 연출): 카메라만 잠깐 흔든다
   let shx = 0, shy = 0;
-  if (now < shake.until && !low) { const k = (shake.until - now) / 260; shx = (Math.random() - 0.5) * shake.mag * k; shy = (Math.random() - 0.5) * shake.mag * k; }
+  if (now < shake.until && fx.shake) { const k = (shake.until - now) / 260; shx = (Math.random() - 0.5) * shake.mag * k; shy = (Math.random() - 0.5) * shake.mag * k; }
   cam.x += shx; cam.y += shy;
   g.setTransform(1, 0, 0, 1, 0, 0);
   applyCamera(g, cam, dpr);
@@ -496,7 +498,7 @@ function frame(t) {
     if (p && e.inVent) g.globalAlpha = 0.35; // 유령 시점: 벤트 안 플레이어는 흐리게
     if (p) drawPlayer(g, e.x, e.y, p.color, e.facing, e.moving, e.walk, p.name, { pose: e.ghost ? 'ghost' : 'alive', time, nameColor: nameColor(p, C) });
     g.globalAlpha = 1;
-    if (p && e.infected && !e.ghost) drawInfectAura(g, e.x, e.y, time, id.length); // 역병 발병자
+    if (p && e.infected && !e.ghost) drawInfectAura(g, e.x, e.y, time, id.length, fx.particles); // 역병 발병자
     if (p && e.busy) drawBusyIcon(g, e.x, e.y, C);
   }
 
@@ -504,7 +506,7 @@ function frame(t) {
   world.splats = world.splats.filter((sp) => now - sp.at < SPLAT_MS);
   for (const sp of world.splats) {
     if (!sp.sounded) { sp.sounded = true; if (now - sp.at < 200) { sfx('kill'); shake = { until: now + 260, mag: 10 }; } }
-    drawSplat(g, sp, now);
+    drawSplat(g, sp, now, fx.particles);
   }
 
   // 총격: 소리는 거리에 따라(가까우면 크게 + 화면 흔들림), 섬광·탄도는 보이는 경우(서버가 좌표를 보냈을 때)만
@@ -518,7 +520,7 @@ function frame(t) {
         if (s.d < 10) shake = { until: now + 200, mag: 4 + (10 - s.d) * 0.8 };
       }
     }
-    drawShot(g, s, now);
+    drawShot(g, s, now, fx.bigFlash);
   }
 
   // 시야 마스크 + 비네팅 (화면 좌표). 유령은 마스크 없이 옅은 어두운 틴트만
@@ -540,7 +542,7 @@ function frame(t) {
   const me = nameOf(state.you);
   if (world.vent) g.globalAlpha = 0.4; // 벤트 안: 나만 흐리게 보인다(다른 사람에겐 안 보임)
   drawPlayer(g, selfX, selfY, me?.color ?? 'silver', world.facing, world.moving, world.walk, me?.name, { pose: ghostView ? 'ghost' : 'alive', time, nameColor: nameColor(me, C) });
-  if (world.infected && !ghostView) drawInfectAura(g, selfX, selfY, time);
+  if (world.infected && !ghostView) drawInfectAura(g, selfX, selfY, time, 0, fx.particles);
   g.globalAlpha = 1;
   if (world.infected !== lastInfected) {
     lastInfected = world.infected;
@@ -577,7 +579,11 @@ function frame(t) {
   updatePhaseHud();
 
   fps.frames += 1; fps.acc += dt;
-  if (fps.acc >= 1) { fps.value = Math.round(fps.frames / fps.acc); fps.frames = 0; fps.acc = 0; $('fps-line').textContent = `현재 ${fps.value} fps · 청크 캐시 ${mapRenderer.cachedChunks}`; }
+  if (fps.acc >= 1) {
+    fps.value = Math.round(fps.frames / fps.acc); fps.frames = 0; fps.acc = 0;
+    const rtt = ctx.net.rtt;
+    $('fps-line').textContent = `현재 ${fps.value} fps · 핑 ${rtt === null ? '-' : `${rtt}ms`} · 청크 캐시 ${mapRenderer.cachedChunks}`;
+  }
 }
 
 function drawWaiting() {
@@ -684,6 +690,19 @@ function drawVentFx(g, x, y, ts, t, C) {
   }
   g.beginPath(); g.arc(x, y, ts * (0.35 + t * 0.5), 0, Math.PI * 2); g.stroke();
   g.globalAlpha = 1;
+}
+
+/** 연결이 끊김: 입력을 멈추고 미션 창을 닫는다(서버도 세션을 취소한다). 화면은 그대로 두고 재접속을 기다린다 */
+export function onConnectionLost() {
+  input?.reset();
+  if (modal?.isOpen()) modal.close();
+}
+
+/** 재접속 복구 직전: 예측 기록과 입력 번호를 처음부터 (서버도 seq를 초기화했다) */
+export function onResumed() {
+  if (!world) return;
+  resetPrediction(world);
+  world.seq = 0;
 }
 
 export function onMeetingStart() {

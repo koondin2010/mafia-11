@@ -26,6 +26,7 @@
         <p class="title-meta" id="title-theme"></p>
       </div>
       <form class="panel title-form" id="title-form" autocomplete="off" novalidate>
+        <p id="invite-note" class="invite-note hidden"></p>
         <label class="field">
           <span class="field-label">닉네임</span>
           <input id="name-input" class="input" type="text" maxlength="8" placeholder="2~8자" />
@@ -54,6 +55,7 @@
         </div>
       </form>
       <div class="corner-tools">
+        <button class="icon-btn" data-action="help" aria-label="게임 방법" data-icon="help"></button>
         <button class="icon-btn" data-action="fullscreen" aria-label="전체화면" data-icon="fullscreen"></button>
       </div>
     </section>
@@ -66,9 +68,13 @@
           <span class="field-label">방 코드</span>
           <span id="room-code" class="room-code"></span>
           <button id="btn-copy" class="icon-btn" aria-label="방 코드 복사" data-icon="copy"></button>
+          <button id="btn-invite" class="btn btn-secondary btn-sm" type="button"><span data-icon="link"></span>초대 링크 복사</button>
+          <button id="btn-lock" class="btn btn-secondary btn-sm hidden" type="button" aria-pressed="false"><span class="lock-icon"></span><span class="lock-text">방 잠금</span></button>
+          <span id="lock-badge" class="lock-badge hidden"><span data-icon="lock"></span>잠김</span>
         </div>
         <span id="room-theme" class="room-meta"></span>
         <div class="header-tools">
+          <button class="icon-btn" data-action="help" aria-label="게임 방법" data-icon="help"></button>
           <button class="icon-btn" data-action="fullscreen" aria-label="전체화면" data-icon="fullscreen"></button>
           <button id="btn-leave" class="btn btn-danger btn-sm"><span data-icon="exit"></span>나가기</button>
         </div>
@@ -147,6 +153,7 @@
         </div>
         <div class="hud-tr">
           <div class="hud-tools">
+            <button class="icon-btn" id="btn-help" aria-label="조작 도움말 (F1)" data-icon="help"></button>
             <button class="icon-btn" id="btn-map" aria-label="전체 지도 (M)" data-icon="map"></button>
             <button class="icon-btn" id="btn-mute" aria-label="음소거" data-icon="sound"></button>
             <button class="icon-btn" data-action="fullscreen" aria-label="전체화면" data-icon="fullscreen"></button>
@@ -197,6 +204,11 @@
           <label class="toggle"><input type="checkbox" id="pref-minimap" /><span>미니맵 표시</span></label>
           <label class="toggle"><input type="checkbox" id="pref-rotate" /><span>세로 화면에서 가로로 보기</span></label>
           <label class="toggle"><input type="checkbox" id="pref-music" /><span>배경 음악</span><small>투표 중에는 멈춥니다 · 음소거하면 함께 꺼집니다</small></label>
+          <div class="volume-rows">
+            <label class="volume-row"><span>전체 볼륨</span><input type="range" id="vol-master" min="0" max="100" step="5" aria-label="전체 볼륨" /><span class="num" id="vol-master-v"></span></label>
+            <label class="volume-row"><span>효과음</span><input type="range" id="vol-sfx" min="0" max="100" step="5" aria-label="효과음 볼륨" /><span class="num" id="vol-sfx-v"></span></label>
+            <label class="volume-row"><span>배경 음악</span><input type="range" id="vol-music" min="0" max="100" step="5" aria-label="배경 음악 볼륨" /><span class="num" id="vol-music-v"></span></label>
+          </div>
           <p class="hint" id="fps-line"></p>
           <div class="menu-actions">
             <button id="btn-back" class="btn btn-secondary">대기실로 돌아가기</button>
@@ -280,6 +292,15 @@
         </div>
       </div>
 
+      <!-- F1: 간단 조작 도움말 -->
+      <div id="keys-overlay" class="overlay hidden">
+        <div class="panel keys-panel" role="dialog" aria-modal="true" aria-labelledby="keys-title">
+          <div class="panel-head"><h2 id="keys-title">조작</h2><button class="icon-btn" id="btn-keys-close" aria-label="닫기" data-icon="close"></button></div>
+          <div id="keys-body" class="keys-body"></div>
+          <p class="hint">F1 또는 ? 버튼으로 열고 닫아요</p>
+        </div>
+      </div>
+
       <!-- 게임 결과 -->
       <div id="phase-overlay" class="overlay gameover-overlay hidden">
         <div class="panel phase-panel gameover-panel">
@@ -299,7 +320,39 @@
 
     <div id="conn-banner" class="conn-banner hidden" role="alert">
       <span id="conn-text"></span>
-      <button id="conn-retry" class="btn btn-secondary btn-sm">다시 연결</button>
+      <a id="conn-diag" class="btn btn-secondary btn-sm hidden" href="/diag" target="_blank" rel="noopener">연결 진단</a>
+      <button id="conn-retry" class="btn btn-secondary btn-sm">지금 다시 연결</button>
+    </div>
+    <div id="version-bar" class="version-bar hidden" role="status">
+      <span>새 버전이 있어요</span>
+      <button id="btn-version-reload" class="btn btn-secondary btn-sm">새로고침</button>
+      <button id="btn-version-close" class="icon-btn" aria-label="닫기" data-icon="close"></button>
+    </div>
+
+    <!-- 다른 곳에서 같은 세션으로 접속 -->
+    <div id="replaced-overlay" class="overlay replaced-overlay hidden">
+      <div class="panel replaced-panel" role="alertdialog" aria-labelledby="replaced-title">
+        <h2 id="replaced-title">다른 곳에서 접속했어요</h2>
+        <p class="hint">같은 방 접속 정보로 다른 탭이나 기기에서 들어와서 이 화면은 연결을 멈췄어요.</p>
+        <button id="btn-replaced-take" class="btn btn-primary">이 화면에서 계속하기</button>
+      </div>
+    </div>
+
+    <!-- 게임 방법 (타이틀·대기실) -->
+    <div id="help-overlay" class="overlay help-overlay hidden">
+      <div class="panel help-panel" role="dialog" aria-modal="true" aria-labelledby="help-title">
+        <div class="panel-head">
+          <h2 id="help-title">게임 방법</h2>
+          <div class="help-tabs" id="help-tabs" role="tablist"></div>
+          <button class="icon-btn" id="btn-help-close" aria-label="닫기" data-icon="close"></button>
+        </div>
+        <div id="help-body" class="help-body"></div>
+        <div class="help-foot">
+          <button id="btn-help-prev" class="btn btn-secondary btn-sm">이전</button>
+          <span id="help-page" class="num hint"></span>
+          <button id="btn-help-next" class="btn btn-primary btn-sm">다음</button>
+        </div>
+      </div>
     </div>
     <div id="toast" class="toast hidden" role="status"></div>
   </div>

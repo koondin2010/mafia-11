@@ -8,7 +8,10 @@
 //   'meetingStart'  { }                (회의 시작 → lobby가 수신자별 meetingStart 전송)
 //   'voteStatus'    { votedIds }       (누가 투표했는지만)
 //   'meetingResult' { result }         (집계·추방 결과 — 공개 규칙 적용 후)
+//   'fatal'         { error }          (이 방에서 복구할 수 없는 오류 → lobby가 방만 정리)
 import { EventEmitter } from 'node:events';
+import { performance } from 'node:perf_hooks';
+import { metrics } from './log.js';
 import { PHASE, PHASE_TRANSITIONS, TIMING, MEETING_CAUSE, WORLD, DEFAULT_MAP_ID, S2C, SHOT } from '../shared/constants.js';
 import { makeGrid } from '../shared/physics.js';
 import { getMap } from './map/index.js';
@@ -49,6 +52,8 @@ export class Game extends EventEmitter {
     this._setTimeout = clock.setTimeout ?? setTimeout;
     this._clearTimeout = clock.clearTimeout ?? clearTimeout;
     this.timer = new PhaseTimer(clock);
+    this.timer.onError = (e) => this.fail(e, 'timer');
+    this.tickErrors = 0; // 연속 틱 오류 수 — 계속 터지면 방을 정리한다
     this.map = map ?? getMap(DEFAULT_MAP_ID);
     this.grid = makeGrid(this.map);
     this.tickNo = 0;
@@ -90,6 +95,7 @@ export class Game extends EventEmitter {
     this.missionStats = { done: 0, total: 0 }; // 진짜 미션 단계 진행도
     this.meetingProgress = { done: 0, total: 0 }; // missionBarMode='meeting'용 고정값
     this.result = null; // { winner, reason }
+    this.lastMeetingResult = null; // 회의 결과 공개본 (재접속 fullState용)
     this.disposed = false;
   }
 
@@ -228,6 +234,7 @@ export class Game extends EventEmitter {
     [PHASE.MEETING_RESULT]() {
       const r = resolveMeeting(this);
       const result = publicResult(this, r);
+      this.lastMeetingResult = result;
       this.emit('meetingResult', { result });
       this.timer.start(this.scaled(TIMING.MEETING_RESULT_MS), () => this.afterMeeting());
       return { ejectedId: result.ejectedId, reason: result.reason };
@@ -389,9 +396,11 @@ export class Game extends EventEmitter {
       if (this.disposed || this.phase !== PHASE.PLAYING) return;
       try {
         this.tick();
+        this.tickErrors = 0;
       } catch (e) {
-        // 한 틱의 오류로 서버 전체(다른 방 포함)가 죽지 않게 한다
+        // 한 틱의 오류로 서버 전체(다른 방 포함)가 죽지 않게 한다. 연속으로 터지면 이 방만 정리
         this.log.error?.('[game] 틱 오류', e);
+        if (++this.tickErrors >= 5) { this.fail(e, 'tick'); return; }
       }
       if (!this.disposed && this.phase === PHASE.PLAYING && !this.tickHandle) this.tickHandle = this._setTimeout(loop, interval);
     };
@@ -406,6 +415,21 @@ export class Game extends EventEmitter {
 
   /** 서버 시간 dt로 한 틱 진행 + 수신자별 스냅샷 발행 */
   tick() {
+    const t0 = performance.now();
+    this.tickInner();
+    const ms = performance.now() - t0;
+    metrics.ticks += 1;
+    metrics.tickMsTotal += ms;
+    if (ms > metrics.tickMsMax) metrics.tickMsMax = ms;
+    // 예산: 틱 간격(50ms)의 절반. 넘으면 경고 (10초에 한 번만 기록)
+    if (ms > 500 / WORLD.TICK_HZ) {
+      metrics.ticksOverBudget += 1;
+      const wall = Date.now();
+      if (wall - metrics.lastWarnAt > 10000) { metrics.lastWarnAt = wall; this.log.warn?.('[game] 틱 예산 초과', { ms: Math.round(ms * 10) / 10, players: this.players.size }); }
+    }
+  }
+
+  tickInner() {
     const now = this.now();
     const dt = Math.min(WORLD.MAX_DT, Math.max(0, (now - this.lastTickAt) / 1000));
     this.lastTickAt = now;
@@ -435,7 +459,8 @@ export class Game extends EventEmitter {
     const radius = role ? visionRadiusTiles(role, this.settings) : 0;
     const others = [];
     for (const p of this.players.values()) {
-      if (p.id === viewer.id || !p.connected) continue;
+      // 연결이 끊긴 사람도 평소와 똑같이 보인다(그 자리에 멈춰 있을 뿐) — 끊김 여부는 정보로 새지 않는다
+      if (p.id === viewer.id) continue;
       if (!ghostView && (!p.alive || p.vent || !canSee(this.grid, viewer, p, radius))) continue;
       const o = { id: p.id, x: r1(p.x), y: r1(p.y), facing: p.facing, moving: p.moving };
       if (!p.alive) o.ghost = true; // 유령 수신자에게만 도달한다
@@ -492,13 +517,46 @@ export class Game extends EventEmitter {
 
   /* ───────── 플레이어 이탈 / 정리 ───────── */
 
-  /** 연결이 끊긴 플레이어는 게임에서 제거(퇴장 처리)하고 승패를 다시 본다 (재접속 복구는 6단계) */
+  /**
+   * 연결 끊김/복귀 (재접속 유예 중). 끊긴 사람은 그 자리에 멈추고(입력 0), 다른 사람에게는 평소처럼 보이며 킬 당할 수 있다.
+   * 진행 중이던 미션 세션은 취소. 회의 중이면 투표 기권 취급으로 회의가 멈추지 않게 한다(돌아오면 아직 투표 가능).
+   */
+  setConnected(id, on) {
+    const p = this.players.get(id);
+    if (!p || p.connected === on) return;
+    p.connected = on;
+    if (on) {
+      // 복귀한 클라는 입력 번호(seq)를 처음부터 다시 센다(새로고침했을 수도 있으니) — 서버 쪽 순서 기록도 초기화
+      p.lastQueuedSeq = -1;
+      p.lastSeq = -1;
+      p.inputQueue.length = 0;
+      return;
+    }
+    p.inputQueue.length = 0;
+    p.moveBudget = 0;
+    p.moving = false;
+    if (p.missionSession) cancelMissionSession(this, p, 'disconnected');
+    if (this.meeting) {
+      checkAllVoted(this);
+      if (this.phase === PHASE.MEETING_DISCUSS) { emitDiscussSkip(this); checkDiscussSkip(this); }
+    }
+  }
+
+  /** 방 단위 치명 오류: 기록하고 lobby에 알린다(lobby가 방만 정리). 프로세스는 살아 있다 */
+  fail(error, where = 'game') {
+    if (this.disposed) return;
+    this.log.error?.(`[game] 방 오류(${where})`, error);
+    this.stopTicker();
+    this.timer.cancel();
+    this.emit('fatal', { error, where });
+  }
+
+  /** 퇴장 처리(나가기·강퇴·재접속 유예 초과): 게임에서 제거하고 승패를 다시 본다 */
   removePlayer(id) {
     const p = this.players.get(id);
     if (!p) return;
     removePlayerMissions(this, p); // 미완료 진짜 단계만 total에서 뺀다
     this.players.delete(id);
-    // TODO(6단계): 재접속 유예
     if (checkGameEnd(this)) return;
     checkAllVoted(this); // 회의 중이면: 남은 산 사람이 다 투표했는지 (끊긴 사람 때문에 멈추지 않게)
     if (this.phase === PHASE.MEETING_DISCUSS) { emitDiscussSkip(this); checkDiscussSkip(this); } // 필요한 수가 줄었을 수 있다
@@ -518,6 +576,7 @@ export class Game extends EventEmitter {
     this.removeAllListeners('voteStatus');
     this.removeAllListeners('meetingResult');
     this.removeAllListeners('discussSkip');
+    this.removeAllListeners('fatal');
     this.pendingActions.length = 0;
   }
 }

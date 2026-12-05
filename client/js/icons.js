@@ -9,6 +9,11 @@ const P = {
   mute: '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/>',
   host: '<path d="M4 18h16M5 18l-1-9 5 4 3-6 3 6 5-4-1 9"/>',
   exit: '<path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h10"/>',
+  lock: '<rect x="5" y="11" width="14" height="9" rx="1.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  unlock: '<rect x="5" y="11" width="14" height="9" rx="1.5"/><path d="M8 11V8a4 4 0 0 1 7.5-2"/>',
+  link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+  help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.6v.6M12 17.2v.1"/>',
+  kick: '<circle cx="10" cy="8" r="3.5"/><path d="M3.5 20a6.5 6.5 0 0 1 11-4.7M16 15l5 5M21 15l-5 5"/>',
   copy: '<rect x="8" y="8" width="12" height="12" rx="1.5"/><path d="M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8"/>',
   close: '<path d="M6 6l12 12M18 6L6 18"/>',
   minus: '<path d="M6 12h12"/>',
@@ -36,6 +41,9 @@ const P = {
   rolePlague: '<path d="M4 8.5h12"/><path d="M6 8.5V7a4 4 0 0 1 8 0v1.5"/><path d="M6 10.5c0 4 1.5 7 4.5 7 1.5 0 2.8-1.3 4-3l6 .5-5.5-3.5c-.5-.6-1-1-1-1.5"/><circle cx="9.5" cy="11.5" r="1.4"/>',
   rolePsycho: '<path d="M5 5c4-1.5 10-1.5 14 0v6a7 7 0 0 1-14 0z"/><path d="M8 9.5l2.2 1M16 9.5l-2.2 1"/><path d="M8.5 14c2 2.2 5 2.2 7 0"/>',
 };
+
+/** 등록된 아이콘 이름 (직업 계약 테스트가 직업 iconId를 확인한다) */
+export const ICON_NAMES = Object.freeze(Object.keys(P));
 
 /** 캔버스용(Path2D) 아이콘 경로 — 24×24 기준, stroke로 그린다 */
 export const ICON_PATHS = {

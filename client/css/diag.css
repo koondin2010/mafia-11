@@ -1,0 +1,17 @@
+/* 연결 진단 페이지 — 토큰만 사용 */
+body { margin: 0; background: var(--bg-0); color: var(--text-1); font-family: var(--font); font-size: 16px; }
+.diag { max-width: 640px; margin: 0 auto; padding: 32px 20px; display: flex; flex-direction: column; gap: 16px; }
+h1 { font-size: 28px; margin: 0; }
+.hint { color: var(--text-2); margin: 0; }
+.checks { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--radius); }
+.checks li { display: grid; grid-template-columns: 12px 1fr auto; gap: 12px; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.checks li:last-child { border-bottom: 0; }
+.dot { width: 10px; height: 10px; border-radius: 50%; background: var(--text-3); }
+.is-ok .dot { background: var(--ok); }
+.is-bad .dot { background: var(--mafia); }
+.is-warn .dot { background: var(--warn); }
+.val { color: var(--text-2); font-variant-numeric: tabular-nums; }
+.advice { border-left: 3px solid var(--accent); background: var(--accent-soft); padding: 12px 16px; border-radius: var(--radius-sm); }
+.advice p { margin: 4px 0; }
+.btn { display: inline-flex; align-items: center; height: 40px; padding: 0 16px; border-radius: var(--radius); border: 1px solid var(--line-strong); background: var(--bg-2); color: var(--text-1); font: inherit; text-decoration: none; cursor: pointer; }
+.btn-primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }

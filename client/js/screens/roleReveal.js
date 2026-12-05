@@ -34,6 +34,7 @@ export function enter(ctx) {
   const cd = $('reveal-countdown');
   cd.textContent = '';
   show(cd, true);
+  if (ctx.state.phaseInfo?.resumed) { showCard(ctx); return; } // 재접속: 카운트다운 없이 바로 카드
   const countdownMs = ctx.state.phaseInfo?.data?.countdownMs ?? TIMING.ROLE_REVEAL_COUNTDOWN_MS;
   const steps = Math.round(countdownMs / 1000);
   for (let i = 0; i < steps; i++) timers.push(setTimeout(() => { cd.textContent = String(steps - i); }, i * 1000));

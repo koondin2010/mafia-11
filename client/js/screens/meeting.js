@@ -79,10 +79,11 @@ export function onStart(c, msg) {
     el('p', { class: 'mb-sub' }, `${msg.callerName || '누군가'}님이 ${report ? '신고했어요' : '회의를 소집했어요'}`),
   );
   banner.querySelector('.mb-icon').innerHTML = iconSvg(report ? 'report' : 'alarm');
-  show(banner, true);
-  $('meeting-panel').classList.add('is-waiting');
-  sfx(report ? 'report' : 'alarm');
-  bannerTimer = setTimeout(() => {
+  // 재접속 복구(resumed)면 배너·소리 없이 바로 회의 화면
+  show(banner, !msg.resumed);
+  $('meeting-panel').classList.toggle('is-waiting', !msg.resumed);
+  if (!msg.resumed) sfx(report ? 'report' : 'alarm');
+  if (!msg.resumed) bannerTimer = setTimeout(() => {
     show(banner, false);
     $('meeting-panel').classList.remove('is-waiting');
   }, BANNER_MS);
@@ -93,11 +94,25 @@ export function onStart(c, msg) {
   for (const d of msg.plagueDeaths ?? []) {
     $('meeting-chat-list').append(el('li', { class: 'mc-item is-system' }, el('span', { class: 'mc-text' }, `${d.name}님이 역병으로 쓰러졌어요`)));
   }
-  if (msg.plagueDeaths?.length) setTimeout(() => sfx('plague'), BANNER_MS);
+  if (msg.plagueDeaths?.length && !msg.resumed) setTimeout(() => sfx('plague'), BANNER_MS);
   renderCards();
   sync(c);
   cancelAnimationFrame(raf);
   raf = requestAnimationFrame(tickTimer);
+}
+
+/** 재접속: fullState.meeting으로 회의 화면 복구 (투표 여부·내 표·건너뛰기·채팅·결과) */
+export function restore(c, st) {
+  onStart(c, { ...st.start, resumed: true });
+  m.voted = new Set(st.votedIds ?? []);
+  m.myVote = st.myVote ?? null;
+  m.skipIds = new Set(st.skipIds ?? []);
+  if (st.skipNeeded) m.skipNeeded = st.skipNeeded;
+  m.sawPhase = true;
+  if (st.chat?.length) onChat(c, { meeting: true, messages: st.chat, quiet: true });
+  renderCards();
+  renderFoot();
+  if (st.result) onResult(c, st.result);
 }
 
 export function onVoteStatus(_c, msg) {
@@ -135,7 +150,7 @@ export function onChat(_c, msg) {
       x.channel === 'ghost' ? el('span', { class: 'mc-tag' }, '유령') : null,
       el('span', { class: 'mc-text' }, x.text)); // textContent → 이스케이프
     list.append(item);
-    if (!mine) sfx('chat');
+    if (!mine && !msg.quiet) sfx('chat');
   }
   while (list.children.length > 80) list.firstChild.remove();
   list.scrollTop = list.scrollHeight;

@@ -283,7 +283,7 @@ test('승패: 마피아가 전원 퇴장하면 시민 승', () => {
   lobby.handle(host, { t: 'startGame' });
   clock.advance(START);
   const m = room.game.playerList().find((p) => p.roleId === 'mafia');
-  lobby.disconnect(clients.find((x) => x.id === m.id));
+  lobby.handle(clients.find((x) => x.id === m.id), { t: 'leaveRoom' });
   assert.equal(room.game.phase, PHASE.GAME_OVER);
   assert.equal(room.game.result.winner, 'citizen');
 });

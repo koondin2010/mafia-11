@@ -112,6 +112,15 @@ export function initHud({ onMapToggle, onLowSpec, onBack, onDebug }) {
   music.checked = getPref('music') !== false;
   music.addEventListener('change', () => setPref('music', music.checked));
 
+  // 볼륨 슬라이더 (전체 · 효과음 · 배경 음악) — localStorage에 저장, audio.js가 바로 반영
+  for (const [id, key] of [['vol-master', 'volMaster'], ['vol-sfx', 'volSfx'], ['vol-music', 'volMusic']]) {
+    const input = $(id), label = $(`${id}-v`);
+    const sync = () => { input.value = String(Math.round((getPref(key) ?? 1) * 100)); label.textContent = `${input.value}%`; };
+    sync();
+    input.addEventListener('input', () => { setPref(key, Number(input.value) / 100); label.textContent = `${input.value}%`; });
+    input.addEventListener('change', () => sfx('click'));
+  }
+
   const mute = $('btn-mute');
   const syncMute = () => { setIcon(mute, getPref('muted') ? 'mute' : 'sound'); mute.setAttribute('aria-label', getPref('muted') ? '소리 켜기' : '음소거'); };
   syncMute();

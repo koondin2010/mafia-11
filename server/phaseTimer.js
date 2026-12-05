@@ -12,6 +12,7 @@ export class PhaseTimer {
     this.handle = null;
     this.endsAt = null;
     this.callback = null;
+    this.onError = null; // 콜백 예외 처리기 (Game이 방 단위 오류로 처리한다). 없으면 기록만
   }
 
   /** ms 뒤에 cb 실행. 이전 타이머는 자동 취소. */
@@ -28,7 +29,13 @@ export class PhaseTimer {
       this.handle = null;
       this.endsAt = null;
       this.callback = null;
-      cb?.();
+      try {
+        cb?.();
+      } catch (e) {
+        // 타이머 콜백의 예외가 프로세스를 죽이지 않게 — 방 단위로 처리
+        if (this.onError) this.onError(e);
+        else console.error(e);
+      }
     }, Math.max(0, ms));
   }
 

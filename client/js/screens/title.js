@@ -1,11 +1,12 @@
 // 타이틀: 좌측 로고/설명, 우측 닉네임 + 방 만들기 + 4칸 코드 입장.
 import { C2S, LIMITS } from '/shared/constants.js';
 import { themeSummary } from '/shared/theme.js';
-import { $, el } from '../dom.js';
+import { $, el, show } from '../dom.js';
 
 const NAME_KEY = 'mafia11.name';
 const len = (s) => [...s].length;
 let boxes = [];
+let inviteCode = '';
 
 function setError(field, text) {
   $(`${field}-error`).textContent = text ?? '';
@@ -14,7 +15,9 @@ function setError(field, text) {
 }
 
 /** 서버 에러를 알맞은 필드 아래에 표시 */
+let keepMessage = false;
 export function showMessage(text, code) {
+  if (code === 'RESUME') keepMessage = true; // 재접속 실패 안내는 화면 전환 뒤에도 남긴다
   const nameCodes = ['INVALID_NAME'];
   setError(nameCodes.includes(code) ? 'name' : 'code', text);
 }
@@ -81,7 +84,18 @@ export function init(ctx) {
     setError('code', '');
     ctx.send(C2S.JOIN_ROOM, { name, code, token: ctx.token() });
   });
-  $('name-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('btn-create').click(); });
+  // 초대 링크(?room=ABCD): 코드를 채워 두고 닉네임만 넣으면 바로 입장
+  const invited = String(new URLSearchParams(location.search).get('room') ?? '').toUpperCase();
+  if (new RegExp(`^[A-Z]{${LIMITS.ROOM_CODE_LENGTH}}$`).test(invited)) {
+    inviteCode = invited;
+    [...invited].forEach((c, i) => { boxes[i].value = c; });
+    const note = $('invite-note');
+    note.textContent = `초대받은 방 ${invited} · 닉네임을 넣고 입장하세요`;
+    show(note, true);
+    $('btn-join').classList.replace('btn-secondary', 'btn-primary');
+    $('btn-create').classList.replace('btn-primary', 'btn-secondary'); // 초대받았으면 입장이 주 동작
+  }
+  $('name-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') (inviteCode ? $('btn-join') : $('btn-create')).click(); });
   $('name-input').addEventListener('input', () => setError('name', ''));
 }
 
@@ -114,7 +128,7 @@ async function refreshRooms() {
     el('span', { class: 'room-item-code num' }, r.code),
     el('span', { class: 'room-item-host' }, `${r.host}의 방`),
     el('span', { class: 'room-item-count num' }, `${r.players}/${r.max}`),
-    el('span', { class: 'room-item-state' }, r.playing ? '게임 중' : r.joinable ? '입장' : '가득 참')))));
+    el('span', { class: 'room-item-state' }, r.playing ? '게임 중' : r.locked ? '잠김' : r.joinable ? '입장' : '가득 참')))));
 }
 
 function joinListed(code) {
@@ -124,8 +138,9 @@ function joinListed(code) {
 }
 
 export function enter() {
-  setError('name', '');
-  setError('code', '');
+  if (!keepMessage) { setError('name', ''); setError('code', ''); }
+  keepMessage = false;
+  if (inviteCode) setTimeout(() => $('name-input').focus(), 50);
   refreshRooms();
   clearInterval(pollTimer);
   pollTimer = setInterval(() => { if (!document.hidden) refreshRooms(); }, POLL_MS);

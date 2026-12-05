@@ -1,6 +1,6 @@
 {
   "name": "mafia-11",
-  "version": "0.1.0",
+  "version": "0.6.0",
   "description": "MAFIA 11 — 브라우저 실시간 멀티플레이 우주선 마피아 게임",
   "type": "module",
   "main": "server/index.js",
@@ -9,14 +9,23 @@
     "dev": "node --watch server/index.js",
     "test": "node --test \"test/*.test.js\"",
     "validate-map": "node tools/validateMap.js",
+    "lint": "eslint .",
+    "cheat-test": "node tools/cheatTest.js",
+    "check": "npm run lint && npm test && npm run validate-map && npm run cheat-test",
     "bot": "node tools/botClient.js",
-    "soak": "node tools/soak.js"
+    "soak": "node tools/soak.js",
+    "loadtest": "node tools/loadTest.js"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=20"
   },
   "dependencies": {
+    "compression": "^1.8.2",
     "express": "^4.21.2",
     "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "eslint": "^9.39.5",
+    "globals": "^17.15.0"
   }
 }

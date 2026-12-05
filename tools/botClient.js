@@ -8,6 +8,8 @@
 // --meetings:   보이는 시체를 신고하고, 회의에서는 무작위로 투표(가끔 건너뛰기)·가끔 채팅.
 // --missions:   시민 봇은 타일 BFS로 내 현재 단계 스테이션까지 걸어가 미션을 시작 → 받은 퍼즐을 풀어 제출(서버 최소 시간 지킴).
 //               마피아 봇은 가짜 미션 몇 개를 같은 방식으로 "하는 척"한다(서버는 목록만 체크).
+// --flaky:     봇이 무작위로 연결을 끊었다가(0.3~4초) 같은 세션 토큰으로 resume → 받은 fullState로 상태를 복구한다.
+// --random-roles: 방장 봇이 특수 직업 인원을 무작위로 정한다(직업 계약 + 실제 게임 진행 검사용).
 // 봇은 서버가 보내 주는 정보(스냅샷 시야, 자기 직업 메타, 자기 미션 목록·퍼즐)만 쓴다 — 실제 클라와 같은 조건.
 import WebSocket from 'ws';
 import { C2S, S2C, PHASE, WORLD, DEFAULT_MAP_ID, abilityRangeTiles } from '../shared/constants.js';
@@ -20,6 +22,8 @@ const create = flag('create');
 const aggressive = flag('aggressive');
 const missionsMode = flag('missions');
 const meetingsMode = flag('meetings');
+const flaky = flag('flaky');
+const randomRoles = flag('random-roles');
 const FAKE_LIMIT = 2; // 마피아 봇이 하는 척할 가짜 미션 수
 let room = (opt('room', '') ?? '').toUpperCase();
 const count = Math.min(14, Number(opt('count', 5)));
@@ -77,8 +81,13 @@ function solvePuzzle(type, pz) {
   return null;
 }
 
+function randomRoleSettings() {
+  const r = (n) => Math.floor(Math.random() * (n + 1));
+  return { mafiaCount: 1 + r(1), roleGunner: r(1), rolePlague: r(1), roleGoose: r(2), roleMechanic: r(2), roleVigilante: r(2), rolePsycho: r(1) };
+}
+
 function startBot(i, { host = false, onRoom } = {}) {
-  const ws = new WebSocket(url);
+  let ws = null, token = null, flakyTimer = null;
   const send = (t, p = {}) => ws.readyState === WebSocket.OPEN && ws.send(JSON.stringify({ t, ...p }));
   const name = `봇${i + 1}`;
   let phase = PHASE.LOBBY, seq = 0, dir = { dx: 0, dy: 0 }, nextTurn = 0, last = null, stuck = 0;
@@ -119,15 +128,58 @@ function startBot(i, { host = false, onRoom } = {}) {
     nextTurn = Date.now() + 1000 + Math.random() * 2500;
   };
 
-  ws.on('open', () => (host ? send(C2S.CREATE_ROOM, { name }) : send(C2S.JOIN_ROOM, { name, code: room })));
-  ws.on('message', (raw) => {
-    const m = JSON.parse(raw);
+  const scheduleFlake = () => {
+    if (!flaky) return;
+    clearTimeout(flakyTimer);
+    flakyTimer = setTimeout(() => {
+      if (results.over || !token) return scheduleFlake();
+      ws.terminate(); // 갑자기 끊김(정상 종료 아님)
+      setTimeout(connect, 300 + Math.random() * 3700);
+    }, 4000 + Math.random() * 14000);
+  };
+  const applyResume = (m) => {
+    results.reconnects = (results.reconnects ?? 0) + 1;
+    phase = m.phase.phase;
+    settings = m.settings ?? settings;
+    if (m.role) { role = m.role.role; teammates = new Set(m.role.teammates.map((t) => t.id)); }
+    if (m.missions) missions = m.missions;
+    if (typeof m.alive === 'boolean') alive = m.alive;
+    if (m.snapshot) { self = m.snapshot.self; others = m.snapshot.others; }
+    seq = 0; path = null; inSession = false; stuck = 0;
+    if (m.meeting) {
+      meetingPlayers = m.meeting.start.players;
+      if (phase === PHASE.MEETING_VOTE && !m.meeting.myVote) planVote(m.phase.endsAt ? m.phase.endsAt - m.serverNow : 3000);
+    }
+    if (m.gameOver) handle({ ...m.gameOver, t: S2C.GAME_OVER });
+  };
+  const connect = () => {
+    ws = new WebSocket(url);
+    ws.on('message', (raw) => handle(JSON.parse(raw)));
+    ws.on('close', () => { if (!results.over && !flaky) console.log(`${name} 연결 종료`); });
+    ws.on('error', () => {});
+  };
+  const handle = (m) => {
     switch (m.t) {
+      case S2C.WELCOME:
+        if (token) send(C2S.RESUME, { token });
+        else if (host) send(C2S.CREATE_ROOM, { name });
+        else send(C2S.JOIN_ROOM, { name, code: room });
+        break;
+      case S2C.SESSION: token = m.token; scheduleFlake(); break;
+      case S2C.RESUMED: applyResume(m); scheduleFlake(); break;
+      case S2C.RESUME_FAILED:
+        console.log(`${name}: 재접속 실패 ${m.reason}`);
+        if (!results.over) { results.over = true; console.log('FLAKY_RESUME_FAILED'); setTimeout(() => process.exit(2), 100); }
+        break;
       case S2C.ROOM_STATE: {
         settings = m.settings;
         if (host && m.code && !room) {
           room = m.code; onRoom?.(room);
-          if (flag('roles')) send(C2S.SET_SETTINGS, { settings: { roleGunner: 1, rolePlague: 1, rolePsycho: 1 } });
+          if (randomRoles) {
+            const rs = randomRoleSettings();
+            console.log(`직업 구성: ${JSON.stringify(rs)}`);
+            send(C2S.SET_SETTINGS, { settings: rs });
+          } else if (flag('roles')) send(C2S.SET_SETTINGS, { settings: { roleGunner: 1, rolePlague: 1, rolePsycho: 1 } });
         }
         const me = m.players.find((p) => p.id === m.you);
         if (m.phase === PHASE.LOBBY && !host && !me?.ready) send(C2S.SET_READY, { ready: true });
@@ -184,6 +236,7 @@ function startBot(i, { host = false, onRoom } = {}) {
         if (!results.over) {
           results.over = true;
           console.log(`게임 종료: ${m.winner} 승 (${m.reasonText})`);
+          if (flaky) console.log(`재접속 ${results.reconnects ?? 0}회`);
           for (const p of m.players) console.log(`  ${p.name} · ${p.role?.name} · ${p.alive ? '생존' : '사망'}`);
           setTimeout(() => process.exit(0), 300);
         }
@@ -207,8 +260,8 @@ function startBot(i, { host = false, onRoom } = {}) {
         break;
       default:
     }
-  });
-  ws.on('close', () => { if (!results.over) console.log(`${name} 연결 종료`); });
+  };
+  connect();
 
   setInterval(() => {
     if (phase !== PHASE.PLAYING) return;

@@ -9,7 +9,11 @@
 npm install
 npm start            # http://localhost:3000  (PORT 환경변수로 변경)
 npm run dev          # 파일 변경 시 자동 재시작
-npm test             # node:test — winCheck, roles, emergency, lobby, game, theme, movement, vision, map, kill, missions, meeting, roles2
+npm test             # node:test — winCheck, roles, emergency, lobby, game, theme, movement, vision, map, kill, missions, meeting, roles2, reconnect, roleContract, http
+npm run check        # ESLint(no-unused-vars·no-undef) + test + validate-map + cheat-test — 배포 전 한 번에
+npm run cheat-test   # 실제 서버에 조작된 클라처럼 공격 33가지 → docs/SECURITY_CHECK.md 갱신
+npm run loadtest     # 방 10 × 봇 10, 60초 → docs/PERF.md 부하 표 갱신
+node tools/clientPerf.js [low4,normal4,low1,normal1]   # 헤드리스 Chromium 프레임 측정(Playwright 있을 때)
 npm run validate-map # 맵 검증 + 허브→각 방 이동 시간 출력 (서버 부팅 때도 자동 실행, 실패 시 부팅 중단)
 node tools/botClient.js --room ABCD --count 6 [--url ws://localhost:3000/ws] [--aggressive]   # 테스트용 봇 입장·준비·랜덤 이동
 node tools/botClient.js --create --count 7 --aggressive   # 브라우저 없이 봇끼리 방 생성→시작→끝까지 (마피아 봇은 쫓아가서 킬)
@@ -18,8 +22,12 @@ node tools/botClient.js --create --count 7 --aggressive --missions   # 킬 + 미
 node tools/botClient.js --create --count 7 --aggressive --missions --meetings   # + 보이는 시체 신고 · 회의에서 토론 건너뛰기 요청(70%)·무작위 투표(가끔 건너뛰기)·채팅
 node tools/botClient.js --create --count 7 --aggressive --missions --meetings --roles   # + 총잡이·역병의사·사이코패스 각 1명 (방장 봇이 설정)
 npm run soak         # 서버를 띄우고 7봇(--aggressive --missions --meetings, 짝수 판은 --roles 추가) 게임 20판(4판씩 동시) — 전부 GAME_OVER에 도달해야 통과
+npm run soak -- --flaky --random-roles   # + 봇이 무작위로 끊겼다가 세션 토큰으로 resume · 판마다 직업 인원 무작위 (끝나면 /stats로 메모리·남은 방 출력)
+node tools/botClient.js --create --count 7 --flaky --random-roles ...   # 봇 단독으로도 같은 옵션
 MAFIA_TIME_SCALE=5 npm start   # 개발 전용 시간 배속: 페이즈 타이머·능력/긴급 쿨타임을 5배 빠르게 (운영 모드에선 무시)
-NODE_ENV=production npm start   # 운영 모드 (디버그 패널/디버그 메시지 비활성)
+NODE_ENV=production npm start   # 운영 모드 (디버그 패널/디버그 메시지/시간 배속 비활성)
+docker build -t mafia11 . && docker run -p 3000:3000 mafia11   # Node 22 alpine · 운영 의존성만 · node 사용자 · /healthz 헬스체크
+# 환경변수: .env.example (PORT, NODE_ENV, ALLOWED_ORIGINS, STATS_TOKEN, MAX_ROOMS, MAX_CONN_PER_IP, MAFIA_TIME_SCALE, TRUST_PROXY)
 ```
 - **작업 방식(사용자 승인):** 작업이 끝나고 `npm test`·`npm run validate-map`·화면 확인을 통과하면 `main`에 합쳐 push까지 한다(Render가 main을 자동 배포). 테스트가 실패하거나 찜찜한 점이 있으면 합치지 말고 먼저 보고한다.
 - 기술 스택(변경 금지): Node.js + Express + `ws` / 순수 HTML·CSS·JS(ES modules) + Canvas. 프레임워크·번들러·빌드 단계와 에셋 파일은 쓰지 않는다.
@@ -50,7 +58,7 @@ NODE_ENV=production npm start   # 운영 모드 (디버그 패널/디버그 메�
 - [대기실로 돌아가기]: 게임 중에는 **방장만** 누를 수 있고, 누르면 방 전체가 복귀한다. GAME_OVER 화면에서는 누구나 누를 수 있다. 복귀하면 설정은 유지되고 준비 상태는 초기화된다.
 - 게임이 진행 중인 방에는 새로 입장할 수 없다.
 - 채팅은 대기실(LOBBY)에서만 된다. 서버는 제어문자 제거와 길이 검사를 하고, 클라는 사용자 텍스트를 **항상 `textContent`로만 렌더**한다. 이것이 HTML 이스케이프 역할을 한다(`innerHTML`에 사용자 텍스트를 넣지 말 것).
-- 세션 토큰은 localStorage(`mafia11.token`)에 저장해 create/join 때 서버로 보낸다. 재접속 복구는 6단계에서 다룬다.
+- 기기 토큰은 localStorage(`mafia11.token`)에 저장해 create/join 때 서버로 보낸다(강퇴한 기기 재입장 차단용). 재접속은 별도의 **세션 토큰**(`mafia11.session`, 6단계)으로 한다.
 - **열린 방 목록**: 첫 화면에 `GET /api/rooms`(`lobby.listOpenRooms()` — 코드·방장 이름·인원·입장 가능 여부, 최대 30개)를 3초마다 받아 보여 준다. 누르면 닉네임만 넣고 바로 입장(코드 입력 불필요). 게임 중인 방은 "게임 중"으로 비활성.
 
 ## 3. 폴더 구조
@@ -58,9 +66,10 @@ NODE_ENV=production npm start   # 운영 모드 (디버그 패널/디버그 메�
 ```
 mafia-11/
 ├─ server/
-│  ├─ index.js          진입점: Express 정적 서빙 + ws 연결 (PORT, NODE_ENV)
-│  ├─ net.js            JSON 파싱, 메시지 스키마(모양) 검증, 연결당 레이트리밋, 하트비트
-│  ├─ lobby.js          방 생성/입장/퇴장, 설정, 준비, 색상, 채팅, 시작/복귀, 디버그 (값·권한·페이즈 검증)
+│  ├─ index.js          진입점: Express 정적 서빙(보안 헤더·CSP·캐시·gzip) + /healthz·/stats·/diag·/api + ws 연결 + 종료 처리 (env는 .env.example)
+│  ├─ log.js            JSON 한 줄 로그(log.info/warn/error) + metrics(틱 시간·메시지·바이트) — 채팅 내용은 기록하지 않는다
+│  ├─ net.js            JSON 파싱, 메시지 스키마(모양) 검증, 연결당 레이트리밋, Origin·IP당 연결 상한(verifyClient), 하트비트(sweepDead)
+│  ├─ lobby.js          방 생성/입장/퇴장, 설정, 준비, 색상, 채팅, 시작/복귀, 디버그 (값·권한·페이즈 검증) + 세션 토큰·재접속(resume/fullState)·유예·강퇴·잠금·방 정리·통계
 │  ├─ game.js           Game 클래스: 페이즈 상태머신(전환표 기반), 이벤트 발행, 회의 소집
 │  ├─ phaseTimer.js     페이즈 타이머 헬퍼(시작/연장/즉시만료/취소, 시계 주입 가능)
 │  ├─ settings.js       방 설정 검증/보정, 마피아 수 계산
@@ -92,11 +101,14 @@ mafia-11/
 │     └─ gameEnd.js     checkGameEnd — 승리 판정 → GAME_OVER (킬·퇴장·추방 결과 뒤 호출)
 ├─ client/
 │  ├─ index.html, manifest.json, icons/
+│  ├─ diag.html         연결 진단 페이지(/diag): HTTP·WebSocket·왕복 지연·버전 + 한국어 안내 (js/diag.js, css/diag.css)
 │  ├─ css/tokens.css    디자인 토큰(색·글자·간격·반경·모션·--u 단위·맵 색) — 색은 여기서만 정의
 │  ├─ css/style.css     화면별 레이아웃 (토큰만 참조)
 │  └─ js/
 │     ├─ main.js        상태 사본 + 화면 전환 + 서버 메시지 처리
-│     ├─ net.js         WebSocket (location.host 기준, wss 자동), 연결 실패 안내
+│     ├─ net.js         WebSocket (location.host 기준, wss 자동), 자동 재연결(0.5→5초 백오프·탭 복귀/온라인 즉시), 5초 ping → rtt, 15초 무응답 = 끊김
+│     ├─ help.js        "게임 방법" 모달(4페이지, 직업 페이지는 /api/roles 자동) + 게임 중 F1/? 조작 도움말
+│     ├─ audio.js       공용 오디오: 잠금 해제·마스터/효과음 버스·음량(prefs)·탭 숨김 일시정지·최소 간격/동시 재생 상한·effects()(흔들림·파티클·큰 섬광 허용 여부)
 │     ├─ dom.js         DOM 헬퍼 (텍스트는 textContent)
 │     ├─ orientation.js 가로 고정·강제 회전·전체화면, 포인터 좌표 변환(isRotated/toLocalPoint)
 │     ├─ prefs.js       기기별 표시 설정(저사양/미니맵/회전) localStorage, canvasDpr()
@@ -115,14 +127,16 @@ mafia-11/
 │  ├─ constants.js      메시지 타입, 페이즈·전환표, 설정 스키마(기본/최소/최대), 색상, 에러 코드, 제한값, WORLD(타일·속도·틱)
 │  ├─ physics.js        충돌 그리드 + 원-AABB 이동 + 유령 이동(moveFree) + 타일 DDA 시선(서버 판정과 클라가 같은 코드를 씀)
 │  └─ theme.js          우주선 테마: 장소 15곳, 미션 23개(단계형 3개 포함), stationIdOf/getMission/allSteps
-├─ tools/               validateMap.js, botClient.js, makeIcons.cjs(아이콘 PNG 재생성)
+├─ tools/               validateMap.js, botClient.js(--flaky·--random-roles 포함), soak.js, cheatTest.js, loadTest.js, clientPerf.js, makeIcons.cjs(아이콘 PNG 재생성)
+├─ docs/                DEPLOY · PERF · SECURITY_CHECK · AUDIO_AUDIT · QA · KNOWN_ISSUES
+├─ Dockerfile, .dockerignore, .env.example, eslint.config.js, README.md
 └─ test/                node:test (_helpers.js = 가짜 시계·클라이언트)
 ```
 
 ### 메시지 흐름
-- C→S: `createRoom, joinRoom, leaveRoom, setSettings, setReady, setColor, chat, startGame, backToLobby, debug, input{seq,dx,dy}, useAbility{id,targetId?}, missionStart{missionId}, missionSubmit{answer}, missionCancel{}, report{}, emergency{}, vote{target}, skipDiscuss{on}, vent{action,ventId?}`
-- S→C: `welcome, roomState, settings, chatMsg, roleReveal, phaseChange, leftRoom, error{code,msg}, snap, abilityDenied{id,reason}(요청자만), youDied{}(본인만), gameOver{winner,reason,reasonText,players[{id,name,color,role,alive}]}, missionAssigned{list}·missionListUpdate{list}·missionPuzzle{missionId,stepIndex,type,puzzle}·missionResult{ok,reason?,closed?,stage?,missionId?,stepIndex?,missionDone?}`(전부 본인만), `meetingStart · voteStatus · discussSkip{ids,needed} · meetingResult · reportDenied · emergencyDenied · ventDenied · abilityResult`
-- HTTP: `GET /api/map/:id` → 직렬화된 맵(타일·방 룩업 문자열, 방, 오브젝트, `stations`). 스폰 좌표는 보내지 않는다. `GET /api/rooms` → 열린 방 목록.
+- C→S: `resume{token}, ping{c}, kick{playerId}, setLock{locked}, createRoom, joinRoom, leaveRoom, setSettings, setReady, setColor, chat, startGame, backToLobby, debug, input{seq,dx,dy}, useAbility{id,targetId?}, missionStart{missionId}, missionSubmit{answer}, missionCancel{}, report{}, emergency{}, vote{target}, skipDiscuss{on}, vent{action,ventId?}`
+- S→C: `welcome{dev,serverNow,serverVersion}, session{token,roomCode}, resumed{fullState}, resumeFailed{reason:expired|roomGone|kicked,msg}, replaced, kicked, roomClosed, pong{c,serverNow}, roomState, settings, chatMsg, roleReveal, phaseChange, leftRoom, error{code,msg}, snap, abilityDenied{id,reason}(요청자만), youDied{}(본인만), gameOver{winner,reason,reasonText,players[{id,name,color,role,alive}]}, missionAssigned{list}·missionListUpdate{list}·missionPuzzle{missionId,stepIndex,type,puzzle}·missionResult{ok,reason?,closed?,stage?,missionId?,stepIndex?,missionDone?}`(전부 본인만), `meetingStart · voteStatus · discussSkip{ids,needed} · meetingResult · reportDenied · emergencyDenied · ventDenied · abilityResult`
+- HTTP: `GET /healthz`(`{ok,version}`) · `GET /stats`(STATS_TOKEN이 맞을 때만, 아니면 404) · `GET /diag` · `GET /api/roles`(공개 직업 정보) · `GET /api/map/:id` → 직렬화된 맵(타일·방 룩업 문자열, 방, 오브젝트, `stations`). 스폰 좌표는 보내지 않는다. `GET /api/rooms` → 열린 방 목록.
 - 검증은 두 층이다. `net.js`가 모양(타입·필수 필드·크기)을 보고, `lobby.js`가 값의 범위·권한(방장)·페이즈를 본다.
 - **직업이 담긴 모든 전송은 `getVisibleRoleInfo`를 거친다.** 대상은 `roomState`(플레이어별로 따로 생성)와 `roleReveal`(동료 목록)이다. `phaseChange`에는 직업 정보를 넣지 않는다. GAME_OVER의 전원 공개도 `roomState` + `revealAll`로 처리한다.
 
@@ -208,6 +222,22 @@ PLAYING ──report / emergency──▶ MEETING_DISCUSS ──discussTime(0이
 - **인원 설정**: 직업 탭 마피아팀(`mafiaCount`, `roleGunner`, `rolePlague` 0~3) / 시민팀 / 중립(`rolePsycho` 0~1, 시민 자리에서 뽑음). `roleCountsFromSettings`는 `countsAs` 기준으로 자리를 나눈다 — 특수 마피아가 마피아 자리를 먼저 채우고 남으면 일반 마피아.
 - **직업 아이콘**: 직업 정의의 `iconId`(icons.js `roleMafia`·`roleGunner`·`rolePlague`·`roleCitizen`·`roleGoose`·`roleMechanic`·`roleVigilante`·`rolePsycho`). 인게임 왼쪽 아래 `#hud-role` 버튼은 이름 대신 아이콘(팀 색). 처음엔 "!"가 깜빡이고, 누르면 "(직업 이름) : (설명)" 팝업 + "!" 사라짐, 바깥을 누르면 닫힘(`hud.js setRoleBadge`). 결과 화면 표에도 아이콘.
 - **토큰·소리 추가**: `--neutral(-soft)`, `--shot`, `--infect`, 맵 꾸밈 `--map-lamp/-screen/-deco-dark/-deco-light/-hazard/-cross`. 효과음 `gunshot`(거리별 `sfx(name,{volume})`), `infect`, `plague`, `rolePop`.
+
+### 재접속 · 안정화 · 배포 (6단계)
+- **세션 토큰**: 방에 들어가면 서버가 128비트 토큰을 `session{token, roomCode}`로 준다 → 클라는 localStorage `mafia11.session`에 저장하고, **연결될 때마다(welcome 직후) 가장 먼저 `resume{token}`**을 보낸다. 성공하면 `resumed`(fullState), 실패하면 `resumeFailed{reason: expired|roomGone|kicked, msg}` → 첫 화면 + 한국어 안내(`RESUME_FAIL_MSG`). 나가기·강퇴·방 삭제 시 토큰 무효(`deadTokens`에 이유 기록).
+- **플레이어 id = 처음 연결의 client.id**. resume하면 새 연결의 `client.id`를 그 id로 바꾸고 `lobby.sessions`를 갈아 끼운다. 옛 연결의 메시지는 `isCurrent(client)`로 무시. 같은 토큰으로 두 번째 연결이 오면 앞 연결에 `replaced`를 보내고 넘겨받는다(클라: 연결 정지 + "이 화면에서 계속" 오버레이).
+- **유예**: 끊기면 바로 지우지 않는다 — LOBBY 60초 · 게임 중 45초(`TIMING.GRACE_*`). 그동안 자리는 `offlineClient`(send 무시). PLAYING: 그 자리에 멈춘 채 다른 사람에게 평소처럼 보이고 **죽일 수 있다**(돌아오면 유령), 미션 세션은 취소(`game.setConnected`). MEETING: 기권으로 계산(조기 종료 판정에서 빠짐), VOTE 중에 돌아오면 늦게라도 투표 가능. 유예가 끝나면 기존 퇴장 로직(`removeFromRoom(..., {reason:'expired'})`) — LOBBY면 방장 위임, 게임 중이면 제거 → `checkGameEnd`. 모두 나가면 방 삭제(타이머·토큰 정리).
+- **fullState** (`lobby.buildFullState`, 멱등): `room`(roomState) · `settings` · `chat` · `phase{phase,endsAt,emergencyReadyAt,round}` · `role`(`roleRevealFor` = getVisibleRoleInfo 경유) · `missions`(publicList) · `alive` · `snapshot`(PLAYING) · `meeting{start(meetingStartFor), votedIds, myVote, skipIds, skipNeeded, chat(볼 수 있는 채널 최근 50줄), result}` · `gameOver`. 클라는 기존 메시지 처리기를 순서대로 다시 태워 화면을 만든다(`meeting.restore`, `game.onResumed` = 예측 초기화 + seq 0).
+- **연결 관리**: 서버는 25초마다 ping, 60초 동안 응답(pong·메시지)이 없으면 종료(`sweepDead`). 클라는 5초마다 `ping{c}` → `pong` 왕복으로 rtt(설정 메뉴·fps 줄), 15초 무응답이면 끊긴 것으로 보고 재연결. 백오프 `reconnectDelayMs` 0.5→1→2→4→5초, `visibilitychange`/`online`이면 즉시. 끊긴 동안 상단 띠 "연결이 끊겼어요 · 다시 연결 중"(입력 정지), 20초가 넘으면 [연결 진단](/diag) 링크. 처음부터 연결이 안 되면 "서버를 깨우는 중이에요 (최대 1분)".
+- **오류 격리**: 한 방의 틱·타이머·핸들러 오류는 그 방만 — 5번 연속이면 `game.fail()` → `'fatal'` → `lobby.closeRoom(room,'error')`(남은 사람에게 `roomClosed` 안내, 토큰 무효). 프로세스 전체의 `uncaughtException`/`unhandledRejection`은 JSON 로그 후 종료(호스팅이 재시작).
+- **제한값** (env로 변경): `MAX_ROOMS` 40 · ws `maxPayload` 4KB · Origin 검사(`ALLOWED_ORIGINS`, 비우면 같은 호스트만, Origin 없는 비브라우저는 허용) · IP당 연결 `MAX_CONN_PER_IP` 80(학교는 반 전체가 IP 하나라 넉넉하게) · 방 코드 오입력 IP당 분당 20번 · `perMessageDeflate` 끔. 방 코드 문자에서 O·0·I·1 제외(`ROOM_CODE_CHARS`). 30분 동안 아무 일 없는 LOBBY 방은 삭제(`housekeep`, 1분마다).
+- **로그·지표**: `server/log.js` JSON 한 줄(채팅 내용 기록 금지). 틱 시간 측정 → 25ms 넘으면 10초에 한 번 경고. `/stats`는 STATS_TOKEN이 설정되고 맞을 때만(헤더 `x-stats-token` 또는 `?token=`, `?reset=1`로 지표 초기화).
+- **HTTP**: `X-Content-Type-Options`·`Referrer-Policy`·`X-Frame-Options` + CSP(`script-src 'self'` — **인라인 스크립트·인라인 이벤트 핸들러 금지**, 스타일·폰트는 Pretendard CDN `cdn.jsdelivr.net` 허용, `connect-src`는 같은 호스트 ws/wss). index.html·JS·CSS는 `no-cache`(+ETag, 배포 즉시 반영), `?v=` 붙은 파일은 1년 immutable, 아이콘 하루. `compression`(gzip).
+- **방장 도구**: 강퇴(`kick`, 대기실, 확인창, 그 기기는 그 방 재입장 불가) · 잠금(`setLock`, 새 입장 차단, 방 목록에 "잠김") · 초대 링크 복사(`/?room=ABCD` → 첫 화면이 코드를 채우고 닉네임만 넣으면 입장). 게임 중인 방에 들어오면 "게임이 진행 중이에요. 끝나면 들어올 수 있어요."
+- **버전 알림**: `welcome.serverVersion`(package 버전 + 커밋 해시 또는 부팅 시각)이 처음 받은 값과 다르면 "새 버전이 있어요 · 새로고침" 띠(강제 새로고침 없음). PWA manifest는 유지, 서비스 워커는 쓰지 않는다.
+- **소리·연출** (`docs/AUDIO_AUDIT.md`): 소리·연출은 **그 클라가 이미 받을 자격이 있는 정보로만** 낸다(예외: 총소리 거리 — 의도됨). `client/js/audio.js`가 잠금 해제·마스터/효과음 음량(설정 메뉴 슬라이더, prefs)·음소거·탭 숨김 일시정지·같은 소리 60ms 간격·동시 8개 상한을 맡는다. `prefers-reduced-motion`이면 화면 흔들림·큰 섬광·추방 회전 등 큰 움직임을 끄고, 초당 3회 넘게 깜빡이는 연출은 없다. 저사양 모드는 파티클·흔들림 끔 + 게임 캔버스 0.6배 해상도(`prefs.LOW_SPEC_SCALE`).
+- **운영 모드**(`NODE_ENV=production`): debug 메시지 거부(`DEBUG_DISABLED`), 디버그 패널 숨김, 시간 배속 무시. 클라에 `console.log` 없음.
+- **검사 도구**: `test/roleContract.test.js`(등록된 모든 직업: 스키마·아이콘·정보 노출·훅 안전성·진영 집계 — 직업을 추가하면 자동 포함), `test/reconnect.test.js`, `test/http.test.js`(실제 서버: 엔드포인트·헤더·Origin·4KB·운영 모드), `tools/cheatTest.js`, soak `--flaky`(20판 모두 GAME_OVER 확인됨), loadtest(100명 ≈ CPU 12%·RSS 100MB).
 
 ## 4. 맵 편집 / 추가
 - 맵 데이터는 **타일 단위**, 물리는 px(1타일 = `WORLD.TILE` 32px). 타일 코드: `0` 우주(빈칸) `1` 벽 `2` 방 바닥 `3` 복도 `4` 소품. 이동은 2·3만 가능, 시야는 0·1만 막는다(소품 너머는 보임).
@@ -312,7 +342,18 @@ citizen: { filler: 'citizen', special: [{ roleId: 'police', minPlayers: 6 }] },
 - [x] **4단계 — 미션**: 단계형 미션 데이터·스테이션(검증 ⑥), `fakeMissions`, 배정, 서버 세션(퍼즐/검증/최소 시간/타임아웃), 미니게임 hold/wires/code, 목록 HUD·프롬프트·지도 마커·미션 중 아이콘·진행 바(`missionBarMode`), 미션 승리, `--missions` 봇. 함께: 스폰 원형 배치, 고체 소품 표시(안 보이는 벽 수정), 킬 체액 연출·눈 감은 시체, `ghostSeesRoles` 기본 OFF, 열린 방 목록. 범위 밖: 회의 연결(`cancelAllMissionSessions`/`snapshotProgressForMeeting` 호출은 5단계)
 - [x] **5단계 — 회의·투표·승패**: 신고·긴급 버튼(공용 쿨타임 HUD), 회의 상태머신(DISCUSS→VOTE→RESULT, 조기 종료·끊김 기권), 투표 집계(voteWeight·동점·건너뛰기)·익명 투표·추방 직업 공개, 회의/유령 채팅 분리, 추방 연출, 결과 화면 통계, 능력 `phases`·`uses`·`anyAlivePlayer`, 벤트(마피아·기계공), 새 직업 캐나다 거위·기계공·자경단 + 직업 인원 설정 탭, WebAudio 효과음·킬 화면 흔들림, `--meetings` 봇, `npm run soak`, `MAFIA_TIME_SCALE`, 회귀 테스트(스폰 중복·막힌 스폰)
 - [x] **5.5 — 직업 확장·맵 꾸밈**: 총잡이(원격 사격·2배 쿨타임)·역병의사(1회 킬 + 시체 감염 → 신고자 감염 → 다음 회의 사망)·사이코패스(중립, 추방되면 단독 승리) + `declareWin`, 능력 속성(`rangeBonus`·`cooldownScale`·`teleport`·`fx`·`slot`·`nearbyBody`), 직업 아이콘 HUD(! → 팝업), 방별 바닥 재질·벽 장식·색, `--roles` 봇
-- [ ] 6단계 — 안정화·봇·배포 (세션 토큰으로 재접속 복구, 게임 중 이탈 처리, 봇, 배포)
+- [x] **6단계 — 재접속·안정화·소리 정리·배포·마무리**: 세션 토큰 재접속(fullState·유예·두 번째 연결 인계), 하트비트·자동 재연결·ping 표시, 방 단위 오류 격리·제한값·`/healthz`·`/stats`·JSON 로그·틱 측정, 보안 헤더·CSP·캐시·gzip, 강퇴·잠금·초대 링크·버전 알림, 소리/연출 감사(`audio.js`·reduced-motion·저사양), 게임 방법 모달·F1, 직업 계약 테스트·cheat-test·`--flaky`/`--random-roles` soak·loadtest·ESLint·`npm run check`, Dockerfile·`.env.example`·`/diag`·배포 문서, 저사양 모드 캔버스 0.6배
+
+### 문서
+| 문서 | 내용 |
+|---|---|
+| `README.md` | 소개·실행·배포 요약·명령 표 |
+| `docs/DEPLOY.md` | 무료 호스팅(Render)·Docker·Cloudflare 터널·LAN·학교 네트워크 점검 (불확실한 호스팅 정보는 "확인 필요") |
+| `docs/PERF.md` | loadtest 표(자동 갱신)·클라 프레임 측정·저사양 호스팅 근거 |
+| `docs/SECURITY_CHECK.md` | cheat-test 결과 표(자동 생성) + 막는 곳 요약 |
+| `docs/AUDIO_AUDIT.md` | 소리·연출 목록, 정보 누설 규칙, 의도된 예외(총소리 거리) |
+| `docs/QA.md` | 기기 × 항목 수동 확인 표 |
+| `docs/KNOWN_ISSUES.md` | 알려진 문제·한계 |
 
 ### 디버그 (개발 모드 전용)
 게임 화면 우상단 설정(톱니) 메뉴 안에 있다. 누르면 메뉴가 닫힌다. 버튼: 긴급 버튼(쿨타임 검사, 거리 무시), 시체 신고(모의, 시체·거리 무시), 다음 페이즈(현재 페이즈 타이머 즉시 만료), 마피아/시민 승리.

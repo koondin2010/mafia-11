@@ -69,7 +69,7 @@ export function useAbility(game, playerId, { id, targetId }) {
   let target = null;
   if (ability.target === 'nearbyPlayer' || ability.target === 'player' || ability.target === 'anyAlivePlayer') {
     target = typeof targetId === 'string' ? game.getPlayer(targetId) : null;
-    if (!target || !target.alive || !target.connected) return { ok: false, reason: 'noTarget' };
+    if (!target || !target.alive) return { ok: false, reason: 'noTarget' }; // 연결이 끊긴 사람도 대상이 된다(재접속 유예 중 — 다른 사람 눈엔 평소와 같다)
     if (target.vent && game.phase === PHASE.PLAYING) return { ok: false, reason: 'noTarget' }; // 벤트 안은 보이지도 닿지도 않는다
     if (target.id === player.id) return { ok: false, reason: 'self' };
     if (ability.canTarget && !ability.canTarget(ctx, target)) return { ok: false, reason: 'invalidTarget' };

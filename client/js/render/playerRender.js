@@ -56,14 +56,14 @@ export function drawBody(g, x, y, colorId, id = '') {
 
 export const SPLAT_MS = 650;
 
-/** 킬 순간의 초록 튀김: 방울이 사방으로 튀었다가 떨어지며 사라진다 (0.65초) */
-export function drawSplat(g, s, now) {
+/** 킬 순간의 초록 튀김: 방울이 사방으로 튀었다가 떨어지며 사라진다 (0.65초). particles=false(저사양)면 가운데 단일 페이드만 */
+export function drawSplat(g, s, now, particles = true) {
   const C = colors();
   const k = Math.min(1, (now - s.at) / SPLAT_MS);
   const ease = 1 - (1 - k) ** 3;
   g.save();
   g.globalAlpha = 1 - k * k;
-  for (let i = 0; i < 14; i++) {
+  for (let i = 0; particles && i < 14; i++) {
     const a = seeded(s.id, i) * Math.PI * 2;
     const dist = BODY_R * (1.2 + seeded(s.id, i + 30) * 2.6) * ease;
     const fall = BODY_R * 1.2 * k * k; // 살짝 아래로 떨어짐
@@ -92,13 +92,13 @@ export function drawTargetRing(g, x, y, time) {
 /* ───── 역병 · 총격 연출 ───── */
 
 /** 역병 발병자: 발밑 초록 얼룩 + 몸 주위로 피어오르는 초록 방울 (모두에게 보인다) */
-export function drawInfectAura(g, x, y, time, seed = 0) {
+export function drawInfectAura(g, x, y, time, seed = 0, particles = true) {
   const C = colors();
   g.save();
-  g.globalAlpha = 0.28 + Math.sin(time * 3 + seed) * 0.08;
+  g.globalAlpha = 0.28 + Math.sin(time * 3 + seed) * 0.08; // 느린 숨쉬기(약 0.5회/초) — 점멸 아님
   g.fillStyle = C.infect;
   g.beginPath(); g.ellipse(x, y + BODY_R * 0.95, BODY_R * 1.35, BODY_R * 0.55, 0, 0, Math.PI * 2); g.fill();
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; particles && i < 6; i++) {
     const ph = (time * 0.7 + i / 6 + seed * 0.13) % 1; // 0→1 위로 올라가며 사라짐
     const ang = i * 2.1 + seed;
     const px = x + Math.cos(ang) * BODY_R * 0.9 + Math.sin(time * 2 + i) * 2;
@@ -133,7 +133,7 @@ export function drawBodyInfectMark(g, x, y, time) {
 export const SHOT_MS = 320;
 
 /** 총격: 총구 섬광 + 탄도선(빠르게 사라짐) + 맞은 자리 작은 파편 */
-export function drawShot(g, s, now) {
+export function drawShot(g, s, now, bigFlash = true) {
   const C = colors();
   const k = Math.min(1, (now - s.at) / SHOT_MS);
   if (k >= 1 || s.x1 === undefined) return;
@@ -146,7 +146,7 @@ export function drawShot(g, s, now) {
   g.beginPath(); g.moveTo(s.x1, s.y1); g.lineTo(s.x2, s.y2); g.stroke();
   // 총구 섬광 (앞쪽 70ms만 크게)
   const flash = Math.max(0, 1 - (now - s.at) / 90);
-  if (flash > 0) {
+  if (flash > 0 && bigFlash) {
     const ang = Math.atan2(s.y2 - s.y1, s.x2 - s.x1);
     g.globalAlpha = flash;
     g.fillStyle = C.shot;
@@ -159,6 +159,7 @@ export function drawShot(g, s, now) {
   }
   // 맞은 자리 파편
   g.globalAlpha = fade;
+  if (!bigFlash) { g.restore(); return; }
   g.fillStyle = C.shot;
   for (let i = 0; i < 5; i++) {
     const a = i * 1.26 + s.id;

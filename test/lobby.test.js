@@ -204,9 +204,9 @@ test('방장이 나가면 다음 사람에게 위임, 마지막 사람이 나가
   lobby.handle(a, { t: 'leaveRoom' });
   assert.equal(a.last('leftRoom').t, 'leftRoom');
   assert.equal(c.last('roomState').hostId, b.id);
-  lobby.disconnect(b);
+  lobby.handle(b, { t: 'leaveRoom' });
   assert.equal(c.last('roomState').hostId, c.id);
-  lobby.disconnect(c);
+  lobby.handle(c, { t: 'leaveRoom' });
   assert.equal(lobby.rooms.has(code), false);
 });
 
@@ -215,7 +215,7 @@ test('게임 중 전원이 나가면 방 삭제 + 타이머 정리', () => {
   lobby.handle(host, { t: 'startGame' });
   assert.ok(clock.pending() > 0);
   const game = room.game;
-  clients.forEach((c) => lobby.disconnect(c));
+  clients.forEach((c) => lobby.handle(c, { t: 'leaveRoom' }));
   assert.equal(lobby.rooms.size, 0);
   assert.equal(game.timer.isActive(), false);
   assert.equal(clock.pending(), 0);

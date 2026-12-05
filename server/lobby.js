@@ -1,10 +1,14 @@
-// 로비 — 방 생성/입장/퇴장, 설정, 준비, 색상, 채팅, 게임 시작/복귀.
-// 네트워크를 모른다: client = { id, send(obj) } 만 있으면 된다(테스트에서 가짜 client 사용).
+// 로비 — 방 생성/입장/퇴장, 설정, 준비, 색상, 채팅, 게임 시작/복귀, 재접속(세션 토큰·유예), 강퇴/잠금.
+// 네트워크를 모른다: client = { id, send(obj), close?(), ip? } 만 있으면 된다(테스트에서 가짜 client 사용).
+//
+// 플레이어 id = 처음 입장한 연결의 client.id. 재접속(resume)하면 새 연결의 client.id를 그 플레이어 id로 바꿔 끼운다
+// (그래서 모든 핸들러가 client.id를 플레이어 id로 그대로 쓴다). 밀려난 옛 연결은 sessions에서 빠져 무시된다.
 // 메시지의 "모양"은 net.js가 이미 검증했고, 여기서는 값의 범위·권한·페이즈를 검증한다.
-import { randomInt } from 'node:crypto';
+import { randomInt, randomBytes } from 'node:crypto';
 import {
-  C2S, S2C, PHASE, ERR, ERR_MSG, LIMITS, COLOR_IDS, DEFAULT_SETTINGS, MEETING_CAUSE, DEBUG_ACTION, TIMING,
+  C2S, S2C, PHASE, ERR, ERR_MSG, LIMITS, COLOR_IDS, DEFAULT_SETTINGS, MEETING_CAUSE, DEBUG_ACTION, TIMING, RESUME_FAIL_MSG,
 } from '../shared/constants.js';
+import { publicList } from './systems/missions.js';
 import { sanitizeSettings } from './settings.js';
 import { Game } from './game.js';
 import { getVisibleRoleInfo, getRole, serializeRole } from './roles/index.js';
@@ -57,6 +61,12 @@ class Room {
     this.game = null;
     this.chat = [];
     this.chatSeq = 0;
+    this.meetingChat = []; // 이번 회의 채팅 [{msg, channel}] — 재접속 fullState용 (회의마다 비움)
+    this.locked = false; // 방장이 잠그면 신규 입장 불가
+    this.kickedDevices = new Set(); // 강퇴된 기기 id (create/join의 token 필드) — 이 방 재입장 불가
+    this.lastActive = 0; // 유휴 방 정리용
+    this.graceTimers = new Map(); // playerId → 재접속 유예 타이머
+    this.errors = 0; // 처리 중 예외 누적 (계속 터지면 방 정리)
   }
 
   get phase() {
@@ -73,6 +83,17 @@ class Room {
   }
 }
 
+const LEAVE_TEXT = {
+  left: ['떠났습니다', '떠나'],
+  kicked: ['강퇴되었습니다', '강퇴되어'],
+  expired: ['연결이 끊겨 나갔습니다', '연결이 끊겨 나가'],
+};
+
+/** 연결이 끊긴 플레이어 자리의 송신 대상 — 보내는 메시지는 버린다(복귀하면 fullState로 다시 받는다) */
+function offlineClient(id) {
+  return { id, offline: true, send() {} };
+}
+
 /* ───────── Lobby ───────── */
 
 export class Lobby {
@@ -86,10 +107,20 @@ export class Lobby {
     this.now = this.clock.now ?? Date.now;
     this.rand = opts.rand; // 직업 배정용(테스트 주입)
     this.log = opts.log ?? console;
+    this._setTimeout = this.clock.setTimeout ?? setTimeout;
+    this._clearTimeout = this.clock.clearTimeout ?? clearTimeout;
+    this.maxRooms = opts.maxRooms ?? LIMITS.MAX_ROOMS;
+    this.version = opts.version ?? 'dev';
     /** @type {Map<string, Room>} */
     this.rooms = new Map();
-    /** @type {Map<string, { client, roomCode: string|null }>} */
+    /** 연결별 세션 (key = client.id = 플레이어 id). 밀려난 옛 연결은 여기 없다 @type {Map<string, { client, roomCode: string|null }>} */
     this.sessions = new Map();
+    /** 재접속 토큰 → 플레이어 @type {Map<string, { roomCode: string, playerId: string }>} */
+    this.tokens = new Map();
+    /** 더 이상 쓸 수 없는 토큰 → 실패 사유 (최근 것만 보관) */
+    this.deadTokens = new Map();
+    /** IP별 없는 방 코드 입장 시도 { start, n } (코드 대입 방지) */
+    this.joinFails = new Map();
 
     this.handlers = {
       [C2S.CREATE_ROOM]: this.createRoom,
@@ -112,6 +143,10 @@ export class Lobby {
       [C2S.VOTE]: this.vote,
       [C2S.SKIP_DISCUSS]: this.skipDiscuss,
       [C2S.VENT]: this.vent,
+      [C2S.RESUME]: this.resume,
+      [C2S.PING]: this.ping,
+      [C2S.KICK]: this.kick,
+      [C2S.SET_LOCK]: this.setLock,
     };
   }
 
@@ -119,24 +154,202 @@ export class Lobby {
 
   connect(client) {
     this.sessions.set(client.id, { client, roomCode: null });
-    client.send({ t: S2C.WELCOME, dev: this.dev, serverNow: this.now() });
+    client.send({ t: S2C.WELCOME, dev: this.dev, serverNow: this.now(), serverVersion: this.version });
   }
 
+  /** 지금 이 연결이 그 플레이어의 현재 연결인가 (재접속으로 밀려난 옛 연결이면 false) */
+  isCurrent(client) {
+    return this.sessions.get(client.id)?.client === client;
+  }
+
+  /**
+   * 연결이 끊김. 방에 있었다면 바로 내보내지 않고 "연결 끊김" 상태로 유예(대기실 60초, 게임 중 45초)를 준다.
+   * 유예 안에 같은 토큰으로 resume하면 그대로 복귀, 넘기면 기존 퇴장 처리.
+   */
   disconnect(client) {
-    this.leaveRoom(client, {}, { silent: true });
+    if (!this.isCurrent(client)) return; // 밀려난 옛 연결
+    const room = this.roomOf(client);
     this.sessions.delete(client.id);
+    if (!room) return;
+    const p = room.players.get(client.id);
+    if (!p) return;
+    p.client = offlineClient(p.id);
+    p.offline = true;
+    room.game?.setConnected(p.id, false);
+    const graceMs = [PHASE.LOBBY, PHASE.GAME_OVER].includes(room.phase) ? TIMING.GRACE_LOBBY_MS : TIMING.GRACE_GAME_MS;
+    this.clearGrace(room, p.id);
+    room.graceTimers.set(p.id, this._setTimeout(() => {
+      room.graceTimers.delete(p.id);
+      try { this.expireGrace(room, p.id); } catch (e) { this.log.error?.('[lobby] 유예 만료 처리 오류', e); }
+    }, graceMs));
+    if (room.phase === PHASE.LOBBY) this.sendRoomState(room); // 대기실에서만 "연결 끊김" 표시 (게임 중엔 정보 누출 방지로 표시 안 함)
+    this.log.info?.('[lobby] 연결 끊김 유예 시작', { room: room.code, graceMs });
+  }
+
+  clearGrace(room, playerId) {
+    const h = room.graceTimers.get(playerId);
+    if (h !== undefined) this._clearTimeout(h);
+    room.graceTimers.delete(playerId);
+  }
+
+  /** 유예 초과: 기존 퇴장 처리(제거 · 미완료 미션 total 감소 · checkGameEnd · 방장 위임 · 빈 방 정리) */
+  expireGrace(room, playerId) {
+    if (this.rooms.get(room.code) !== room) return;
+    const p = room.players.get(playerId);
+    if (!p || !p.offline) return;
+    this.removeFromRoom(room, playerId, { reason: 'expired' });
   }
 
   /** net.js가 모양 검증을 마친 메시지를 넘긴다. */
   handle(client, msg) {
+    if (!this.sessions.has(client.id)) this.sessions.set(client.id, { client, roomCode: null }); // connect 없이 온 테스트 클라
+    if (!this.isCurrent(client)) return false; // 재접속으로 밀려난 옛 연결의 메시지는 무시
     const h = this.handlers[msg.t];
     if (!h) return this.error(client, ERR.BAD_MESSAGE);
+    const room = this.roomOf(client);
+    if (room && msg.t !== C2S.INPUT && msg.t !== C2S.PING) room.lastActive = this.now();
     try {
-      h.call(this, client, msg);
+      return h.call(this, client, msg);
     } catch (e) {
-      this.log.error?.('[lobby] 처리 중 오류', e);
+      this.log.error?.('[lobby] 처리 중 오류', { type: msg.t, room: room?.code }, e);
       this.error(client, ERR.BAD_MESSAGE);
+      // 같은 방에서 예외가 계속되면 그 방만 정리한다 (다른 방·프로세스는 계속)
+      if (room && ++room.errors >= 5) this.closeRoom(room, 'error');
+      return false;
     }
+  }
+
+  /* ───── 재접속 ───── */
+
+  issueToken(room, playerId) {
+    for (const [tok, v] of this.tokens) if (v.playerId === playerId) this.tokens.delete(tok);
+    const token = randomBytes(16).toString('hex'); // 128bit 암호학적 난수
+    this.tokens.set(token, { roomCode: room.code, playerId });
+    return token;
+  }
+
+  killTokensOf(playerId, reason) {
+    for (const [tok, v] of this.tokens) {
+      if (v.playerId !== playerId) continue;
+      this.tokens.delete(tok);
+      this.deadTokens.set(tok, reason);
+    }
+    while (this.deadTokens.size > 5000) this.deadTokens.delete(this.deadTokens.keys().next().value);
+  }
+
+  /** resume {token}: 같은 플레이어로 복귀. 이미 연결된 곳이 있으면 새 연결이 인수하고 옛 연결엔 replaced */
+  resume(client, msg) {
+    const fail = (reason) => { client.send({ t: S2C.RESUME_FAILED, reason, msg: RESUME_FAIL_MSG[reason] }); return false; };
+    if (this.roomOf(client)) return this.error(client, ERR.ALREADY_IN_ROOM);
+    const token = typeof msg.token === 'string' ? msg.token : '';
+    const entry = this.tokens.get(token);
+    if (!entry) return fail(this.deadTokens.get(token) ?? 'expired');
+    const room = this.rooms.get(entry.roomCode);
+    if (!room) { this.tokens.delete(token); return fail('roomGone'); }
+    const p = room.players.get(entry.playerId);
+    if (!p) { this.tokens.delete(token); return fail('expired'); }
+
+    // 이전 연결이 살아 있으면 밀어낸다
+    const old = this.sessions.get(p.id);
+    if (old && old.client !== client) {
+      old.client.send({ t: S2C.REPLACED });
+      try { old.client.close?.(4001, 'replaced'); } catch { /* 이미 닫힘 */ }
+    }
+    this.sessions.delete(client.id);
+    client.id = p.id;
+    this.sessions.set(p.id, { client, roomCode: room.code });
+    p.client = client;
+    p.offline = false;
+    this.clearGrace(room, p.id);
+    room.game?.setConnected(p.id, true);
+    room.lastActive = this.now();
+    client.send(this.buildFullState(room, p.id));
+    if (room.phase === PHASE.LOBBY) this.sendRoomState(room);
+    this.log.info?.('[lobby] 재접속', { room: room.code, phase: room.phase });
+    return true;
+  }
+
+  /**
+   * fullState — 어느 페이즈에서든 화면을 다시 그릴 수 있는 전부(멱등). 직업 정보는 전부 getVisibleRoleInfo 경유.
+   */
+  buildFullState(room, playerId) {
+    const game = room.game;
+    const gp = game?.getPlayer(playerId) ?? null;
+    const out = {
+      t: S2C.RESUMED,
+      serverNow: this.now(),
+      serverVersion: this.version,
+      room: this.buildRoomState(room, playerId),
+      settings: room.settings,
+      chat: room.chat,
+      phase: {
+        phase: room.phase,
+        endsAt: game?.timer.endsAt ?? null,
+        emergencyReadyAt: game?.emergency?.readyAt ?? null,
+        round: game?.round ?? 0,
+      },
+    };
+    if (!game || !gp) return out;
+    out.role = this.roleRevealFor(game, gp);
+    out.missions = publicList(gp);
+    out.alive = gp.alive;
+    if (game.phase === PHASE.PLAYING) out.snapshot = game.buildSnapshot(gp);
+    if (game.meeting && [PHASE.MEETING_DISCUSS, PHASE.MEETING_VOTE, PHASE.MEETING_RESULT].includes(game.phase)) {
+      const m = game.meeting;
+      out.meeting = {
+        start: this.meetingStartFor(room, game, gp),
+        votedIds: [...m.votes.keys()],
+        myVote: m.votes.get(playerId) ?? null,
+        skipIds: [...(m.skipDiscuss ?? [])],
+        skipNeeded: discussSkipNeeded(game),
+        chat: room.meetingChat.filter((c) => c.channel === 'alive' || !gp.alive).slice(-LIMITS.MEETING_CHAT_KEEP).map((c) => c.msg),
+        result: game.phase === PHASE.MEETING_RESULT ? game.lastMeetingResult : null,
+      };
+    }
+    if (game.phase === PHASE.GAME_OVER && game.result) out.gameOver = this.buildGameOver(room, game, game.result);
+    return out;
+  }
+
+  ping(client, msg) {
+    client.send({ t: S2C.PONG, c: msg.c, serverNow: this.now() });
+    return true;
+  }
+
+  /* ───── 방 정리 · 유휴 ───── */
+
+  /** 방 전체 정리 (오류·유휴). 남은 사람에게 이유를 알리고 토큰을 무효화 */
+  closeRoom(room, reason) {
+    const msg = reason === 'error' ? '오류가 발생해 게임을 종료했어요.' : '오래 아무 활동이 없어 방을 정리했어요.';
+    for (const p of room.players.values()) {
+      p.client.send({ t: S2C.ROOM_CLOSED, reason, msg });
+      const sess = this.sessions.get(p.id);
+      if (sess?.client === p.client) sess.roomCode = null;
+      this.killTokensOf(p.id, 'roomGone');
+    }
+    for (const id of [...room.graceTimers.keys()]) this.clearGrace(room, id);
+    room.players.clear();
+    this.deleteRoom(room);
+    this.log.warn?.('[lobby] 방 정리', { room: room.code, reason });
+  }
+
+  /** 주기 점검: 대기실/결과 화면에서 30분 넘게 활동이 없는 방 정리 */
+  housekeep() {
+    const now = this.now();
+    for (const room of [...this.rooms.values()]) {
+      if (![PHASE.LOBBY, PHASE.GAME_OVER].includes(room.phase)) continue;
+      if (now - room.lastActive > TIMING.ROOM_IDLE_MS) this.closeRoom(room, 'idle');
+    }
+    for (const [ip, f] of this.joinFails) if (now - f.start > 60000) this.joinFails.delete(ip);
+  }
+
+  stats() {
+    let players = 0, offline = 0, playing = 0;
+    for (const r of this.rooms.values()) {
+      players += r.players.size;
+      for (const p of r.players.values()) if (p.offline) offline += 1;
+      if (r.game) playing += 1;
+    }
+    return { rooms: this.rooms.size, roomsInGame: playing, players, offline, connections: this.sessions.size };
   }
 
   /* ───── 유틸 ───── */
@@ -185,6 +398,7 @@ export class Lobby {
       you: viewerId,
       hostId: room.hostId,
       phase: room.phase,
+      locked: room.locked,
       settings: room.settings,
       players: [...room.players.values()].map((p) => {
         const gp = game?.getPlayer(p.id) ?? null;
@@ -195,6 +409,7 @@ export class Lobby {
           ready: p.ready,
           isHost: p.id === room.hostId,
           inGame: !!gp,
+          offline: room.phase === PHASE.LOBBY && p.offline ? true : undefined, // 대기실에서만 표시 (게임 중엔 정보 누출 방지)
           role: gp ? getVisibleRoleInfo(viewerG, gp, opts) : null,
           alive: gp && seesAlive ? gp.alive : undefined,
         };
@@ -238,7 +453,8 @@ export class Lobby {
         host: host?.name ?? '',
         players: room.players.size,
         max: room.settings.maxPlayers,
-        joinable: room.phase === PHASE.LOBBY && room.players.size < room.settings.maxPlayers,
+        joinable: room.phase === PHASE.LOBBY && !room.locked && room.players.size < room.settings.maxPlayers,
+        locked: room.locked,
         playing: room.phase !== PHASE.LOBBY,
       });
     }
@@ -252,10 +468,12 @@ export class Lobby {
     if (this.roomOf(client)) return this.error(client, ERR.ALREADY_IN_ROOM);
     const name = validateName(msg.name);
     if (!name) return this.error(client, ERR.INVALID_NAME);
+    if (this.rooms.size >= this.maxRooms) return this.error(client, ERR.SERVER_FULL);
     const room = new Room(this.generateCode());
+    room.lastActive = this.now();
     this.rooms.set(room.code, room);
     this.addPlayer(room, client, name, msg.token);
-    this.log.info?.(`[lobby] 방 생성 ${room.code} (방 ${this.rooms.size}개)`);
+    this.log.info?.('[lobby] 방 생성', { room: room.code, rooms: this.rooms.size });
     return room;
   }
 
@@ -265,12 +483,29 @@ export class Lobby {
     if (!name) return this.error(client, ERR.INVALID_NAME);
     const code = String(msg.code).trim().toUpperCase();
     if (!new RegExp(`^[A-Z]{${LIMITS.ROOM_CODE_LENGTH}}$`).test(code)) return this.error(client, ERR.INVALID_CODE);
+    if (this.joinBlocked(client)) return this.error(client, ERR.RATE_LIMITED);
     const room = this.rooms.get(code);
-    if (!room) return this.error(client, ERR.ROOM_NOT_FOUND);
+    if (!room) { this.noteJoinFail(client); return this.error(client, ERR.ROOM_NOT_FOUND); }
+    if (typeof msg.token === 'string' && room.kickedDevices.has(msg.token)) return this.error(client, ERR.KICKED_BEFORE);
     if (room.phase !== PHASE.LOBBY) return this.error(client, ERR.GAME_IN_PROGRESS);
+    if (room.locked) return this.error(client, ERR.ROOM_LOCKED);
     if (room.players.size >= room.settings.maxPlayers) return this.error(client, ERR.ROOM_FULL);
     this.addPlayer(room, client, name, msg.token);
     return room;
+  }
+
+  /** 없는 방 코드로 들어오려는 시도: IP당 분당 JOIN_FAIL_PER_MIN회 (같은 공유기의 정상 입장은 세지 않는다) */
+  joinBlocked(client) {
+    const f = client.ip ? this.joinFails.get(client.ip) : null;
+    return !!f && this.now() - f.start < 60000 && f.n >= LIMITS.JOIN_FAIL_PER_MIN;
+  }
+
+  noteJoinFail(client) {
+    if (!client.ip) return;
+    const now = this.now();
+    const f = this.joinFails.get(client.ip);
+    if (!f || now - f.start >= 60000) this.joinFails.set(client.ip, { start: now, n: 1 });
+    else f.n += 1;
   }
 
   addPlayer(room, client, rawName, token) {
@@ -281,12 +516,13 @@ export class Lobby {
       name,
       color: room.firstFreeColor(),
       ready: false,
-      // 세션 토큰: 지금은 저장만. 재접속 복구는 6단계에서 이 값으로 플레이어를 찾는다.
-      token: typeof token === 'string' ? token : null,
+      device: typeof token === 'string' ? token : null, // 기기 id (강퇴 재입장 막기용). 재접속 토큰은 서버가 따로 발급
+      offline: false,
       lastChatAt: -Infinity,
     });
     if (!room.hostId) room.hostId = client.id;
     this.sessions.get(client.id).roomCode = room.code;
+    client.send({ t: S2C.SESSION, token: this.issueToken(room, client.id), roomCode: room.code });
     client.send({ t: S2C.CHAT_MSG, messages: room.chat, history: true });
     this.systemChat(room, `${name}님이 탑승했습니다.`);
     this.sendRoomState(room);
@@ -295,33 +531,74 @@ export class Lobby {
   leaveRoom(client, _msg, { silent = false } = {}) {
     const room = this.roomOf(client);
     if (!room) return silent ? false : this.error(client, ERR.NOT_IN_ROOM);
-    const p = room.players.get(client.id);
-    room.players.delete(client.id);
-    this.sessions.get(client.id).roomCode = null;
-    room.game?.removePlayer(client.id);
+    this.removeFromRoom(room, client.id, { reason: 'left' });
     if (!silent) client.send({ t: S2C.LEFT_ROOM });
+    return true;
+  }
+
+  /**
+   * 방에서 한 사람을 뺀다 (나가기 · 강퇴 · 재접속 유예 초과 공통). 게임 중이면 퇴장 처리(Game.removePlayer → checkGameEnd),
+   * 방장이었으면 다음 사람에게 위임, 아무도 안 남으면 방 정리.
+   */
+  removeFromRoom(room, playerId, { reason = 'left' } = {}) {
+    const p = room.players.get(playerId);
+    if (!p) return false;
+    this.clearGrace(room, playerId);
+    room.players.delete(playerId);
+    const sess = this.sessions.get(playerId);
+    if (sess) sess.roomCode = null;
+    this.killTokensOf(playerId, reason === 'kicked' ? 'kicked' : 'expired');
+    room.game?.removePlayer(playerId);
 
     if (room.players.size === 0) {
       this.deleteRoom(room);
       return true;
     }
-    if (room.hostId === client.id) {
+    const [done, linking] = LEAVE_TEXT[reason] ?? LEAVE_TEXT.left;
+    if (room.hostId === playerId) {
       room.hostId = room.players.keys().next().value; // 입장 순서상 다음 사람
       const host = room.players.get(room.hostId);
       host.ready = false;
-      this.systemChat(room, `${p.name}님이 떠나 ${host.name}님이 방장이 되었습니다.`);
+      this.systemChat(room, `${p.name}님이 ${linking} ${host.name}님이 방장이 되었습니다.`);
     } else {
-      this.systemChat(room, `${p.name}님이 떠났습니다.`);
+      this.systemChat(room, `${p.name}님이 ${done}.`);
     }
     this.sendRoomState(room);
     return true;
   }
 
   deleteRoom(room) {
+    for (const id of [...room.graceTimers.keys()]) this.clearGrace(room, id);
+    for (const [tok, v] of this.tokens) if (v.roomCode === room.code) { this.tokens.delete(tok); this.deadTokens.set(tok, 'roomGone'); }
     room.game?.dispose();
     room.game = null;
+    room.chat = [];
+    room.meetingChat = [];
     this.rooms.delete(room.code);
-    this.log.info?.(`[lobby] 방 삭제 ${room.code} (방 ${this.rooms.size}개)`);
+    this.log.info?.('[lobby] 방 삭제', { room: room.code, rooms: this.rooms.size });
+  }
+
+  /* ───── 강퇴 · 잠금 (대기실, 방장만) ───── */
+
+  kick(client, msg) {
+    const room = this.requireRoom(client, { host: true, phase: PHASE.LOBBY });
+    if (!room) return false;
+    const target = room.players.get(msg.playerId);
+    if (!target || target.id === client.id) return this.error(client, ERR.ACTION_DENIED);
+    if (target.device) room.kickedDevices.add(target.device);
+    target.client.send({ t: S2C.KICKED, msg: '방장이 강퇴했어요.' });
+    this.removeFromRoom(room, target.id, { reason: 'kicked' });
+    this.log.info?.('[lobby] 강퇴', { room: room.code });
+    return true;
+  }
+
+  setLock(client, msg) {
+    const room = this.requireRoom(client, { host: true, phase: PHASE.LOBBY });
+    if (!room) return false;
+    room.locked = !!msg.locked;
+    this.systemChat(room, room.locked ? '방장이 방을 잠갔습니다. 새로 들어올 수 없어요.' : '방 잠금이 풀렸습니다.');
+    this.sendRoomState(room);
+    return true;
   }
 
   /* ───── 대기실 ───── */
@@ -378,7 +655,10 @@ export class Lobby {
     }
     const game = room.game;
     const speakerAlive = game.getPlayer(p.id)?.alive === true;
-    const out = { t: S2C.CHAT_MSG, meeting: true, messages: [{ id: ++room.chatSeq, at: now, from, text, channel: speakerAlive ? 'alive' : 'ghost' }] };
+    const entry = { id: ++room.chatSeq, at: now, from, text, channel: speakerAlive ? 'alive' : 'ghost' };
+    room.meetingChat.push({ msg: entry, channel: entry.channel });
+    if (room.meetingChat.length > LIMITS.MEETING_CHAT_KEEP * 2) room.meetingChat.shift();
+    const out = { t: S2C.CHAT_MSG, meeting: true, messages: [entry] };
     for (const rp of room.players.values()) {
       const listenerAlive = game.getPlayer(rp.id)?.alive === true;
       if (!speakerAlive && listenerAlive) continue; // 유령 말은 유령끼리만
@@ -425,7 +705,8 @@ export class Lobby {
       // 유령에게만 갱신(직업 공개·생사). 살아있는 사람에게 보내면 "방금 누가 죽었다"는 타이밍이 새어 나간다
       this.sendRoomState(room, (p) => game.getPlayer(p.id)?.alive === false);
     });
-    game.on('meetingStart', () => this.sendMeetingStart(room, game));
+    game.on('meetingStart', () => { room.meetingChat = []; this.sendMeetingStart(room, game); });
+    game.on('fatal', () => this.closeRoom(room, 'error'));
     game.on('discussSkip', ({ ids, needed }) => this.broadcast(room, { t: S2C.DISCUSS_SKIP, ids, needed }));
     game.on('voteStatus', ({ votedIds }) => this.broadcast(room, { t: S2C.VOTE_STATUS, votedIds }));
     game.on('meetingResult', ({ result }) => this.broadcast(room, { t: S2C.MEETING_RESULT, ...result }));
@@ -458,17 +739,26 @@ export class Lobby {
     if (!m) return;
     const s = game.settings;
     const bodyRoom = s.showBodyRoom && m.cause === MEETING_CAUSE.REPORT && m.bodyRoomId ? game.map.rooms.find((r) => r.id === m.bodyRoomId) : null;
-    const caller = game.getPlayer(m.callerId);
     for (const viewer of game.players.values()) {
       const conn = room.players.get(viewer.id);
       if (!conn) continue;
-      const players = game.playerList().map((gp) => {
-        const o = { id: gp.id, name: gp.name, color: gp.color, alive: gp.alive };
-        const info = getVisibleRoleInfo(viewer, gp, { settings: s });
-        if (info) o.role = info;
-        return o;
-      });
-      conn.client.send({
+      conn.client.send(this.meetingStartFor(room, game, viewer, bodyRoom));
+    }
+  }
+
+  /** 한 사람에게 보낼 meetingStart (재접속 fullState에도 그대로 쓴다) */
+  meetingStartFor(room, game, viewer, bodyRoom = undefined) {
+    const m = game.meeting;
+    const s = game.settings;
+    if (bodyRoom === undefined) bodyRoom = s.showBodyRoom && m.cause === MEETING_CAUSE.REPORT && m.bodyRoomId ? game.map.rooms.find((r) => r.id === m.bodyRoomId) : null;
+    const caller = game.getPlayer(m.callerId);
+    const players = game.playerList().map((gp) => {
+      const o = { id: gp.id, name: gp.name, color: gp.color, alive: gp.alive };
+      const info = getVisibleRoleInfo(viewer, gp, { settings: s });
+      if (info) o.role = info;
+      return o;
+    });
+    return {
         t: S2C.MEETING_START,
         kind: m.cause,
         callerId: m.callerId,
@@ -483,8 +773,7 @@ export class Lobby {
         plagueDeaths: (m.plagueDeathIds ?? []).map((id) => ({ id, name: game.getPlayer(id)?.name ?? '' })), // 역병으로 쓰러진 사람
         canVote: viewer.alive,
         serverNow: this.now(),
-      });
-    }
+    };
   }
 
   /** 게임 종료: 승리 팀 + 전원 직업/생존 공개 (getVisibleRoleInfo의 revealAll 규칙) */
@@ -509,18 +798,18 @@ export class Lobby {
     for (const viewer of game.players.values()) {
       const conn = room.players.get(viewer.id);
       if (!conn) continue;
-      const teammates = [];
-      for (const target of game.players.values()) {
-        if (target.id === viewer.id) continue;
-        const info = getVisibleRoleInfo(viewer, target, { settings: game.settings });
-        if (info) teammates.push({ id: target.id, name: target.name, color: target.color, role: info });
-      }
-      conn.client.send({
-        t: S2C.ROLE_REVEAL,
-        role: serializeRole(getRole(viewer.roleId)),
-        teammates,
-      });
+      conn.client.send(this.roleRevealFor(game, viewer));
     }
+  }
+
+  roleRevealFor(game, viewer) {
+    const teammates = [];
+    for (const target of game.players.values()) {
+      if (target.id === viewer.id) continue;
+      const info = getVisibleRoleInfo(viewer, target, { settings: game.settings });
+      if (info) teammates.push({ id: target.id, name: target.name, color: target.color, role: info });
+    }
+    return { t: S2C.ROLE_REVEAL, role: serializeRole(getRole(viewer.roleId)), teammates };
   }
 
   /** 이동 입력: PLAYING이 아니면 조용히 무시 (에러 응답으로 대역폭을 쓰지 않는다) */

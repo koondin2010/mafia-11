@@ -2,6 +2,7 @@
 // 값의 범위·권한·페이즈 검증은 lobby.js가 한다.
 import { randomUUID } from 'node:crypto';
 import { C2S, S2C, ERR, ERR_MSG, LIMITS, TIMING } from '../shared/constants.js';
+import { metrics } from './log.js';
 
 /**
  * 메시지 스키마: 필드 → 타입. '?'로 끝나면 선택 필드.
@@ -28,6 +29,10 @@ export const MESSAGE_SCHEMA = Object.freeze({
   [C2S.VOTE]: { target: 'string' },
   [C2S.SKIP_DISCUSS]: { on: 'boolean' },
   [C2S.VENT]: { action: 'string', 'ventId?': 'string' },
+  [C2S.RESUME]: { token: 'string' },
+  [C2S.PING]: { c: 'number' },
+  [C2S.KICK]: { playerId: 'string' },
+  [C2S.SET_LOCK]: { locked: 'boolean' },
 });
 
 const MAX_STRING = 256;
@@ -121,30 +126,71 @@ export class TokenBucket {
   }
 }
 
+/** 접속한 사람의 IP. 프록시(호스팅) 뒤라면 X-Forwarded-For의 첫 번째 값 */
+export function clientIp(req, trustProxy = true) {
+  const fwd = trustProxy ? String(req.headers['x-forwarded-for'] ?? '').split(',')[0].trim() : '';
+  return fwd || req.socket?.remoteAddress || 'unknown';
+}
+
+/**
+ * WebSocket 업그레이드 허용 여부: Origin 검사 + IP당 연결 수 상한.
+ *  - Origin이 없으면(봇·도구 등 브라우저가 아닌 클라) 허용한다. 브라우저는 항상 Origin을 보내므로 다른 사이트에서의 접속(CSWSH)은 막힌다.
+ *  - allowedOrigins가 비어 있으면 "같은 호스트"만 허용.
+ */
+export function makeVerifyClient({ allowedOrigins = [], maxPerIp = LIMITS.MAX_CONN_PER_IP, trustProxy = true, counts = new Map(), log = console }) {
+  return (info, cb) => {
+    const { origin, req } = info;
+    if (origin) {
+      let ok = false;
+      if (allowedOrigins.length) ok = allowedOrigins.includes(origin);
+      else {
+        try { ok = new URL(origin).host === req.headers.host; } catch { ok = false; }
+      }
+      if (!ok) { log.warn?.('[net] Origin 거부', { origin }); return cb(false, 403, 'Forbidden origin'); }
+    }
+    const ip = clientIp(req, trustProxy);
+    if ((counts.get(ip) ?? 0) >= maxPerIp) { log.warn?.('[net] IP 연결 상한', { max: maxPerIp }); return cb(false, 429, 'Too many connections'); }
+    cb(true);
+  };
+}
+
 /**
  * ws 서버를 로비에 연결한다.
  * @param {import('ws').WebSocketServer} wss
  * @param {import('./lobby.js').Lobby} lobby
  */
-export function attachNet(wss, lobby, log = console) {
-  wss.on('connection', (ws) => {
+export function attachNet(wss, lobby, log = console, { counts = new Map(), trustProxy = true, now = Date.now } = {}) {
+  wss.on('connection', (ws, req) => {
+    const ip = req ? clientIp(req, trustProxy) : 'local';
+    counts.set(ip, (counts.get(ip) ?? 0) + 1);
     const client = {
       id: randomUUID(),
+      ip,
       send(msg) {
-        if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg));
+        if (ws.readyState !== ws.OPEN) return;
+        const data = JSON.stringify(msg);
+        metrics.msgsOut += 1;
+        metrics.bytesOut += data.length;
+        ws.send(data);
+      },
+      close(code = 1000, reason = '') {
+        try { ws.close(code, reason); } catch { ws.terminate(); }
       },
     };
     const limiter = new RateLimiter(); // 일반 메시지
     const inputLimiter = new TokenBucket(LIMITS.INPUT_PER_SEC, LIMITS.INPUT_BURST); // 이동 입력 전용 (초과분은 조용히 버림, 끊지 않음)
     let lastRateErrorAt = 0;
-    ws.isAlive = true;
-    ws.on('pong', () => { ws.isAlive = true; });
+    ws.lastSeen = now();
+    ws.on('pong', () => { ws.lastSeen = now(); });
 
     lobby.connect(client);
 
     ws.on('message', (data, isBinary) => {
+      ws.lastSeen = now();
+      metrics.msgsIn += 1;
       if (isBinary) return client.send({ t: S2C.ERROR, code: ERR.BAD_MESSAGE, msg: ERR_MSG.BAD_MESSAGE });
-      const msg = parseMessage(data.toString());
+      let msg = null;
+      try { msg = parseMessage(data.toString()); } catch { msg = null; }
       if (msg?.t === C2S.INPUT) {
         if (inputLimiter.hit()) lobby.handle(client, msg);
         return;
@@ -162,20 +208,33 @@ export function attachNet(wss, lobby, log = console) {
         return;
       }
       if (!msg) return client.send({ t: S2C.ERROR, code: ERR.BAD_MESSAGE, msg: ERR_MSG.BAD_MESSAGE });
-      lobby.handle(client, msg);
+      try {
+        lobby.handle(client, msg);
+      } catch (e) {
+        log.error?.('[net] 메시지 처리 오류', { type: msg.t }, e); // lobby가 이미 잡지만, 한 번 더 막는다
+      }
     });
 
-    ws.on('close', () => lobby.disconnect(client));
-    ws.on('error', (e) => log.warn?.('[net] 소켓 오류', e.message));
+    ws.on('close', () => {
+      const n = (counts.get(ip) ?? 1) - 1;
+      if (n <= 0) counts.delete(ip); else counts.set(ip, n);
+      try { lobby.disconnect(client); } catch (e) { log.error?.('[net] 연결 종료 처리 오류', e); }
+    });
+    ws.on('error', (e) => log.warn?.('[net] 소켓 오류', { err: e.message }));
   });
 
-  // 응답 없는 연결 정리
-  const heartbeat = setInterval(() => {
-    for (const ws of wss.clients) {
-      if (!ws.isAlive) { ws.terminate(); continue; }
-      ws.isAlive = false;
-      ws.ping();
-    }
-  }, TIMING.HEARTBEAT_MS);
+  // 하트비트: 25초마다 ping (프록시 유휴 끊김 방지), 60초 동안 아무 응답(pong·메시지)이 없으면 종료
+  const heartbeat = setInterval(() => sweepDead(wss, now()), TIMING.HEARTBEAT_MS);
   wss.on('close', () => clearInterval(heartbeat));
+  return { heartbeat };
+}
+
+/** 오래 응답 없는 연결 종료 + 나머지에 ping. 종료한 수를 돌려준다 (테스트용으로 분리) */
+export function sweepDead(wss, t, deadAfter = TIMING.DEAD_AFTER_MS) {
+  let closed = 0;
+  for (const ws of wss.clients) {
+    if (t - (ws.lastSeen ?? t) > deadAfter) { ws.terminate(); closed += 1; continue; }
+    try { ws.ping(); } catch { /* 이미 닫힘 */ }
+  }
+  return closed;
 }

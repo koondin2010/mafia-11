@@ -5,6 +5,7 @@
 // 음소거(prefs 'muted') 또는 배경 음악 끔(prefs 'music' = false)이면 소리를 내지 않는다.
 import { getPref, onPrefChange } from './prefs.js';
 import { audioOut, onAudioUnlock } from './sound.js';
+import { volumes } from './audio.js';
 
 const BPM = 96;
 const STEP = 60 / BPM / 4; // 16분음표(초)
@@ -35,7 +36,7 @@ function out() {
 }
 
 function audible() {
-  return want.active && !getPref('muted') && getPref('music') !== false && !document.hidden;
+  return want.active && !getPref('muted') && getPref('music') !== false && volumes().music > 0 && !document.hidden;
 }
 
 function voice(ac, { f, t, dur, type, v, attack = 0.01, release = null, detune = 0 }) {
@@ -112,7 +113,7 @@ function apply() {
   const on = audible();
   clearTimeout(stopTimer);
   bus.gain.cancelScheduledValues(ac.currentTime);
-  bus.gain.setTargetAtTime(on ? LEVEL[want.mode] ?? LEVEL.play : 0, ac.currentTime, on ? 0.6 : 0.25);
+  bus.gain.setTargetAtTime(on ? (LEVEL[want.mode] ?? LEVEL.play) * volumes().music : 0, ac.currentTime, on ? 0.6 : 0.25);
   lp.frequency.setTargetAtTime(want.mode === 'meeting' ? 1400 : 2600, ac.currentTime, 0.5);
   if (on && !timer) {
     nextTime = ac.currentTime + 0.1;
@@ -131,6 +132,6 @@ export function setMusic(s) {
   apply();
 }
 
-onPrefChange((k) => { if (k === 'muted' || k === 'music') apply(); });
+onPrefChange((k) => { if (['muted', 'music', 'volMusic', 'volMaster'].includes(k)) apply(); });
 onAudioUnlock(apply);
 document.addEventListener('visibilitychange', apply);

@@ -1,5 +1,6 @@
 // 로비/대기실 배경: 아주 옅고 드문 별 점 2겹, 매우 느린 이동. 저사양 모드에서는 정지 1회 렌더.
 import { canvasDpr, getPref } from '../prefs.js';
+import { colors } from './palette.js';
 
 let cv, g, stars = [], raf = 0, running = false, last = 0;
 
@@ -23,13 +24,15 @@ function resize() {
 function draw(dt) {
   const w = cv.clientWidth, h = cv.clientHeight;
   g.clearRect(0, 0, w, h);
+  g.fillStyle = colors().text1;
   for (const s of stars) {
     s.x -= dt * (s.layer ? 3 : 1.2);
     if (s.x < 0) s.x += w;
-    g.fillStyle = s.layer ? 'rgba(232,230,225,0.32)' : 'rgba(232,230,225,0.16)';
+    g.globalAlpha = s.layer ? 0.32 : 0.16;
     const r = s.layer ? 1.1 : 0.8;
     g.fillRect(s.x, s.y, r, r);
   }
+  g.globalAlpha = 1;
 }
 
 function loop(t) {

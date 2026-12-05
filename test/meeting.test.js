@@ -88,7 +88,7 @@ test('신고: 거리 · 벽 · 사망자 · 페이즈 검증, 긴급 쿨타임�
 });
 
 test('긴급 버튼: 거리 · 초기 쿨타임 · 유령 불가', () => {
-  const { game, clock, list: [m, c, c2] } = playing({ settings: { emergencyInitialCooldown: 10 } });
+  const { game, clock, list: [, c, c2] } = playing({ settings: { emergencyInitialCooldown: 10 } });
   const e = game.map.emergency;
   put(c, 30.5, 28.5);
   assert.equal(game.emergencyButton(c.id).reason, 'range');
@@ -345,7 +345,7 @@ test('phases: 회의 전용 능력은 회의 중에만 · anyAlivePlayer 대상 
   assert.doesNotThrow(() => validateRoleDef(police));
   registerRole(police, { test: true });
   try {
-    const { game, clock, list: [m, p, c] } = playing({ settings: { emergencyInitialCooldown: 0 }, roles: ['mafia', 'policeT', 'citizen', 'citizen', 'citizen', 'citizen'] });
+    const { game, list: [m, p, c] } = playing({ settings: { emergencyInitialCooldown: 0 }, roles: ['mafia', 'policeT', 'citizen', 'citizen', 'citizen', 'citizen'] });
     const aid = police.abilities[0].id;
     assert.equal(game.useAbility(p.id, { id: aid, targetId: m.id }).reason, 'phase');
     const e = game.map.emergency;

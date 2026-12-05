@@ -148,17 +148,28 @@ export function onSettings(ctx, msg) {
 
 /* ───── 참가자 / 색상 / 준비 ───── */
 
-function renderPlayers(state) {
+function renderPlayers(ctx) {
+  const { state } = ctx;
   const { room } = state;
+  const host = isHost(state);
   $('player-count').textContent = `${room.players.length} / ${room.settings.maxPlayers}`;
   const ch = Math.round(Math.min(40, Math.max(26, window.innerHeight / 22)));
   $('player-list').replaceChildren(...room.players.map((p) => {
     const name = el('span', { class: 'player-name' }, p.name);
     if (p.isHost) name.insertAdjacentHTML('beforeend', iconSvg('host'));
-    const stateText = p.isHost ? ['방장', 'is-host'] : p.ready ? ['준비 완료', 'is-ready'] : ['대기 중', ''];
-    return el('li', { class: `player-item${p.id === state.you ? ' is-me' : ''}` },
+    const stateText = p.offline ? ['연결 끊김 · 기다리는 중', 'is-offline'] : p.isHost ? ['방장', 'is-host'] : p.ready ? ['준비 완료', 'is-ready'] : ['대기 중', ''];
+    let kick = null;
+    if (host && p.id !== state.you) {
+      kick = el('button', {
+        type: 'button', class: 'icon-btn kick-btn', 'aria-label': `${p.name} 강퇴`, title: '강퇴',
+        onclick: () => { if (confirm(`${p.name}님을 강퇴할까요? 이 방에 다시 들어올 수 없어요.`)) ctx.send(C2S.KICK, { playerId: p.id }); },
+      });
+      kick.innerHTML = iconSvg('kick');
+    }
+    return el('li', { class: `player-item${p.id === state.you ? ' is-me' : ''}${p.offline ? ' is-offline' : ''}` },
       characterCanvas(p.color, ch),
-      el('div', { class: 'player-meta' }, name, el('span', { class: `player-state ${stateText[1]}` }, stateText[0])));
+      el('div', { class: 'player-meta' }, name, el('span', { class: `player-state ${stateText[1]}` }, stateText[0])),
+      kick);
   }));
 }
 
@@ -226,6 +237,12 @@ export function init(ctx) {
   $('btn-copy').addEventListener('click', async () => {
     try { await navigator.clipboard.writeText(ctx.state.room.code); ctx.toast('방 코드를 복사했어요'); } catch { ctx.toast('복사할 수 없어요. 직접 입력해 주세요'); }
   });
+  // 초대 링크: 받은 사람은 닉네임만 넣으면 바로 입장
+  $('btn-invite').addEventListener('click', async () => {
+    const url = `${location.origin}/?room=${ctx.state.room.code}`;
+    try { await navigator.clipboard.writeText(url); ctx.toast('초대 링크를 복사했어요'); } catch { ctx.toast(`복사할 수 없어요 · ${url}`); }
+  });
+  $('btn-lock').addEventListener('click', () => ctx.send(C2S.SET_LOCK, { locked: !ctx.state.room?.locked }));
   $('chat-form').addEventListener('submit', (e) => {
     e.preventDefault();
     const input = $('chat-input');
@@ -245,7 +262,14 @@ export function render(ctx) {
   const { state } = ctx;
   if (!state.room) return;
   $('room-code').textContent = state.room.code;
-  renderPlayers(state);
+  const host = isHost(state);
+  const lock = $('btn-lock');
+  show(lock, host);
+  lock.setAttribute('aria-pressed', String(!!state.room.locked));
+  lock.querySelector('.lock-icon').innerHTML = iconSvg(state.room.locked ? 'lock' : 'unlock');
+  lock.querySelector('.lock-text').textContent = state.room.locked ? '잠금 해제' : '방 잠금';
+  show($('lock-badge'), !host && !!state.room.locked);
+  renderPlayers(ctx);
   renderColors(ctx);
   renderActions(state);
   renderSettings(state);

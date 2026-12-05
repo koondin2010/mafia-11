@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>MAFIA 11 · 연결 진단</title>
+  <link rel="stylesheet" href="/css/tokens.css" />
+  <link rel="stylesheet" href="/css/diag.css" />
+</head>
+<body>
+  <main class="diag">
+    <h1>MAFIA 11 연결 진단</h1>
+    <p class="hint">학교·회사 네트워크에서 게임이 안 될 때, 어디서 막히는지 확인해요. 결과는 이 기기에서만 보여요.</p>
+    <ol class="checks">
+      <li id="c-http"><span class="dot"></span><b>웹 접속 (HTTP)</b><span class="val"></span></li>
+      <li id="c-ws"><span class="dot"></span><b>실시간 연결 (WebSocket)</b><span class="val"></span></li>
+      <li id="c-rtt"><span class="dot"></span><b>왕복 지연</b><span class="val"></span></li>
+      <li id="c-ver"><span class="dot"></span><b>서버 버전</b><span class="val"></span></li>
+    </ol>
+    <section class="advice" id="advice" aria-live="polite"></section>
+    <p><button id="again" class="btn btn-secondary">다시 진단</button> <a class="btn btn-primary" href="/">게임으로</a></p>
+  </main>
+  <script type="module" src="/js/diag.js"></script>
+</body>
+</html>

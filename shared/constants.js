@@ -27,6 +27,10 @@ export const C2S = Object.freeze({
   VOTE: 'vote', // { target: playerId | 'skip' } — 투표(한 번, 변경 불가)
   SKIP_DISCUSS: 'skipDiscuss', // { on: boolean } — 토론 건너뛰기 요청/취소 (산 사람 - 1명이 누르면 바로 투표)
   VENT: 'vent', // { action: 'enter'|'move'|'exit', ventId? } — 벤트 (직업 canVent)
+  RESUME: 'resume', // { token } — 재접속: 연결 직후 먼저 보낸다 (서버가 발급한 세션 토큰)
+  PING: 'ping', // { c } — 왕복 지연 측정 (서버가 pong {c}로 그대로 돌려준다)
+  KICK: 'kick', // { playerId } — 대기실에서 방장이 강퇴
+  SET_LOCK: 'setLock', // { locked } — 방장이 방 잠금(신규 입장 불가)
 });
 
 /** 서버 → 클라이언트 */
@@ -56,6 +60,13 @@ export const S2C = Object.freeze({
   VENT_DENIED: 'ventDenied', // { action, reason }
   ABILITY_RESULT: 'abilityResult', // 직업 능력이 본인에게만 보내는 결과 (예: 조사 → { ability, targetId, team })
   ERROR: 'error',
+  SESSION: 'session', // { token, roomCode } — 방에 들어가면 발급되는 재접속 토큰 (본인에게만)
+  RESUMED: 'resumed', // fullState — 재접속 성공: 방·페이즈·내 직업·미션·회의·결과 등 화면을 다시 그릴 전부
+  RESUME_FAILED: 'resumeFailed', // { reason: 'expired'|'roomGone'|'kicked', msg }
+  REPLACED: 'replaced', // {} — 같은 토큰으로 다른 곳에서 접속해 이 연결이 밀려남
+  KICKED: 'kicked', // { msg } — 방장에게 강퇴됨
+  ROOM_CLOSED: 'roomClosed', // { reason: 'error'|'idle', msg } — 방이 정리됨
+  PONG: 'pong', // { c, serverNow }
 });
 
 /* ───────────── 페이즈 ───────────── */
@@ -113,8 +124,18 @@ export const TIMING = Object.freeze({
   ROLE_REVEAL_SHOW_MS: 4000, // "당신은 ○○입니다" 노출 시간
   MEETING_RESULT_MS: 7000, // 추방 결과 노출 시간 (RESULT_SHOW_MS)
   VOTE_EARLY_END_MS: 2000, // 산 사람 전원이 투표하면 이만큼 뒤 결과로
-  HEARTBEAT_MS: 30000, // 죽은 연결 정리 주기
+  HEARTBEAT_MS: 25000, // 서버 ping 간격 — 무료 호스팅/프록시의 유휴 연결 끊김(보통 30~60초)보다 짧게
+  DEAD_AFTER_MS: 60000, // 이만큼 pong이 없으면 연결 종료
+  GRACE_LOBBY_MS: 60000, // 재접속 유예: 대기실·게임 종료 화면
+  GRACE_GAME_MS: 45000, // 재접속 유예: 게임 중(직업 공개·플레이·회의)
+  ROOM_IDLE_MS: 30 * 60 * 1000, // 대기실/결과 화면에서 이만큼 아무 활동이 없으면 방 정리
+  HOUSEKEEP_MS: 60000, // 유휴 방 정리 주기
 });
+
+/** 재접속 클라 백오프: 0.5s → 1s → 2s → 4s → 5s(최대). attempt는 0부터 */
+export function reconnectDelayMs(attempt) {
+  return Math.min(5000, 500 * 2 ** Math.max(0, attempt));
+}
 
 /* ───────────── 제한값 ───────────── */
 
@@ -126,11 +147,15 @@ export const LIMITS = Object.freeze({
   CHAT_INTERVAL_MS: 1000, // 플레이어당 1초에 1메시지
   CHAT_HISTORY: 50, // 대기실에 새로 들어온 사람에게 보여줄 최근 채팅 수
   ROOM_CODE_LENGTH: 4,
-  ROOM_CODE_CHARS: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ',
+  ROOM_CODE_CHARS: 'ABCDEFGHJKLMNPQRSTUVWXYZ', // 헷갈리는 O·I 제외 (숫자는 원래 안 씀)
   MSG_MAX_BYTES: 4096, // 메시지 1개 최대 크기
   RATE_LIMIT_PER_SEC: 20, // 연결당 초당 메시지 상한
   RATE_LIMIT_KICK_STRIKES: 10, // 초과가 이만큼 누적되면 연결 종료
   TOKEN_MAX: 64,
+  MAX_ROOMS: 40, // 기본값 (환경변수 MAX_ROOMS)
+  MAX_CONN_PER_IP: 80, // 기본값 (환경변수 MAX_CONN_PER_IP). 학교는 공유기 하나 뒤에 반 전체가 있어 넉넉하게
+  JOIN_FAIL_PER_MIN: 20, // 없는 방 코드로 입장 시도: IP당 분당 (코드 대입 방지 — 성공한 입장은 세지 않는다)
+  MEETING_CHAT_KEEP: 50, // 재접속 때 다시 보내 줄 회의 채팅 수
   INPUT_PER_SEC: 40, // input 토큰 버킷 충전 속도(클라는 이동 중 30회/초). 초과분은 조용히 버리고 끊지 않는다
   INPUT_BURST: 60, // 토큰 버킷 용량 — 모바일망에서 몰려 도착하는 입력 묶음 허용
 });
@@ -386,6 +411,9 @@ export const ERR = Object.freeze({
   NOT_ALL_READY: 'NOT_ALL_READY',
   DEBUG_DISABLED: 'DEBUG_DISABLED',
   ACTION_DENIED: 'ACTION_DENIED',
+  SERVER_FULL: 'SERVER_FULL',
+  ROOM_LOCKED: 'ROOM_LOCKED',
+  KICKED_BEFORE: 'KICKED_BEFORE',
 });
 
 export const ERR_MSG = Object.freeze({
@@ -395,7 +423,7 @@ export const ERR_MSG = Object.freeze({
   INVALID_CODE: `방 코드는 영문 대문자 ${LIMITS.ROOM_CODE_LENGTH}자리예요.`,
   ROOM_NOT_FOUND: '그 코드의 방을 찾을 수 없어요.',
   ROOM_FULL: '방이 가득 찼어요.',
-  GAME_IN_PROGRESS: '이미 게임이 진행 중인 방이에요.',
+  GAME_IN_PROGRESS: '게임이 진행 중이에요. 끝나면 들어올 수 있어요.',
   ALREADY_IN_ROOM: '이미 방에 들어가 있어요.',
   NOT_IN_ROOM: '방에 들어가 있지 않아요.',
   NOT_HOST: '방장만 할 수 있어요.',
@@ -408,6 +436,16 @@ export const ERR_MSG = Object.freeze({
   NOT_ALL_READY: '모든 참가자가 준비해야 시작할 수 있어요.',
   DEBUG_DISABLED: '디버그 기능은 개발 모드에서만 쓸 수 있어요.',
   ACTION_DENIED: '지금은 그 행동을 할 수 없어요.',
+  SERVER_FULL: '지금은 방이 너무 많아요. 잠시 후 다시 시도해 주세요.',
+  ROOM_LOCKED: '방장이 방을 잠갔어요.',
+  KICKED_BEFORE: '이 방에서 강퇴되어 다시 들어갈 수 없어요.',
+});
+
+/** 재접속 실패 안내 */
+export const RESUME_FAIL_MSG = Object.freeze({
+  expired: '연결이 너무 오래 끊겨 게임에서 나가게 됐어요.',
+  roomGone: '방이 사라졌어요. 서버가 다시 시작됐거나 모두 나갔어요.',
+  kicked: '방장이 강퇴했어요.',
 });
 
 /** 디버그 패널 동작 (개발 모드 전용) */

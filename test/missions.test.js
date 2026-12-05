@@ -300,7 +300,7 @@ test('퇴장: 미완료 진짜 단계만 total에서 빠지고 완료분은 유�
   assert.equal(solveStep(ctx, leaver, leaver.missions[0]).ok, true);
   const leaverSteps = leaver.missions.reduce((a, e) => a + getMission(e.missionId).steps.length, 0);
   const before = { ...game.missionStats };
-  lobby.disconnect(clients.find((c) => c.id === leaver.id));
+  lobby.handle(clients.find((c) => c.id === leaver.id), { t: 'leaveRoom' });
   assert.equal(game.missionStats.done, before.done, '완료분 유지');
   assert.equal(game.missionStats.total, before.total - (leaverSteps - 1), '미완료분만 제거');
   for (const c of stay) if (game.phase === PHASE.PLAYING) solveAll(ctx, c);

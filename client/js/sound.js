@@ -1,11 +1,11 @@
 // 효과음 — 파일 없이 WebAudio로 합성한다. 음소거 설정(prefs 'muted')을 따른다.
 // 브라우저 정책상 첫 사용자 입력 전에는 소리가 나지 않으므로, 첫 클릭/키 입력에서 컨텍스트를 연다.
 // 이름 목록은 아래 SOUNDS 객체. 배경 음악은 music.js(같은 오디오 출력을 쓴다).
-import { getPref } from './prefs.js';
+import { bindAudio, canPlay } from './audio.js';
 
 let ac = null;
 let master = null;
-const lastPlayed = new Map();
+let sfxBus = null; // 효과음 → sfxBus(효과음 볼륨) → master(전체 볼륨·음소거). 배경 음악은 master로 바로
 let gainMul = 1; // sfx(name, { volume }) — 거리에 따라 작게 (총소리)
 
 function ctx() {
@@ -15,8 +15,11 @@ function ctx() {
   ac = new AC();
   master = ac.createGain();
   master.gain.value = 0.5;
+  sfxBus = ac.createGain();
+  sfxBus.connect(master);
   const comp = ac.createDynamicsCompressor();
   master.connect(comp).connect(ac.destination);
+  bindAudio(ac, master, sfxBus);
   return ac;
 }
 
@@ -50,7 +53,7 @@ function tone(a, { f0, f1 = f0, dur = 0.15, type = 'sine', v = 0.3, at = 0, atta
   gn.gain.setValueAtTime(0.0001, t);
   gn.gain.exponentialRampToValueAtTime(Math.max(0.0002, v * gainMul), t + attack);
   gn.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  o.connect(gn).connect(master);
+  o.connect(gn).connect(sfxBus);
   o.start(t);
   o.stop(t + dur + 0.02);
 }
@@ -73,7 +76,7 @@ function noise(a, { dur = 0.2, v = 0.3, at = 0, freq = 1200, q = 0.8, type = 'ba
   gn.gain.setValueAtTime(0.0001, t);
   gn.gain.exponentialRampToValueAtTime(Math.max(0.0002, v * gainMul), t + 0.01);
   gn.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  src.connect(f).connect(gn).connect(master);
+  src.connect(f).connect(gn).connect(sfxBus);
   src.start(t, Math.random() * 0.5);
   src.stop(t + dur + 0.02);
 }
@@ -151,17 +154,16 @@ const SOUNDS = {
   lose: (a) => [392, 349, 311, 262].forEach((f, i) => tone(a, { f0: f, dur: 0.45, type: 'triangle', v: 0.16, at: i * 0.18 })),
 };
 
-/** 효과음 재생. 같은 소리는 60ms 안에 겹쳐 울리지 않는다 */
-/** @param {{ volume?: number }} [opt] volume 0~1 (기본 1) */
+/**
+ * 효과음 재생. 음소거·볼륨 0·같은 소리 60ms 이내·동시 재생 8개 초과면 건너뛴다(audio.js canPlay).
+ * @param {{ volume?: number }} [opt] volume 0~1 (기본 1)
+ */
 export function sfx(name, opt) {
-  if (getPref('muted')) return;
   const fn = SOUNDS[name];
   if (!fn) return;
   const a = ctx();
   if (!a || a.state !== 'running') return;
-  const now = performance.now();
-  if (now - (lastPlayed.get(name) ?? -1e9) < 60) return;
-  lastPlayed.set(name, now);
+  if (!canPlay(name)) return;
   gainMul = Math.max(0, Math.min(1, opt?.volume ?? 1));
   try { fn(a); } catch { /* 오디오 실패는 게임에 영향 없음 */ }
   gainMul = 1;
