@@ -61,6 +61,7 @@ export function beginMeeting(game, { cause, callerId = null, bodyId = null } = {
     bodyPlayerId: body?.playerId ?? null,
     startedAt: game.now(),
     votes: new Map(),
+    skipDiscuss: new Set(), // 토론 건너뛰기를 누른 산 사람
     earlyEnd: false,
     outcome: null,
   };
@@ -98,6 +99,49 @@ export function castVote(game, voterId, target) {
   game.emit('voteStatus', { votedIds: [...m.votes.keys()] });
   checkAllVoted(game);
   return { ok: true };
+}
+
+/* ───────── 토론 건너뛰기 ───────── */
+
+/** 필요한 수: 산 사람(연결 중) - 1명 (최소 1) */
+export function discussSkipNeeded(game) {
+  const n = [...game.players.values()].filter((p) => p.alive && p.connected).length;
+  return Math.max(1, n - 1);
+}
+
+function discussSkipCount(game) {
+  const m = game.meeting;
+  let c = 0;
+  for (const id of m.skipDiscuss) { const p = game.getPlayer(id); if (p?.alive && p.connected) c += 1; }
+  return c;
+}
+
+/** 토론 건너뛰기 요청/취소. 산 사람 - 1명이 누르면 즉시 투표로 */
+export function requestSkipDiscuss(game, playerId, on = true) {
+  const m = game.meeting;
+  if (game.phase !== PHASE.MEETING_DISCUSS || !m) return { ok: false, reason: 'phase' };
+  const p = game.getPlayer(playerId);
+  if (!p || !p.connected) return { ok: false, reason: 'noPlayer' };
+  if (!p.alive) return { ok: false, reason: 'dead' };
+  if (on) m.skipDiscuss.add(playerId); else m.skipDiscuss.delete(playerId);
+  emitDiscussSkip(game);
+  checkDiscussSkip(game);
+  return { ok: true };
+}
+
+export function emitDiscussSkip(game) {
+  const m = game.meeting;
+  if (!m) return;
+  const ids = [...m.skipDiscuss].filter((id) => game.getPlayer(id)?.alive);
+  game.emit('discussSkip', { ids, needed: discussSkipNeeded(game) });
+}
+
+/** 조건을 만족하면 바로 MEETING_VOTE (퇴장으로 필요한 수가 줄었을 때도 부른다) */
+export function checkDiscussSkip(game) {
+  if (game.phase !== PHASE.MEETING_DISCUSS || !game.meeting) return false;
+  if (discussSkipCount(game) < discussSkipNeeded(game)) return false;
+  game.transition(PHASE.MEETING_VOTE);
+  return true;
 }
 
 /** 산 사람(연결 중) 전원이 투표했으면 VOTE_EARLY_END_MS 뒤 결과로 (한 번만) */

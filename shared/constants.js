@@ -25,6 +25,7 @@ export const C2S = Object.freeze({
   REPORT: 'report', // {} — 근처 시체 신고 (긴급 쿨타임 무관)
   EMERGENCY: 'emergency', // {} — 허브 긴급 버튼 (공용 쿨타임)
   VOTE: 'vote', // { target: playerId | 'skip' } — 투표(한 번, 변경 불가)
+  SKIP_DISCUSS: 'skipDiscuss', // { on: boolean } — 토론 건너뛰기 요청/취소 (산 사람 - 1명이 누르면 바로 투표)
   VENT: 'vent', // { action: 'enter'|'move'|'exit', ventId? } — 벤트 (직업 canVent)
 });
 
@@ -49,6 +50,7 @@ export const S2C = Object.freeze({
   REPORT_DENIED: 'reportDenied', // { reason } — 요청자에게만
   MEETING_START: 'meetingStart', // { kind, callerId, bodyRoomId?, bodyRoomName?, players[{id,name,color,alive,mate?}], discussMs, voteMs, canVote } — 수신자별
   VOTE_STATUS: 'voteStatus', // { votedIds } — 누가 투표했는지만 (대상 비공개)
+  DISCUSS_SKIP: 'discussSkip', // { ids, needed } — 토론 건너뛰기를 누른 사람 · 필요한 수
   MEETING_RESULT: 'meetingResult', // { ejectedId, reason, tally{id|'skip':n}, voteMap?, ejectedRole?, roleHidden? }
   VENT_STATE: 'ventState', // { ventId|null, links:[{id,x,y}] } — 본인에게만
   VENT_DENIED: 'ventDenied', // { action, reason }

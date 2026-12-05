@@ -516,3 +516,5 @@ kbd { font-family: inherit; font-size: 0.9em; font-weight: var(--fw-semi); color
 .setting-section.is-citizen { color: var(--crew); }
 .setting-section-note { color: var(--text-3); font-weight: var(--fw-regular); font-size: var(--fs-12); }
 .setting-section-note.is-warn { color: var(--warn); }
+.mcard-skip { color: var(--accent); }
+#discuss-skip.is-on { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }

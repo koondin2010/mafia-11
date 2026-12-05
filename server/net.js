@@ -26,6 +26,7 @@ export const MESSAGE_SCHEMA = Object.freeze({
   [C2S.REPORT]: {},
   [C2S.EMERGENCY]: {},
   [C2S.VOTE]: { target: 'string' },
+  [C2S.SKIP_DISCUSS]: { on: 'boolean' },
   [C2S.VENT]: { action: 'string', 'ventId?': 'string' },
 });
 

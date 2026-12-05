@@ -33,8 +33,9 @@ export function init(c) {
     const input = $('meeting-chat-input');
     const text = input.value.trim();
     if (!text) return;
-    if (ctx.send(C2S.CHAT, { text: text.slice(0, LIMITS.CHAT_MAX) })) input.value = '';
+    if (ctx.send(C2S.CHAT, { text: text.slice(0, LIMITS.CHAT_MAX) })) { input.value = ''; sfx('send'); }
   });
+  $('discuss-skip').addEventListener('click', toggleDiscussSkip);
   $('vote-skip').addEventListener('click', () => select('skip'));
   $('vote-confirm').addEventListener('click', confirmVote);
   // 회의 중 키 입력이 게임 이동으로 새지 않도록 (input 포커스 시)
@@ -54,6 +55,9 @@ export function onStart(c, msg) {
     usedAbilities: new Set(),
     abilityUses: { ...(c.state.selfUses ?? {}) },
     meAlive: !!meIn?.alive,
+    skipIds: new Set(), // 토론 건너뛰기를 누른 사람
+    skipNeeded: msg.skipNeeded ?? Math.max(1, msg.players.filter((p) => p.alive).length - 1),
+    lastPhase: null,
     // meetingStart는 phaseChange보다 먼저 도착한다. 회의 페이즈를 한 번 본 뒤에만 "회의 끝"으로 닫는다
     sawPhase: inMeeting(c.state.phase),
   };
@@ -145,6 +149,29 @@ export function onAbilityDenied(_c, msg) {
   return true;
 }
 
+/** 서버: 토론 건너뛰기 현황 { ids, needed } */
+export function onDiscussSkip(_c, msg) {
+  if (!m) return;
+  const before = m.skipIds.size;
+  m.skipIds = new Set(msg.ids ?? []);
+  m.skipNeeded = msg.needed ?? m.skipNeeded;
+  if (m.skipIds.size > before && !m.skipIds.has(ctx.state.you)) sfx('skipIn');
+  else if (m.skipIds.size > before && m.skipIds.size >= m.skipNeeded) sfx('skipIn');
+  renderCards();
+  renderFoot();
+}
+
+function toggleDiscussSkip() {
+  if (!m || !m.meAlive || ctx.state.phase !== PHASE.MEETING_DISCUSS) return;
+  const on = !m.skipIds.has(ctx.state.you);
+  if (!ctx.send(C2S.SKIP_DISCUSS, { on })) return;
+  // 서버 응답(discussSkip) 전에 바로 반영 — 서버가 진실이고 곧 덮어쓴다
+  if (on) m.skipIds.add(ctx.state.you); else m.skipIds.delete(ctx.state.you);
+  sfx(on ? 'skipReq' : 'skipCancel');
+  renderCards();
+  renderFoot();
+}
+
 /** 페이즈 변화마다 game.render가 부른다 */
 export function sync(c) {
   ctx = c;
@@ -157,6 +184,11 @@ export function sync(c) {
   }
   if (!m) return;
   m.sawPhase = true;
+  if (phase !== m.lastPhase) {
+    if (phase === PHASE.MEETING_VOTE && m.lastPhase !== null) sfx('voteStart'); // 투표 시작 (토론 시간 종료 또는 건너뛰기)
+    if (phase === PHASE.MEETING_VOTE && m.lastPhase === null && m.discussMs === 0) sfx('voteStart');
+    m.lastPhase = phase;
+  }
   $('meeting-panel').dataset.phase = phase;
   renderCards();
   renderFoot();
@@ -184,7 +216,7 @@ function canVoteNow() {
 function select(target) {
   if (!canVoteNow()) return;
   m.selected = m.selected === target ? null : target;
-  sfx('click');
+  sfx(m.selected ? 'select' : 'unselect');
   renderCards();
   renderFoot();
 }
@@ -203,7 +235,7 @@ function useMeetingAbility(a, targetId) {
   if (!m || m.usedAbilities.has(a.id)) return;
   m.usedAbilities.add(a.id);
   ctx.send(C2S.USE_ABILITY, { id: a.id, targetId });
-  sfx('click');
+  sfx('ability');
   renderCards();
 }
 
@@ -249,12 +281,15 @@ function renderCards() {
     const badges = el('div', { class: 'mcard-badges' });
     if (m.voted.has(p.id) && !r) badges.append(el('span', { class: 'mcard-voted', 'aria-label': '투표함' }));
     if (p.id === m.callerId) badges.append(el('span', { class: 'mcard-caller', title: '소집자' }));
-    for (const b of badges.children) b.innerHTML = iconSvg(b.classList.contains('mcard-voted') ? 'check' : (m.kind === 'report' ? 'report' : 'alarm'));
+    if (phase === PHASE.MEETING_DISCUSS && m.skipIds.has(p.id)) badges.append(el('span', { class: 'mcard-skip', title: '토론 건너뛰기' }));
+    for (const b of badges.children) {
+      b.innerHTML = iconSvg(b.classList.contains('mcard-voted') ? 'check' : b.classList.contains('mcard-skip') ? 'skip' : (m.kind === 'report' ? 'report' : 'alarm'));
+    }
     const abilityBtns = p.alive && !isYou ? abilities.map((a) => {
       const left = a.uses === null || a.uses === undefined ? Infinity : (m.abilityUses?.[a.id] ?? a.uses);
       const used = m.usedAbilities.has(a.id) || left <= 0;
       return el('button', {
-        type: 'button', class: 'btn btn-secondary btn-sm mcard-ability', disabled: used,
+        type: 'button', class: 'btn btn-secondary btn-sm mcard-ability', disabled: used, 'data-quiet': true,
         onclick: (e) => { e.stopPropagation(); useMeetingAbility(a, p.id); },
       }, a.label);
     }) : [];
@@ -293,10 +328,20 @@ function renderFoot() {
   let text = '';
   if (!m.meAlive) text = '유령은 투표할 수 없어요 · 유령끼리만 대화할 수 있어요';
   else if (m.result) text = '';
-  else if (phase === PHASE.MEETING_DISCUSS) text = '토론 시간이에요. 곧 투표가 시작됩니다';
+  else if (phase === PHASE.MEETING_DISCUSS) text = m.skipIds.has(ctx.state.you) ? `토론 건너뛰기 ${m.skipIds.size}/${m.skipNeeded} · ${m.skipNeeded}명이 모이면 바로 투표로 넘어가요` : `토론 시간이에요 · ${m.skipNeeded}명이 건너뛰기를 누르면 바로 투표`;
   else if (m.myVote) text = m.myVote === 'skip' ? '건너뛰기에 투표했어요' : `${m.players.find((p) => p.id === m.myVote)?.name ?? ''}에게 투표했어요`;
   else if (phase === PHASE.MEETING_VOTE) text = m.selected ? '확정하면 바꿀 수 없어요' : '의심되는 사람을 고르거나 건너뛰세요';
   hint.textContent = text;
+  const ds = $('discuss-skip');
+  const discussing = phase === PHASE.MEETING_DISCUSS && m.meAlive && !m.result;
+  show(ds, discussing);
+  if (discussing) {
+    const mine = m.skipIds.has(ctx.state.you);
+    ds.classList.toggle('is-on', mine);
+    ds.setAttribute('aria-pressed', String(mine));
+    const txt = `${mine ? '건너뛰기 취소' : '토론 건너뛰기'} ${m.skipIds.size}/${m.skipNeeded}`;
+    if (ds.textContent !== txt) ds.textContent = txt;
+  }
   const label = { [PHASE.MEETING_DISCUSS]: '토론', [PHASE.MEETING_VOTE]: '투표', [PHASE.MEETING_RESULT]: '결과' }[phase] ?? '';
   $('meeting-phase').textContent = label;
 }

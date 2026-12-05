@@ -2,6 +2,7 @@
 // 왼쪽: 미션 이름·설명·"단계 1/2", 오른쪽: 미니게임. 닫기 버튼 · Esc = 취소. 판정은 서버.
 import { $, show } from './dom.js';
 import { getMinigame } from './minigames/index.js';
+import { sfx } from './sound.js';
 
 const SUCCESS_MS = 400; // 성공 표시 후 닫기까지
 const TOO_FAST_RETRY_MS = 250; // 서버 최소 시간 전이면 같은 답을 잠시 뒤 다시 보낸다
@@ -29,6 +30,7 @@ export function createMissionModal({ onSubmit, onCancel }) {
   function cancel() {
     if (!open) return;
     const succeeded = panel.classList.contains('is-success');
+    if (!succeeded) sfx('modalClose');
     teardown();
     if (!succeeded) onCancel();
   }
@@ -52,6 +54,7 @@ export function createMissionModal({ onSubmit, onCancel }) {
       $('mission-status').textContent = '';
       open = true;
       retries = 0;
+      sfx('modalOpen');
       show(root, true);
       const start = performance.now();
       game = mg.mount(body, msg.puzzle, {

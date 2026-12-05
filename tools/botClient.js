@@ -146,6 +146,7 @@ function startBot(i, { host = false, onRoom } = {}) {
       case S2C.MEETING_START:
         meetingPlayers = m.players;
         inSession = false;
+        if (meetingsMode && alive && Math.random() < 0.7) setTimeout(() => phase === PHASE.MEETING_DISCUSS && send(C2S.SKIP_DISCUSS, { on: true }), 500 + Math.random() * 2500); // 토론 건너뛰기
         if (meetingsMode && alive && Math.random() < 0.4) setTimeout(() => send(C2S.CHAT, { text: BOT_LINES[Math.floor(Math.random() * BOT_LINES.length)] }), 300 + Math.random() * 1500);
         break;
       case S2C.MEETING_RESULT:

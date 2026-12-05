@@ -1,6 +1,6 @@
 // 사용자 환경설정(localStorage). 게임 규칙이 아니라 이 기기에서의 표시 방식만 담는다.
 const KEY = 'mafia11.prefs';
-const DEFAULTS = { lowSpec: false, minimap: true, rotate: false, muted: false };
+const DEFAULTS = { lowSpec: false, minimap: true, rotate: false, muted: false, music: true };
 let prefs = { ...DEFAULTS };
 try { prefs = { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') }; } catch { /* 손상된 값 무시 */ }
 const listeners = new Set();

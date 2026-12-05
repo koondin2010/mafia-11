@@ -57,6 +57,7 @@ let ventArrowKey = '';
 let ventKeyLatch = false; // 벤트 안에서 방향키: 한 번 누를 때 한 번만 이동
 let pendingVent = 0;
 let shake = { until: 0, mag: 0 };
+let lastVent = null, lastVentChange = -1e9, lastFoot = 0;
 
 /* ───── 캔버스 크기 ───── */
 
@@ -129,7 +130,7 @@ function useAction() {
     ctx.sendQuiet(C2S.MISSION_START, { missionId: nearTarget.missionId });
     return;
   }
-  if (nearTarget.kind === 'emergency') { ctx.sendQuiet(C2S.EMERGENCY, {}); return; }
+  if (nearTarget.kind === 'emergency') { sfx('press'); ctx.sendQuiet(C2S.EMERGENCY, {}); return; }
   if (nearTarget.kind === 'vent' || nearTarget.kind === 'ventExit') {
     const now = performance.now();
     if (now - pendingVent < 300) return;
@@ -303,11 +304,13 @@ function useAbility(a) {
   if (cooldownLeft(world, a.id, performance.now()) > 0) return;
   const target = abilityTargets.get(a.id);
   if (!target) return;
+  sfx('ability');
   ctx.sendQuiet(C2S.USE_ABILITY, { id: a.id, targetId: target.id });
 }
 
 function report() {
   if (ctx.state.phase !== PHASE.PLAYING || !world?.alive || !nearBody || world.vent || modal?.isOpen()) return;
+  sfx('press');
   ctx.sendQuiet(C2S.REPORT, {});
 }
 
@@ -399,6 +402,13 @@ function frame(t) {
   for (const s of pendingSnaps) applySnapshot(world, s, now, moveSpeed);
   pendingSnaps.length = 0;
   state.selfUses = world.uses; // 회의 화면의 능력 버튼이 남은 횟수를 본다
+  // 내 벤트 출입·이동 소리
+  if (world.vent !== lastVent) {
+    if (state.phase === PHASE.PLAYING && world.alive) sfx(!lastVent ? 'ventIn' : world.vent ? 'ventMove' : 'ventOut');
+    lastVent = world.vent;
+    lastVentChange = now;
+  }
+
 
   // 입력 → 전송 + 예측
   const mapOpen = hud.isOverlayOpen('map-overlay');
@@ -443,7 +453,8 @@ function frame(t) {
   // 벤트 열림 연출
   world.ventFx = world.ventFx.filter((f) => now - f.at < VENT_FX_MS);
   for (const f of world.ventFx) {
-    if (f.fresh) { f.fresh = false; if (now - f.at < 250) sfx('vent'); }
+    // 남의 벤트 출입 소리 (내 출입은 아래 내 벤트 상태 변화에서 따로 낸다)
+    if (f.fresh) { f.fresh = false; if (now - f.at < 250 && now - lastVentChange > 700) sfx('vent'); }
     drawVentFx(g, f.x, f.y, ts, (now - f.at) / VENT_FX_MS, C);
   }
 
@@ -496,7 +507,11 @@ function frame(t) {
   // HUD
   const room = roomAt(world.map, selfX, selfY);
   hud.setRoomLabel(room ? room.name : '복도');
+  const prevKind = nearTarget?.kind ?? null;
   nearTarget = findNearTarget();
+  if (nearTarget && nearTarget.kind !== prevKind && nearTarget.kind !== 'ventExit') sfx('prompt'); // 상호작용 가능 알림
+  // 발소리 (살아 있고 걸을 때만, 유령은 소리 없음)
+  if (playing && world.alive && !world.vent && world.moving && now - lastFoot > 290) { lastFoot = now; sfx('foot'); }
   hud.setPrompt(cam, nearTarget);
   nearBody = findNearBody();
   const rep = $('act-report');
@@ -660,12 +675,11 @@ export function init(c) {
   });
   $('mission-list-toggle').addEventListener('click', () => { listCollapsed = !listCollapsed; renderMissionList(); });
   $('act-report').addEventListener('click', report);
-  // 버튼 클릭음 (게임 화면 공용)
-  document.getElementById('screen-game').addEventListener('click', (e) => { if (e.target.closest?.('.act-btn, .icon-btn')) sfx('click'); });
 }
 
 export async function enter() {
   running = true;
+  lastVent = null;
   hud.resetHud();
   cam = createCamera();
   pendingSnaps = [];

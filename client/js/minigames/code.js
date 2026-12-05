@@ -2,6 +2,7 @@
 // 숫자패드(터치) + 키보드 숫자/Backspace/Enter. 오답이면 흔들리고 입력만 지운다(코드는 그대로, 가려졌으면 잠깐 다시 보여 줌).
 import { el } from '../dom.js';
 import { iconSvg } from '../icons.js';
+import { sfx } from '../sound.js';
 
 export default {
   id: 'code',
@@ -16,10 +17,10 @@ export default {
     let typed = '', busy = false, hideTimer = 0;
 
     const paint = () => inCells.forEach((c, i) => { c.textContent = typed[i] ?? ''; c.classList.toggle('is-next', i === typed.length); });
-    const type = (d) => { if (busy || typed.length >= len) return; typed += d; paint(); };
-    const back = () => { if (busy) return; typed = typed.slice(0, -1); paint(); };
+    const type = (d) => { if (busy || typed.length >= len) return; typed += d; sfx('key'); paint(); };
+    const back = () => { if (busy) return; typed = typed.slice(0, -1); sfx('keyBack'); paint(); };
     const submit = () => {
-      if (busy || typed.length !== len) { entry.classList.remove('is-shake'); void entry.offsetWidth; entry.classList.add('is-shake'); return; }
+      if (busy || typed.length !== len) { sfx('codeBad'); entry.classList.remove('is-shake'); void entry.offsetWidth; entry.classList.add('is-shake'); return; }
       busy = true;
       api.submit({ code: typed });
     };
@@ -55,6 +56,7 @@ export default {
         busy = false;
         if (reason === 'tooFast') return;
         typed = '';
+        sfx('codeBad');
         paint();
         entry.classList.remove('is-shake'); void entry.offsetWidth; entry.classList.add('is-shake');
         if (puzzle.hideAfterMs) hideLater();

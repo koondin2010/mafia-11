@@ -1,6 +1,7 @@
 // hold — 누르고 있는 동안 탱크 압력이 차오르고, 떼면 천천히 빠진다. 가득 차면 { held: true }.
 // 마우스/터치(버튼 길게 누르기) + 키보드 Space.
 import { el } from '../dom.js';
+import { sfx } from '../sound.js';
 
 const DECAY = 0.35; // 손을 뗐을 때 빠지는 속도(차는 속도 대비)
 
@@ -15,7 +16,7 @@ export default {
       el('div', { class: 'mg-tank' }, fill, el('div', { class: 'mg-tank-marks' })),
       el('div', { class: 'mg-hold-side' }, pct, btn, el('p', { class: 'hint' }, '손을 떼면 압력이 천천히 빠져요 · Space 키도 됩니다'))));
 
-    let held = false, v = 0, last = api.now(), raf = 0, sent = false, alive = true;
+    let held = false, v = 0, last = api.now(), raf = 0, sent = false, alive = true, lastTickV = 0;
     const press = (e) => {
       held = true; btn.classList.add('is-held');
       if (e?.pointerId !== undefined) { btn.setPointerCapture?.(e.pointerId); e.preventDefault(); }
@@ -39,6 +40,8 @@ export default {
       if (!sent) v = Math.min(1, Math.max(0, v + (held ? dt / dur : (-dt / dur) * DECAY)));
       fill.style.height = `${(v * 100).toFixed(1)}%`;
       pct.textContent = `${Math.floor(v * 100)}%`;
+      if (held && !sent && v - lastTickV >= 0.08) { lastTickV = v; sfx('holdTick'); } // 압력이 차는 소리
+      if (!held) lastTickV = Math.min(lastTickV, v);
       if (v >= 1 && !sent) { sent = true; btn.disabled = true; api.submit({ held: true }); }
     };
     raf = requestAnimationFrame(loop);

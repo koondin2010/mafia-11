@@ -477,3 +477,50 @@ test('회귀: 스폰 지점은 모두 서로 다르고 통과 가능한 칸', ()
   const pts = game.playerList().map((p) => `${p.x.toFixed(2)},${p.y.toFixed(2)}`);
   assert.equal(new Set(pts).size, pts.length);
 });
+
+/* ───────── 토론 건너뛰기 ───────── */
+
+test('토론 건너뛰기: 산 사람 - 1명이 누르면 바로 투표 · 취소 가능 · 유령/투표 중 불가', () => {
+  const { game, list, events } = playing({ n: 6, settings: { emergencyInitialCooldown: 0 } });
+  game.on('discussSkip', (d) => events.push({ ev: 'discussSkip', ...d }));
+  list[5].alive = false; // 산 사람 5명 → 4명 필요
+  const e = game.map.emergency;
+  put(list[0], e.x - 2.5, e.y);
+  game.emergencyButton(list[0].id);
+  assert.equal(game.phase, PHASE.MEETING_DISCUSS);
+  assert.equal(game.skipDiscuss(list[5].id, true).reason, 'dead');
+  for (const p of list.slice(0, 3)) assert.equal(game.skipDiscuss(p.id, true).ok, true);
+  assert.equal(game.phase, PHASE.MEETING_DISCUSS);
+  const last = events.filter((x) => x.ev === 'discussSkip').at(-1);
+  assert.deepEqual([last.ids.length, last.needed], [3, 4]);
+  // 취소했다가 다시
+  game.skipDiscuss(list[2].id, false);
+  assert.equal(events.filter((x) => x.ev === 'discussSkip').at(-1).ids.length, 2);
+  game.skipDiscuss(list[2].id, true);
+  game.skipDiscuss(list[3].id, true);
+  assert.equal(game.phase, PHASE.MEETING_VOTE);
+  assert.equal(game.skipDiscuss(list[4].id, true).reason, 'phase');
+  // 투표 시간은 처음부터 온전히
+  assert.equal(game.timer.endsAt - game.now(), game.settings.voteTime * 1000);
+});
+
+test('토론 건너뛰기: 누르지 않은 사람이 나가 필요한 수가 줄면 바로 투표', () => {
+  const { game, list } = playing({ n: 5, settings: { emergencyInitialCooldown: 0 } });
+  const e = game.map.emergency;
+  put(list[0], e.x - 2.5, e.y);
+  game.emergencyButton(list[0].id); // 5명 → 4명 필요
+  for (const p of list.slice(0, 3)) game.skipDiscuss(p.id, true);
+  assert.equal(game.phase, PHASE.MEETING_DISCUSS);
+  game.removePlayer(list[4].id); // 4명 → 3명 필요
+  assert.equal(game.phase, PHASE.MEETING_VOTE);
+});
+
+test('로비: skipDiscuss → 모두에게 discussSkip, meetingStart에 skipNeeded', () => {
+  const { lobby, game, clients } = lobbyMeeting(5);
+  const e = game.map.emergency;
+  put(game.getPlayer(clients[0].id), e.x - 2.5, e.y);
+  lobby.handle(clients[0], { t: 'emergency' });
+  assert.equal(clients[1].last(S2C.MEETING_START).skipNeeded, 4);
+  lobby.handle(clients[1], { t: 'skipDiscuss', on: true });
+  assert.deepEqual(clients[3].last(S2C.DISCUSS_SKIP), { t: S2C.DISCUSS_SKIP, ids: [clients[1].id], needed: 4 });
+});

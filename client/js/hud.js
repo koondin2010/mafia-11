@@ -76,6 +76,9 @@ export function initHud({ onMapToggle, onLowSpec, onBack, onDebug }) {
   low.addEventListener('change', () => { setPref('lowSpec', low.checked); onLowSpec(); });
   mini.addEventListener('change', () => { setPref('minimap', mini.checked); show($('minimap'), mini.checked); });
   rot.addEventListener('change', () => setForceRotate(rot.checked));
+  const music = $('pref-music');
+  music.checked = getPref('music') !== false;
+  music.addEventListener('change', () => setPref('music', music.checked));
 
   const mute = $('btn-mute');
   const syncMute = () => { setIcon(mute, getPref('muted') ? 'mute' : 'sound'); mute.setAttribute('aria-label', getPref('muted') ? '소리 켜기' : '음소거'); };

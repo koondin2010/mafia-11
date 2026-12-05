@@ -4,6 +4,7 @@ import { themeSummary } from '/shared/theme.js';
 import { $, el, show } from '../dom.js';
 import { characterCanvas, colorHex } from '../render/character.js';
 import { iconSvg } from '../icons.js';
+import { sfx } from '../sound.js';
 
 const rows = {}; // 설정 key → { row, render(value, editable) }
 let activeGroup = SETTINGS_GROUPS[0].id;
@@ -210,6 +211,7 @@ export function init(ctx) {
   $('btn-ready').addEventListener('click', () => {
     const me = ctx.state.room?.players.find((p) => p.id === ctx.state.you);
     ctx.send(C2S.SET_READY, { ready: !me?.ready });
+    sfx('ready');
   });
   $('btn-start').addEventListener('click', () => ctx.send(C2S.START_GAME));
   $('btn-leave').addEventListener('click', () => ctx.send(C2S.LEAVE_ROOM));
@@ -223,7 +225,7 @@ export function init(ctx) {
     if (!text) return;
     if (Date.now() - lastChatSent < LIMITS.CHAT_INTERVAL_MS) { ctx.toast('채팅은 1초에 한 번 보낼 수 있어요'); return; }
     lastChatSent = Date.now();
-    if (ctx.send(C2S.CHAT, { text: text.slice(0, LIMITS.CHAT_MAX) })) input.value = '';
+    if (ctx.send(C2S.CHAT, { text: text.slice(0, LIMITS.CHAT_MAX) })) { input.value = ''; sfx('send'); }
   });
 }
 

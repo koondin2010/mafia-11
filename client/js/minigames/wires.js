@@ -2,6 +2,7 @@
 // 맞으면 선이 남고, 틀리면 선이 사라진다. 다 이으면 { pairs: [[왼쪽, 오른쪽], ...] }.
 // 끌기 대신 탭-탭(왼쪽 누르고 → 오른쪽 누르기)도 된다. ★ 좌표는 orientation.js(toLocalPoint/localRect)를 거친다.
 import { toLocalPoint, localRect } from '../orientation.js';
+import { sfx } from '../sound.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 // 색약 대비: 색마다 기호가 다르다 (24×24 기준)
@@ -75,10 +76,12 @@ export default {
       if (j === null || links.has(i) || [...links.values()].includes(j)) { redraw(); return; }
       if (right[j] === i) {
         links.set(i, j);
+        sfx('wireOk');
         redraw();
         if (links.size === n && !sent) { sent = true; api.submit({ pairs: [...links.entries()] }); }
       } else {
         redraw();
+        sfx('wireBad');
         const bad = line(center(lefts[i], 'l'), center(rights[j], 'r'), wireColor(i), 'is-wrong');
         rights[j].classList.add('is-wrong');
         setTimeout(() => { bad.remove(); rights[j].classList.remove('is-wrong'); }, 260);
@@ -101,6 +104,7 @@ export default {
       board.setPointerCapture?.(e.pointerId);
       const q = local(e);
       drag = { i, pointerId: e.pointerId, x: q.x, y: q.y, moved: false, sx: q.x, sy: q.y };
+      sfx('wireGrab');
       redraw();
     }));
     rights.forEach((p, j) => p.addEventListener('click', () => {

@@ -20,7 +20,7 @@ import { initEmergency, onMeetingEnded, canCallEmergency, canReportBody, emergen
 import { checkWin, countAliveByCamp, countTotalByCamp } from './systems/winCheck.js';
 import { initAbilityCooldowns, useAbility, cooldownRemaining, resetAbilityCooldowns, usesLeft } from './systems/abilities.js';
 import { performKill, clearBodies } from './systems/kill.js';
-import { reportBody, callEmergency, beginMeeting, castVote, checkAllVoted, resolveMeeting, publicResult } from './systems/meeting.js';
+import { reportBody, callEmergency, beginMeeting, castVote, checkAllVoted, resolveMeeting, publicResult, requestSkipDiscuss, checkDiscussSkip, emitDiscussSkip } from './systems/meeting.js';
 import { ventAction, exitAllVents, pruneVentFx } from './systems/vents.js';
 import { checkGameEnd } from './systems/gameEnd.js';
 import {
@@ -283,6 +283,11 @@ export class Game extends EventEmitter {
     return castVote(this, playerId, target);
   }
 
+  /** C→S skipDiscuss */
+  skipDiscuss(playerId, on) {
+    return requestSkipDiscuss(this, playerId, on);
+  }
+
   /** C→S vent */
   vent(playerId, msg) {
     return ventAction(this, playerId, msg);
@@ -455,6 +460,7 @@ export class Game extends EventEmitter {
     // TODO(6단계): 재접속 유예
     if (checkGameEnd(this)) return;
     checkAllVoted(this); // 회의 중이면: 남은 산 사람이 다 투표했는지 (끊긴 사람 때문에 멈추지 않게)
+    if (this.phase === PHASE.MEETING_DISCUSS) { emitDiscussSkip(this); checkDiscussSkip(this); } // 필요한 수가 줄었을 수 있다
   }
 
   dispose() {
@@ -470,6 +476,7 @@ export class Game extends EventEmitter {
     this.removeAllListeners('meetingStart');
     this.removeAllListeners('voteStatus');
     this.removeAllListeners('meetingResult');
+    this.removeAllListeners('discussSkip');
     this.pendingActions.length = 0;
   }
 }

@@ -84,7 +84,7 @@
             <div class="color-picker" id="color-picker" role="radiogroup" aria-label="내 색상"></div>
             <div class="room-actions">
               <p id="start-hint" class="hint"></p>
-              <button id="btn-ready" class="btn btn-secondary">준비</button>
+              <button id="btn-ready" class="btn btn-secondary" data-quiet>준비</button>
               <button id="btn-start" class="btn btn-primary hidden">게임 시작</button>
             </div>
           </div>
@@ -102,7 +102,7 @@
             <ul id="chat-log" class="chat-log" aria-live="polite"></ul>
             <form id="chat-form" class="chat-form">
               <input id="chat-input" class="input" type="text" maxlength="100" autocomplete="off" placeholder="메시지 (최대 100자)" />
-              <button class="btn btn-secondary btn-sm" type="submit">전송</button>
+              <button class="btn btn-secondary btn-sm" type="submit" data-quiet>전송</button>
             </form>
           </div>
         </div>
@@ -195,6 +195,7 @@
           <label class="toggle"><input type="checkbox" id="pref-lowspec" /><span>저사양 모드</span><small>시야 계산·화질을 낮춰 프레임을 올립니다</small></label>
           <label class="toggle"><input type="checkbox" id="pref-minimap" /><span>미니맵 표시</span></label>
           <label class="toggle"><input type="checkbox" id="pref-rotate" /><span>세로 화면에서 가로로 보기</span></label>
+          <label class="toggle"><input type="checkbox" id="pref-music" /><span>배경 음악</span><small>투표 중에는 멈춥니다 · 음소거하면 함께 꺼집니다</small></label>
           <p class="hint" id="fps-line"></p>
           <div class="menu-actions">
             <button id="btn-back" class="btn btn-secondary">대기실로 돌아가기</button>
@@ -225,7 +226,7 @@
             <p class="hint mission-esc">닫기: Esc</p>
           </div>
           <div id="mission-body" class="mission-body"></div>
-          <button class="icon-btn mission-close" id="btn-mission-close" aria-label="미션 닫기 (Esc)" data-icon="close"></button>
+          <button class="icon-btn mission-close" id="btn-mission-close" aria-label="미션 닫기 (Esc)" data-icon="close" data-quiet></button>
         </div>
       </div>
 
@@ -260,14 +261,15 @@
               <ul id="meeting-chat-list" class="meeting-chat-list" aria-live="polite"></ul>
               <form id="meeting-chat-form" class="meeting-chat-form" autocomplete="off">
                 <input id="meeting-chat-input" class="input" maxlength="100" placeholder="메시지" aria-label="회의 채팅" />
-                <button class="btn btn-secondary btn-sm" type="submit">보내기</button>
+                <button class="btn btn-secondary btn-sm" type="submit" data-quiet>보내기</button>
               </form>
             </aside>
           </div>
           <footer class="meeting-foot">
             <p id="meeting-hint" class="meeting-hint"></p>
-            <button id="vote-skip" type="button" class="btn btn-secondary hidden">건너뛰기</button>
-            <button id="vote-confirm" type="button" class="btn btn-primary hidden" disabled>투표</button>
+            <button id="discuss-skip" type="button" class="btn btn-secondary hidden" aria-pressed="false" data-quiet>토론 건너뛰기</button>
+            <button id="vote-skip" type="button" class="btn btn-secondary hidden" data-quiet>건너뛰기</button>
+            <button id="vote-confirm" type="button" class="btn btn-primary hidden" disabled data-quiet>투표</button>
           </footer>
         </div>
         <div id="meeting-result" class="meeting-result hidden" aria-live="assertive">

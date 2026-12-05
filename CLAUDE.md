@@ -15,7 +15,7 @@ node tools/botClient.js --room ABCD --count 6 [--url ws://localhost:3000/ws] [--
 node tools/botClient.js --create --count 7 --aggressive   # 브라우저 없이 봇끼리 방 생성→시작→끝까지 (마피아 봇은 쫓아가서 킬)
 node tools/botClient.js --create --count 7 --missions     # 시민 봇이 BFS로 스테이션까지 가서 미션을 풀어 시민 미션 승리까지 (마피아 봇은 가짜 미션 2개)
 node tools/botClient.js --create --count 7 --aggressive --missions   # 킬 + 미션이 섞인 게임이 끝까지 가는지
-node tools/botClient.js --create --count 7 --aggressive --missions --meetings   # + 보이는 시체 신고 · 회의에서 무작위 투표(가끔 건너뛰기)·채팅
+node tools/botClient.js --create --count 7 --aggressive --missions --meetings   # + 보이는 시체 신고 · 회의에서 토론 건너뛰기 요청(70%)·무작위 투표(가끔 건너뛰기)·채팅
 npm run soak         # 서버를 띄우고 7봇(--aggressive --missions --meetings) 게임 20판(4판씩 동시) — 전부 GAME_OVER에 도달해야 통과
 MAFIA_TIME_SCALE=5 npm start   # 개발 전용 시간 배속: 페이즈 타이머·능력/긴급 쿨타임을 5배 빠르게 (운영 모드에선 무시)
 NODE_ENV=production npm start   # 운영 모드 (디버그 패널/디버그 메시지 비활성)
@@ -106,6 +106,7 @@ mafia-11/
 │     ├─ minigames/     index.js(레지스트리) · hold.js · wires.js · code.js
 │     ├─ hud.js         방 이름·안내문·메뉴·토글
 │     ├─ sound.js       효과음(WebAudio 합성, 파일 없음) sfx(name) — 음소거 설정을 따른다
+│     ├─ music.js       배경 음악(WebAudio 실시간 연주) setMusic({active, mode})
 │     ├─ render/        character.js, playerRender.js, mapRender.js(청크), camera.js, fog.js, minimap.js, stars.js, palette.js
 │     └─ screens/       title.js, room.js, roleReveal.js, game.js, meeting.js(게임 화면 위 회의 오버레이)
 ├─ shared/              서버·클라 공용 ES 모듈
@@ -117,8 +118,8 @@ mafia-11/
 ```
 
 ### 메시지 흐름
-- C→S: `createRoom, joinRoom, leaveRoom, setSettings, setReady, setColor, chat, startGame, backToLobby, debug, input{seq,dx,dy}, useAbility{id,targetId?}, missionStart{missionId}, missionSubmit{answer}, missionCancel{}`
-- S→C: `welcome, roomState, settings, chatMsg, roleReveal, phaseChange, leftRoom, error{code,msg}, snap, abilityDenied{id,reason}(요청자만), youDied{}(본인만), gameOver{winner,reason,reasonText,players[{id,name,color,role,alive}]}, missionAssigned{list}·missionListUpdate{list}·missionPuzzle{missionId,stepIndex,type,puzzle}·missionResult{ok,reason?,closed?,stage?,missionId?,stepIndex?,missionDone?}`(전부 본인만)
+- C→S: `createRoom, joinRoom, leaveRoom, setSettings, setReady, setColor, chat, startGame, backToLobby, debug, input{seq,dx,dy}, useAbility{id,targetId?}, missionStart{missionId}, missionSubmit{answer}, missionCancel{}, report{}, emergency{}, vote{target}, skipDiscuss{on}, vent{action,ventId?}`
+- S→C: `welcome, roomState, settings, chatMsg, roleReveal, phaseChange, leftRoom, error{code,msg}, snap, abilityDenied{id,reason}(요청자만), youDied{}(본인만), gameOver{winner,reason,reasonText,players[{id,name,color,role,alive}]}, missionAssigned{list}·missionListUpdate{list}·missionPuzzle{missionId,stepIndex,type,puzzle}·missionResult{ok,reason?,closed?,stage?,missionId?,stepIndex?,missionDone?}`(전부 본인만), `meetingStart · voteStatus · discussSkip{ids,needed} · meetingResult · reportDenied · emergencyDenied · ventDenied · abilityResult`
 - HTTP: `GET /api/map/:id` → 직렬화된 맵(타일·방 룩업 문자열, 방, 오브젝트, `stations`). 스폰 좌표는 보내지 않는다. `GET /api/rooms` → 열린 방 목록.
 - 검증은 두 층이다. `net.js`가 모양(타입·필수 필드·크기)을 보고, `lobby.js`가 값의 범위·권한(방장)·페이즈를 본다.
 - **직업이 담긴 모든 전송은 `getVisibleRoleInfo`를 거친다.** 대상은 `roomState`(플레이어별로 따로 생성)와 `roleReveal`(동료 목록)이다. `phaseChange`에는 직업 정보를 넣지 않는다. GAME_OVER의 전원 공개도 `roomState` + `revealAll`로 처리한다.
@@ -178,6 +179,7 @@ PLAYING ──report / emergency──▶ MEETING_DISCUSS ──discussTime(0이
 - **동시 요청**: 서버는 단일 스레드라 먼저 처리된 요청이 회의를 열고, 나머지는 `phase`로 거부된다. 유령은 둘 다 못 한다.
 - **긴급 버튼 규칙**: 게임 시작 후 `emergencyInitialCooldown`, 회의(원인 무관)가 끝난 뒤 `emergencyCooldown` 동안 모두가 못 누른다. 사람별 횟수 제한 없음. 스냅샷 `emergencyRemainingMs`(공용 정보) → HUD 칩 "긴급 회의 N초 / 가능", 버튼 앞 안내에 남은 초.
 - **회의 시작** (`beginMeeting`, MEETING_DISCUSS 진입): 입력 큐 비움(이동 정지) · 벤트에서 꺼냄 · `cancelAllMissionSessions('meeting')`(클라는 토스트 없이 모달 닫음) · `snapshotProgressForMeeting` · `onMeetingStart` 훅 → 수신자별 `meetingStart {kind, callerId, callerName, bodyRoomId?/bodyRoomName?(showBodyRoom이고 신고일 때만), players[{id,name,color,alive,role?}], discussMs, voteMs, resultMs, anonymousVotes, canVote}`. `role`은 `getVisibleRoleInfo`를 거친 것만(자기 자신·마피아 동료·유령 공개 옵션).
+- **토론 건너뛰기**: `skipDiscuss {on}` — DISCUSS 중 · 산 사람만 · 켜고 끌 수 있음. 모두에게 `discussSkip {ids, needed}`(`meetingStart.skipNeeded`도 같은 값). `needed = max(1, 산 사람(연결 중) − 1)`이고, 요청한 산 사람(연결 중) 수가 needed 이상이 되면 즉시 MEETING_VOTE(투표 시간은 처음부터 전부). 누가 나가면 needed를 다시 계산해 바로 검사한다(`removePlayer`). `discussTime`이 0이면 DISCUSS가 없으니 해당 없음. 클라: 토론 중 하단 [토론 건너뛰기 n/m] 토글 + 카드에 건너뛰기 표시.
 - **투표**: `vote {target: playerId | 'skip'}` — VOTE 중 · 산 사람만 · 한 번(변경 불가) · 산 사람 대상(자기 자신 가능). 모두에게 `voteStatus {votedIds}`(누가 했는지만, 대상은 비공개). 거부는 요청자에게 `voteStatus {denied, votedIds}`. 산 사람(연결 중) 전원이 투표하면 2초 뒤 결과, 연결이 끊긴 사람은 기권으로 빠져 회의가 멈추지 않는다.
 - **집계** (`vote.js tallyVotes`, 순수): 직업 `voteWeight`(기본 1)로 가중. 단독 최다이고 건너뛰기보다 **많아야** 추방. 결과 `{ejectedId|null, reason: majority|tie|skip|none, tally, skip, voteMap}`. 미투표는 기권(집계 제외), 죽은 사람의 표/죽은 대상은 무시.
 - **결과** `meetingResult {ejectedId, reason, tally, skip, voteMap?, ejectedRole?{name,team} | roleHidden?}` — `anonymousVotes`면 voteMap 제거(득표 수만), `revealRoleOnEject`면 추방자 직업 이름·팀 공개. 추방은 시체 없는 사망(`killPlayer(..., {createBody:false, cause:'eject'})`) + `onDeath{cause:'eject'}` → `onVoteResolved` 훅. 승패는 결과를 보여 준 뒤 판정.
@@ -192,7 +194,8 @@ PLAYING ──report / emergency──▶ MEETING_DISCUSS ──discussTime(0이
 - **캐나다 거위**(`goose`, 시민): 킬로 직접 죽으면 죽인 사람이 즉시 그 시체를 신고한 것으로 회의가 열린다(`onDeath` → `game.afterAction(() => game.forceReport(killer, body))`). 추방으로 죽으면 아무 일 없음.
 - **기계공**(`mechanic`, 시민): `canVent: true`. **자경단**(`vigilante`, 시민): `처단`(Q) 게임당 1회(`uses: 1`), 팀 무관, 쿨타임·사거리는 킬 설정을 쓴다. 남은 횟수는 스냅샷 `self.uses` → 버튼 왼쪽 위 "N회".
 - **인원 설정**: 대기실 설정 "직업" 탭 = 마피아팀(마피아 수) / 시민팀(캐나다 거위·기계공·자경단 0~3명). 직업 정의의 `countSetting: 'roleGoose'`가 설정 키를 가리키고, 배정은 마피아 → 설정된 직업(앞에서부터, 자리가 모자라면 자름) → 남은 자리 일반 시민. 탭에 "지금 N명 기준 · 일반 시민 M명"을 보여 준다.
-- **효과음** (`client/js/sound.js`): 킬·사망·신고·긴급 사이렌·투표·표 들어옴·추방·무추방·미션 단계/완료·벤트·버튼·거부·승리/패배·채팅. 상단 스피커 버튼(음소거)을 따른다. 첫 입력 전에는 브라우저 정책상 소리가 나지 않는다. 킬 순간 화면이 짧게 흔들린다(저사양 모드 제외).
+- **효과음** (`client/js/sound.js`, 이름별 60ms 스로틀): 킬·사망·신고·긴급 사이렌·투표 시작/선택/해제/확정·표 들어옴·추방·무추방·토론 건너뛰기(요청/취소/다른 사람)·미션 모달 열기/닫기·미니게임(hold 압력 틱, wires 잡기/맞음/틀림, code 키/지우기/오답)·미션 단계/완료·벤트(내 들어가기/이동/나오기, 남의 출입)·능력·신고/긴급 버튼·상호작용 프롬프트·발소리·버튼 클릭(전역, `data-quiet`가 붙은 버튼은 자기 소리만)·준비·채팅 전송/수신·직업 공개·거부·승리/패배. 상단 스피커 버튼(음소거)을 따른다. 첫 입력 전에는 브라우저 정책상 소리가 나지 않는다.
+- **배경 음악** (`client/js/music.js`, 파일 없이 WebAudio 실시간 연주, A단조 4마디 96 BPM): `main.js route()`가 페이즈마다 `setMusic` — PLAYING은 `play`(베이스 펄스·아르페지오·하이햇), DISCUSS·RESULT는 `meeting`(낮고 조용하게), **VOTE·대기실·직업 공개·GAME_OVER·첫 화면에서는 페이드아웃 후 정지**. 음소거, 설정 메뉴 "배경 음악" 끔(prefs `music`), 탭 숨김이면 소리 없음. 킬 순간 화면이 짧게 흔들린다(저사양 모드 제외).
 
 ## 4. 맵 편집 / 추가
 - 맵 데이터는 **타일 단위**, 물리는 px(1타일 = `WORLD.TILE` 32px). 타일 코드: `0` 우주(빈칸) `1` 벽 `2` 방 바닥 `3` 복도 `4` 소품. 이동은 2·3만 가능, 시야는 0·1만 막는다(소품 너머는 보임).

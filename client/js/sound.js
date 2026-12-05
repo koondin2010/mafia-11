@@ -1,7 +1,6 @@
 // 효과음 — 파일 없이 WebAudio로 합성한다. 음소거 설정(prefs 'muted')을 따른다.
 // 브라우저 정책상 첫 사용자 입력 전에는 소리가 나지 않으므로, 첫 클릭/키 입력에서 컨텍스트를 연다.
-//   sfx('kill' | 'death' | 'report' | 'alarm' | 'vote' | 'voteIn' | 'eject' | 'noEject' | 'mission' | 'step'
-//       | 'vent' | 'click' | 'deny' | 'win' | 'lose' | 'tick' | 'chat')
+// 이름 목록은 아래 SOUNDS 객체. 배경 음악은 music.js(같은 오디오 출력을 쓴다).
 import { getPref } from './prefs.js';
 
 let ac = null;
@@ -20,9 +19,22 @@ function ctx() {
   return ac;
 }
 
+/** music.js용: 열린 오디오 컨텍스트와 마스터 출력 (아직 첫 입력 전이면 null) */
+export function audioOut() {
+  const a = ctx();
+  return a ? { ac: a, master } : null;
+}
+
+const unlockListeners = new Set();
+export function onAudioUnlock(fn) { unlockListeners.add(fn); }
+
+let unlocked = false;
+const fireUnlock = () => { if (unlocked) return; unlocked = true; for (const fn of unlockListeners) fn(); };
 function unlock() {
   const a = ctx();
-  if (a && a.state === 'suspended') a.resume().catch(() => {});
+  if (!a) return;
+  if (a.state === 'suspended') a.resume().then(fireUnlock).catch(() => {});
+  else if (a.state === 'running') fireUnlock();
 }
 for (const ev of ['pointerdown', 'keydown', 'touchstart']) window.addEventListener(ev, unlock, { capture: true, passive: true });
 
@@ -98,6 +110,32 @@ const SOUNDS = {
     noise(a, { dur: 0.22, v: 0.35, freq: 500, sweep: 140, q: 2, type: 'bandpass' });
     tone(a, { f0: 140, f1: 70, dur: 0.18, type: 'square', v: 0.08 });
   },
+  // ── 상호작용 (5단계 추가) ──
+  select: (a) => tone(a, { f0: 720, f1: 820, dur: 0.06, type: 'triangle', v: 0.12 }),
+  unselect: (a) => tone(a, { f0: 700, f1: 560, dur: 0.06, type: 'triangle', v: 0.1 }),
+  voteStart: (a) => { tone(a, { f0: 196, dur: 0.6, type: 'triangle', v: 0.2 }); tone(a, { f0: 294, dur: 0.6, type: 'triangle', v: 0.14, at: 0.12 }); tone(a, { f0: 392, dur: 0.7, type: 'sine', v: 0.12, at: 0.24 }); },
+  skipReq: (a) => { tone(a, { f0: 520, dur: 0.07, type: 'triangle', v: 0.13 }); tone(a, { f0: 780, dur: 0.09, type: 'triangle', v: 0.13, at: 0.07 }); },
+  skipCancel: (a) => { tone(a, { f0: 780, dur: 0.07, type: 'triangle', v: 0.11 }); tone(a, { f0: 520, dur: 0.09, type: 'triangle', v: 0.11, at: 0.07 }); },
+  skipIn: (a) => tone(a, { f0: 640, f1: 700, dur: 0.06, type: 'sine', v: 0.08 }),
+  modalOpen: (a) => { tone(a, { f0: 330, f1: 660, dur: 0.12, type: 'triangle', v: 0.13 }); noise(a, { dur: 0.1, v: 0.06, freq: 3000, q: 1 }); },
+  modalClose: (a) => tone(a, { f0: 600, f1: 300, dur: 0.1, type: 'triangle', v: 0.1 }),
+  wireGrab: (a) => tone(a, { f0: 420, dur: 0.04, type: 'square', v: 0.06 }),
+  wireOk: (a) => { tone(a, { f0: 880, dur: 0.05, type: 'square', v: 0.07 }); noise(a, { dur: 0.06, v: 0.12, freq: 5000, q: 2 }); },
+  wireBad: (a) => { noise(a, { dur: 0.14, v: 0.2, freq: 1800, q: 4 }); tone(a, { f0: 140, dur: 0.12, type: 'sawtooth', v: 0.07 }); },
+  key: (a) => tone(a, { f0: 1000 + Math.random() * 300, dur: 0.035, type: 'square', v: 0.05 }),
+  keyBack: (a) => tone(a, { f0: 600, dur: 0.04, type: 'square', v: 0.05 }),
+  codeBad: (a) => { tone(a, { f0: 300, dur: 0.09, type: 'square', v: 0.09 }); tone(a, { f0: 220, dur: 0.14, type: 'square', v: 0.09, at: 0.1 }); },
+  holdTick: (a) => tone(a, { f0: 300 + Math.random() * 20, dur: 0.05, type: 'sine', v: 0.06 }),
+  ventIn: (a) => { noise(a, { dur: 0.25, v: 0.35, freq: 600, sweep: 120, q: 2 }); tone(a, { f0: 220, f1: 60, dur: 0.25, type: 'square', v: 0.08 }); },
+  ventOut: (a) => { noise(a, { dur: 0.25, v: 0.35, freq: 150, sweep: 700, q: 2 }); tone(a, { f0: 70, f1: 220, dur: 0.22, type: 'square', v: 0.08 }); },
+  ventMove: (a) => { noise(a, { dur: 0.35, v: 0.18, freq: 300, sweep: 900, q: 1.5, type: 'lowpass' }); tone(a, { f0: 120, f1: 160, dur: 0.3, type: 'triangle', v: 0.1 }); },
+  ability: (a) => { noise(a, { dur: 0.12, v: 0.2, freq: 3500, sweep: 800, q: 1 }); },
+  press: (a) => { tone(a, { f0: 180, dur: 0.08, type: 'square', v: 0.12 }); noise(a, { dur: 0.05, v: 0.12, freq: 2500 }); },
+  prompt: (a) => tone(a, { f0: 1200, dur: 0.05, type: 'sine', v: 0.04 }),
+  foot: (a) => noise(a, { dur: 0.05, v: 0.05 + Math.random() * 0.02, freq: 240 + Math.random() * 120, q: 1.2, type: 'lowpass' }),
+  send: (a) => tone(a, { f0: 600, f1: 900, dur: 0.06, type: 'sine', v: 0.08 }),
+  ready: (a) => { tone(a, { f0: 660, dur: 0.07, type: 'triangle', v: 0.12 }); tone(a, { f0: 990, dur: 0.1, type: 'triangle', v: 0.12, at: 0.08 }); },
+  reveal: (a) => { tone(a, { f0: 110, f1: 55, dur: 1.2, type: 'sine', v: 0.3 }); noise(a, { dur: 0.9, v: 0.12, freq: 200, sweep: 3000, q: 0.8 }); },
   win: (a) => [523, 659, 784, 1047, 1319].forEach((f, i) => tone(a, { f0: f, dur: 0.35, type: 'triangle', v: 0.16, at: i * 0.11 })),
   lose: (a) => [392, 349, 311, 262].forEach((f, i) => tone(a, { f0: f, dur: 0.45, type: 'triangle', v: 0.16, at: i * 0.18 })),
 };

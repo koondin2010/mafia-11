@@ -10,6 +10,7 @@ import { Game } from './game.js';
 import { getVisibleRoleInfo, getRole, serializeRole } from './roles/index.js';
 import { emergencyRemainingMs } from './emergency.js';
 import { WIN_REASON_LABEL } from './systems/winCheck.js';
+import { discussSkipNeeded } from './systems/meeting.js';
 
 const MEETING_PHASES = new Set([PHASE.MEETING_DISCUSS, PHASE.MEETING_VOTE, PHASE.MEETING_RESULT]);
 
@@ -109,6 +110,7 @@ export class Lobby {
       [C2S.REPORT]: this.report,
       [C2S.EMERGENCY]: this.emergency,
       [C2S.VOTE]: this.vote,
+      [C2S.SKIP_DISCUSS]: this.skipDiscuss,
       [C2S.VENT]: this.vent,
     };
   }
@@ -424,6 +426,7 @@ export class Lobby {
       this.sendRoomState(room, (p) => game.getPlayer(p.id)?.alive === false);
     });
     game.on('meetingStart', () => this.sendMeetingStart(room, game));
+    game.on('discussSkip', ({ ids, needed }) => this.broadcast(room, { t: S2C.DISCUSS_SKIP, ids, needed }));
     game.on('voteStatus', ({ votedIds }) => this.broadcast(room, { t: S2C.VOTE_STATUS, votedIds }));
     game.on('meetingResult', ({ result }) => this.broadcast(room, { t: S2C.MEETING_RESULT, ...result }));
     game.on('phase', (ev) => {
@@ -476,6 +479,7 @@ export class Lobby {
         voteMs: Math.round(game.scaled(s.voteTime * 1000)),
         resultMs: Math.round(game.scaled(TIMING.MEETING_RESULT_MS)),
         anonymousVotes: !!s.anonymousVotes,
+        skipNeeded: discussSkipNeeded(game), // 토론 건너뛰기에 필요한 수 (산 사람 - 1)
         canVote: viewer.alive,
         serverNow: this.now(),
       });
@@ -586,6 +590,12 @@ export class Lobby {
     const r = game.vote(client.id, msg.target);
     if (!r.ok) client.send({ t: S2C.VOTE_STATUS, denied: r.reason, votedIds: game.meeting ? [...game.meeting.votes.keys()] : [] });
     return r.ok;
+  }
+
+  skipDiscuss(client, msg) {
+    const game = this.roomOf(client)?.game;
+    if (!game) return false;
+    return game.skipDiscuss(client.id, msg.on).ok;
   }
 
   vent(client, msg) {

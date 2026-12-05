@@ -11,6 +11,7 @@ import * as roleReveal from './screens/roleReveal.js';
 import * as game from './screens/game.js';
 import * as meeting from './screens/meeting.js';
 import { sfx } from './sound.js';
+import { setMusic } from './music.js';
 
 document.title = GAME_NAME;
 
@@ -95,6 +96,15 @@ function route() {
     SCREENS[next].enter?.(ctx);
   }
   SCREENS[next].render?.(ctx);
+  syncMusic();
+}
+
+/** 배경 음악: 플레이 중·토론·결과에만, 투표 중에는 멈춘다 */
+function syncMusic() {
+  const p = state.room ? state.phase : null;
+  if (p === PHASE.PLAYING) setMusic({ active: true, mode: 'play' });
+  else if (p === PHASE.MEETING_DISCUSS || p === PHASE.MEETING_RESULT) setMusic({ active: true, mode: 'meeting' });
+  else setMusic({ active: false });
 }
 
 /* ───── 서버 메시지 ───── */
@@ -130,6 +140,7 @@ net.on(S2C.CHAT_MSG, (m) => {
 net.on(S2C.ROLE_REVEAL, (m) => {
   state.role = m.role;
   state.teammates = m.teammates;
+  sfx('reveal');
 });
 
 net.on(S2C.PHASE_CHANGE, (m) => {
@@ -169,6 +180,7 @@ net.on(S2C.VENT_DENIED, (m) => game.onVentDenied?.(ctx, m));
 net.on(S2C.MEETING_START, (m) => { state.clockOffset = m.serverNow - Date.now(); meeting.onStart(ctx, m); game.onMeetingStart?.(ctx, m); });
 net.on(S2C.VOTE_STATUS, (m) => meeting.onVoteStatus(ctx, m));
 net.on(S2C.MEETING_RESULT, (m) => meeting.onResult(ctx, m));
+net.on(S2C.DISCUSS_SKIP, (m) => meeting.onDiscussSkip(ctx, m));
 
 net.on(S2C.YOU_DIED, (m) => game.onDied?.(ctx, m?.cause));
 
@@ -220,6 +232,13 @@ net.onStatus((s) => {
   }
 });
 $('conn-retry').addEventListener('click', () => net.connect());
+
+/* ───── 버튼 클릭음 (자기 소리가 따로 있는 버튼은 data-quiet) ───── */
+document.addEventListener('click', (e) => {
+  const b = e.target.closest?.('.btn, .icon-btn, .tab, .seg button, .step, .color-swatch, .toggle input');
+  if (!b || b.disabled || b.closest('[data-quiet]')) return;
+  sfx('click');
+}, true);
 
 /* ───── 전체화면 버튼 (모든 화면 공용) ───── */
 
