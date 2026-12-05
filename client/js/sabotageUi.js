@@ -50,21 +50,33 @@ export function drawFixPoint(g, f, ts, active, time, C) {
   g.fillStyle = C.line; g.fillRect(x - w * 0.3, y + h * 0.18, w * 0.6, 2);
 }
 
-const DOOR_ANIM_MS = 220; // 닫히는 연출: 문짝 두 개가 양끝에서 가운데로 미끄러져 맞물린다
-const closedAt = new Map(); // doorId → 처음 닫힌 걸 본 시각
+const DOOR_ANIM_MS = 260; // 문짝 두 개가 양끝에서 가운데로 미끄러져 맞물리고(닫힘), 열릴 때는 반대로 양끝으로 빠진다
+const doorAnim = new Map(); // doorId → { closing: boolean, at } — 마지막으로 본 상태와 바뀐 시각
+const DOOR_OPEN_MS = 340; // 열릴 때는 조금 더 천천히(부드럽게 출발해서 양끝으로 빠진다)
+const ease = (t) => 1 - (1 - t) ** 3;
+const easeInOut = (t) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
+const animMs = (closing) => (closing ? DOOR_ANIM_MS : DOOR_OPEN_MS);
 
-/** 문: 열린 문은 문틀만 얇게, 닫힌 문은 경고색 테두리의 철판. 닫힐 때 짧게 미끄러져 들어온다 */
+/** 문 그리기 (월드 좌표, 매 프레임). 열린 문 = 바닥 홈 두 줄, 닫힌 문 = 앰버 테두리 철판 */
 export function drawDoors(g, map, closed, ts, C, now = performance.now()) {
-  for (const id of closedAt.keys()) if (!closed.has(id)) closedAt.delete(id);
   for (const d of map.doors ?? []) {
-    if (!closed.has(d.id)) {
-      g.fillStyle = C.mapDecoDark;
-      for (const [tx, ty] of d.tiles) { g.fillRect(tx * ts, ty * ts, ts, 3); g.fillRect(tx * ts, ty * ts + ts - 3, ts, 3); }
-      continue;
+    const isClosed = closed.has(d.id);
+    let st = doorAnim.get(d.id);
+    if (!st) {
+      if (!isClosed) { drawOpenDoor(g, d, ts, C); continue; }
+      st = { closing: true, at: now }; doorAnim.set(d.id, st);
+    } else if (st.closing !== isClosed) {
+      // 방향이 바뀌면 지금 위치에서 이어서 반대로 (도중에 바뀌어도 튀지 않게)
+      const t = Math.min(1, (now - st.at) / animMs(st.closing));
+      st.closing = isClosed; st.at = now - (1 - t) * animMs(isClosed);
     }
-    if (!closedAt.has(d.id)) closedAt.set(d.id, now);
-    const t = Math.min(1, (now - closedAt.get(d.id)) / DOOR_ANIM_MS);
-    const k = 1 - (1 - t) ** 3; // ease-out
+    const t = Math.min(1, (now - st.at) / animMs(st.closing));
+    const k = st.closing ? ease(t) : 1 - easeInOut(t); // 닫힌 정도 0~1
+    if (!st.closing) {
+      drawOpenDoor(g, d, ts, C);
+      if (t >= 1) { doorAnim.delete(d.id); continue; }
+    }
+    const done = st.closing && t >= 1;
     // 문 방향: 타일이 가로로 늘어서 있으면 좌우에서, 세로면 위아래에서 닫힌다
     const xs = d.tiles.map((p) => p[0]), ys = d.tiles.map((p) => p[1]);
     const horiz = Math.max(...xs) - Math.min(...xs) >= Math.max(...ys) - Math.min(...ys);
@@ -79,7 +91,7 @@ export function drawDoors(g, map, closed, ts, C, now = performance.now()) {
         g.fillStyle = C.mapDoor;
         if (horiz) g.fillRect(u0, ty * ts, u1 - u0, ts); else g.fillRect(tx * ts, u0, ts, u1 - u0);
       }
-      if (t >= 1) {
+      if (done) {
         const x = tx * ts, y = ty * ts;
         g.strokeStyle = C.mapDoorEdge; g.lineWidth = 2; g.strokeRect(x + 1, y + 1, ts - 2, ts - 2);
         g.beginPath();
@@ -87,7 +99,7 @@ export function drawDoors(g, map, closed, ts, C, now = performance.now()) {
         g.stroke();
       }
     }
-    if (t < 1) { // 맞물리는 앞날
+    if (!done && k > 0.01) { // 움직이는 앞날
       g.strokeStyle = C.mapDoorEdge; g.lineWidth = 2;
       g.beginPath();
       const p0 = (horiz ? Math.min(...ys) : Math.min(...xs)) * ts, p1 = ((horiz ? Math.max(...ys) : Math.max(...xs)) + 1) * ts;
@@ -95,6 +107,11 @@ export function drawDoors(g, map, closed, ts, C, now = performance.now()) {
       g.stroke();
     }
   }
+}
+
+function drawOpenDoor(g, d, ts, C) {
+  g.fillStyle = C.mapDecoDark;
+  for (const [tx, ty] of d.tiles) { g.fillRect(tx * ts, ty * ts, ts, 3); g.fillRect(tx * ts, ty * ts + ts - 3, ts, 3); }
 }
 
 /* ───── 마피아: 사보타주 버튼 · 지도 ───── */

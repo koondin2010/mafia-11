@@ -107,6 +107,12 @@ const SOUNDS = {
     noise(a, { dur: 1.4, v: 0.3, freq: 300, sweep: 4000, q: 0.6, type: 'lowpass' });
     tone(a, { f0: 300, f1: 70, dur: 1.2, type: 'sine', v: 0.2, at: 0.1 });
   },
+  // 추방 문구 타자: 낮은 사각파 세 번이 빠르게 떨리는 '뜨드득' + 아주 짧은 지직 — 방송 텔레타이프 느낌
+  type: (a) => {
+    const f = 150 + Math.random() * 40;
+    for (let i = 0; i < 3; i++) tone(a, { f0: f - i * 12, dur: 0.014, type: 'square', v: 0.06, at: i * 0.016, attack: 0.002 });
+    noise(a, { dur: 0.03, v: 0.035, freq: 2400, q: 1.4 });
+  },
   noEject: (a) => { tone(a, { f0: 392, dur: 0.18, type: 'triangle', v: 0.15 }); tone(a, { f0: 330, dur: 0.3, type: 'triangle', v: 0.15, at: 0.2 }); },
   step: (a) => tone(a, { f0: 660, f1: 880, dur: 0.09, type: 'triangle', v: 0.14 }),
   mission: (a) => [523, 659, 784, 1047].forEach((f, i) => tone(a, { f0: f, dur: 0.16, type: 'triangle', v: 0.16, at: i * 0.07 })),

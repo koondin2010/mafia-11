@@ -205,7 +205,7 @@ PLAYING ──report / emergency──▶ MEETING_DISCUSS ──discussTime(0이
 - **집계** (`vote.js tallyVotes`, 순수): 직업 `voteWeight`(기본 1)로 가중. 단독 최다이고 건너뛰기보다 **많아야** 추방. 결과 `{ejectedId|null, reason: majority|tie|skip|none, tally, skip, voteMap}`. 미투표는 기권(집계 제외), 죽은 사람의 표/죽은 대상은 무시.
 - **결과** `meetingResult {ejectedId, reason, tally, skip, voteMap?, ejectedRole?{name,team} | roleHidden?}` — `anonymousVotes`면 voteMap 제거(득표 수만), `revealRoleOnEject`면 추방자 직업 이름·팀 공개. 추방은 시체 없는 사망(`killPlayer(..., {createBody:false, cause:'eject'})`) + `onDeath{cause:'eject'}` → `onVoteResolved` 훅. 승패는 결과를 보여 준 뒤 판정.
 - **채팅**: 대기실과 회의(DISCUSS·VOTE·RESULT)에서만. 회의 중 산 사람 말 → 전원, 유령 말 → **유령에게만**(서버가 수신자를 거른다, `channel: alive|ghost`). 1초 1개 · 100자 · textContent로 표시. 회의 채팅은 대기실 기록에 남지 않는다. PLAYING·GAME_OVER에선 거부.
-- **화면** (`screens/meeting.js`): 배너 "시체 발견"/"긴급 회의"(1.7초) → 카드 그리드(character.js) + 채팅(유령 말은 흐린 기울임 + "유령" 태그) + 페이즈·남은 초·시간 막대(마지막 5초 빨강·틱 소리). 투표: 카드 선택 → 카드 아래 "투표할까요? [투표] [취소]"(7단계) / [건너뛰기]. 결과: 카드에 투표자 색 칩(익명이면 "N표") → 추방 연출(우주로 회전하며 날아감) + "○○는 마피아였습니다 / 마피아가 아니었습니다" + "마피아가 n명 남았습니다"(7단계) 또는 "아무도 추방되지 않았습니다" + 사유 → PLAYING이면 페이드아웃. 추방당한 본인은 사망 연출 대신 회의 화면 연출만.
+- **화면** (`screens/meeting.js`): 배너 "시체 발견"/"긴급 회의"(1.7초) → 카드 그리드(character.js) + 채팅(유령 말은 흐린 기울임 + "유령" 태그) + 페이즈·남은 초·시간 막대(마지막 5초 빨강·틱 소리). 투표: 카드 선택 → 카드 아래 "투표할까요? [투표] [취소]"(7단계) / [건너뛰기]. 결과: 카드에 투표자 색 칩(익명이면 "N표") → 추방 연출(우주로 회전하며 날아감) + **타자 연출**(`typeLines`: 글자마다 62ms·`sfx('type')` 뜨드득 방송음, "○○은 마피아가 ‥ 아니었습니다."처럼 문장 중간 0.52초·줄 사이 0.64초 쉼, 안 친 글자는 `visibility:hidden`으로 자리만 잡아 가운데 정렬이 흔들리지 않음, 조사 은/는은 끝 숫자·영문도 읽는 소리로) "○○는 마피아였습니다 / 마피아가 아니었습니다" + "마피아가 n명 남았습니다"(7단계) 또는 "아무도 추방되지 않았습니다" + 사유 → PLAYING이면 페이드아웃. 추방당한 본인은 사망 연출 대신 회의 화면 연출만.
 - **GAME_OVER**: 승리 팀 색 얇은 띠 + 팀 색 제목 + 한국어 사유(`WIN_REASON_LABEL`) + 표(직업·생존·킬·완료 미션) + 8px 슬라이드업. 통계는 `player.stats {kills, missionsDone}`(가짜 미션 제외, 미션 단위).
 
 ### 벤트 · 새 직업 (5단계)
@@ -251,7 +251,7 @@ PLAYING ──report / emergency──▶ MEETING_DISCUSS ──discussTime(0이
 - **색 겹침 없음**: 15색(`COLORS`)이 서로 충분히 다르고(`test/colors.test.js`), 한 방에서 같은 색 선택 불가.
 - **사보타주** (`server/systems/sabotage.js`, 직업 속성 `canSabotage` — 기본 = 마피아팀):
   - 위기 `power`(전력실, 전력 복구 = hold 15초) · `oxygen`(산소 생성실, 7자리 코드 2.5초 뒤 가려짐) — 일반 미션보다 오래 걸린다. 한 번에 하나, 게임 시작 30초 대기. 두 위기는 **마피아팀 전체가 함께 쓰는 공용 쿨타임** `sabotageCooldown`(기본 90초, 30~180) — 고친 뒤부터. 제한 시간 `sabotageTime`(기본 45초) 안에 아무나(산 사람) 그 방 수리 지점(`fix:<kind>`, 레이아웃 `rooms[].sabotage`)에서 수리 미션(missionId `sabotage:<kind>`, 미션 세션 재사용)을 끝내면 해결. 시간이 다 되면 `endGame('mafia','sabotage')`. 위기 중엔 긴급 버튼 불가(`emergencyDenied{reason:'sabotage'}`), 시체 신고는 가능. **신고로 회의가 열리면 위기는 멈췄다가(`suspended`), 회의가 끝나면 제한 시간을 처음부터 다시 걸고 이어진다.**
-  - 문 닫기 `doors{doorId}`: `layout.doorRooms` 6개 방의 출입구(buildMap이 복도-방 경계 타일을 8방향 연결로 묶어 자동 생성, 문 18개)를 **문 하나씩** 10초 동안 고체+불투명으로 → 이동·시야 차단, 걸쳐 있던 사람은 밀려남. 쿨타임은 문마다: 다시 열린 뒤 60초, 게임 시작·회의 끝 직후 10초(`DOOR_INITIAL_MS`). 회의가 열리면 전부 열림. 위기와 별개. 클라는 닫힐 때 문짝 두 개가 양끝에서 미끄러져 맞물린다(220ms).
+  - 문 닫기 `doors{doorId}`: `layout.doorRooms` 6개 방의 출입구(buildMap이 복도-방 경계 타일을 8방향 연결로 묶어 자동 생성, 문 18개)를 **문 하나씩** 10초 동안 고체+불투명으로 → 이동·시야 차단, 걸쳐 있던 사람은 밀려남. 쿨타임은 문마다: 다시 열린 뒤 60초, 게임 시작·회의 끝 직후 10초(`DOOR_INITIAL_MS`). 회의가 열리면 전부 열림. 위기와 별개. 클라는 닫힐 때 문짝 두 개가 양끝에서 미끄러져 맞물리고(260ms, ease-out), 열릴 때는 반대로 양끝으로 빠진다(340ms, ease-in-out). 도중에 상태가 바뀌면 그 자리에서 이어서 반대로(`sabotageUi.js doorAnim`).
   - 스냅샷: 모두 `sabotage{kind,leftMs}`·`doorsClosed[doorId]`, `canSabotage` 직업만 `sabotageReadyMs`·`doorReadyMs{doorId: ms | -1(닫힘)}` (마피아팀 모두 같은 값). 거부 `sabotageDenied{reason: phase|role|rate|badRoom|active|cooldown}`.
   - 클라: 마피아팀은 **지도를 열면(M·지도 아이콘·미니맵) 그대로 사보타주 지도** — 전력실·산소 생성실 버튼 + 문마다 작은 버튼(쿨타임 남은 초를 버튼 안에, 닫힌 문은 빨강). 게임 시작 때 지도 아이콘에 "!"(처음 열면 사라짐). 별도 사보타주 버튼은 없다. 위기 중 상단 가운데 "이름 · 남은 초 · 방", 화면 테두리 1초 주기 빨간 경보(reduced-motion이면 고정), 미니맵 경고 삼각형, 수리 지점 깜빡임, 마지막 10초 틱 소리. Esc로 지도 닫기.
 - **벤트 연출** (`render/ventAnim.js`): 뚜껑이 위로 젖혀졌다 닫히고(0.48초), 캐릭터는 발 기준 세로 눌림·가라앉음(`drawPlayer opts.squash/sink`, 모양은 그대로)으로 웅크려 들어가거나 튀어나온다. 서버 `ventFx[{kind:'enter'|'exit', id, color, facing}]`.
@@ -373,6 +373,7 @@ citizen: { filler: 'citizen', special: [{ roleId: 'police', minPlayers: 6 }] },
 - [x] **7단계 — 사보타주·새 직업·회의 손질**: 회의 중 능력 쿨타임 정지, 투표 확인(초록/빨강), 추방 결과 "마피아였습니다/아니었습니다 + 남은 마피아 수", 사보타주(전력·산소 위기 + 문 닫기, 시간 초과 = 마피아 승리), 장의사·정치인·영매사·스파이·군기반장 + 표식(marks), 벤트 뚜껑·웅크리기 연출, 폰 미션 모달 맞춤, 문구 손질, 봇 사보타주/수리·`--stay`, cheat-test 34
 - [x] **7.5 — 사보타주 다듬기**: 지도 = 사보타주(지도 아이콘 "!"), 위기 공용 쿨타임 90초(마피아팀 공유), 문마다 쿨타임(열린 뒤 60초 · 시작/회의 뒤 10초)·남은 초 표시·닫힘 연출, 신고로 멈춘 위기는 회의 뒤 제한 시간 초기화하고 계속, 미션 난이도 상향(hold 1.5배·배선 5~6·코드 5~6자리), 투표 확인 말풍선
 - [x] **7.6 — 표면 마감**: 모든 버튼·배지·HUD를 얇은 선 + 같은 색 반투명 채움 + 윗면 광택으로(투표/취소·사용·능력·지도 "!"·사보타주·미니게임·도움말·대기실), 요소 크기·위치 변화 0px(Playwright로 전후 박스 비교)
+- [x] **7.7 — 추방 타자 연출·문 열림**: 추방 결과 문구를 쉼이 있는 타자 연출 + 글자마다 방송 타자음, 결과 칩 2.6→2초, 문 열림 애니메이션(닫힘의 반대), 이름 끝 숫자 조사 수정
 
 ### 문서
 | 문서 | 내용 |

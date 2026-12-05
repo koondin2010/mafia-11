@@ -11,7 +11,11 @@ import { sfx } from '../sound.js';
 import { teamColor } from '../hud.js';
 
 const BANNER_MS = 1700;
-const CHIPS_MS = 2600; // 결과: 표 칩을 먼저 보여 주고, 그 뒤 추방 연출
+const CHIPS_MS = 2000; // 결과: 표 칩을 먼저 보여 주고, 그 뒤 추방 연출
+// 추방 문구 타자 연출(방송 느낌): 글자마다 짧은 '뜨드득' 소리, 문장 중간·줄 사이에 숨 고르기
+const TYPE_MS = 62; // 글자 간격 (효과음 같은 이름 최소 간격 60ms보다 길게)
+const TYPE_BEAT_MS = 520; // "마피아가 … 아니었습니다" 사이 쉼
+const TYPE_LINE_MS = 640; // 두 줄 사이 쉼
 const REASON_TEXT = {
   tie: '동점',
   skip: '건너뛰기가 더 많았습니다',
@@ -21,7 +25,7 @@ const TEAM_LABEL = { mafia: '마피아', citizen: '시민', neutral: '중립' };
 
 let ctx = null;
 let m = null; // 현재 회의 상태
-let bannerTimer = 0, resultTimer = 0, closeTimer = 0, raf = 0;
+let bannerTimer = 0, resultTimer = 0, closeTimer = 0, raf = 0, typeTimer = 0;
 
 const inMeeting = (phase) => phase === PHASE.MEETING_DISCUSS || phase === PHASE.MEETING_VOTE || phase === PHASE.MEETING_RESULT;
 
@@ -45,7 +49,7 @@ export function init(c) {
 
 export function onStart(c, msg) {
   ctx = c;
-  clearTimeout(bannerTimer); clearTimeout(resultTimer); clearTimeout(closeTimer);
+  clearTimeout(bannerTimer); clearTimeout(resultTimer); clearTimeout(closeTimer); clearTimeout(typeTimer);
   const meIn = msg.players.find((p) => p.id === c.state.you);
   m = {
     ...msg,
@@ -221,7 +225,7 @@ export function sync(c) {
 /** 즉시/페이드로 닫기 */
 export function close(immediate = true) {
   const ov = $('meeting-overlay');
-  clearTimeout(bannerTimer); clearTimeout(resultTimer); clearTimeout(closeTimer);
+  clearTimeout(bannerTimer); clearTimeout(resultTimer); clearTimeout(closeTimer); clearTimeout(typeTimer);
   cancelAnimationFrame(raf);
   if (immediate) { show(ov, false); ov.classList.remove('is-closing'); m = null; return; }
   ov.classList.add('is-closing');
@@ -409,10 +413,49 @@ function tickTimer() {
 
 /* ───── 추방 연출 ───── */
 
-/** 받침 있으면 '은', 없으면 '는' (한글이 아니면 '는') */
+/**
+ * 타자 연출. 줄마다 [요소, 조각들] — 전체 문장을 미리 자리 잡아 두고(안 보이는 나머지) 한 글자씩 드러낸다.
+ * 그래서 가운데 정렬된 글자가 타이핑 중에 옆으로 밀리지 않는다. 공백은 소리 없이 지나간다.
+ */
+function typeLines(rows, delay) {
+  clearTimeout(typeTimer);
+  const steps = []; // { shown, rest, full, upto, wait }
+  rows.forEach(([elm, parts], li) => {
+    const full = parts.join('');
+    const shown = el('span'), rest = el('span', { class: 'type-rest' });
+    rest.textContent = full;
+    elm.replaceChildren(shown, rest);
+    elm.classList.toggle('is-empty', !full);
+    let at = 0;
+    parts.forEach((part, pi) => {
+      for (const ch of part) {
+        at++;
+        const wait = steps.length === 0 ? delay : (pi > 0 && at === parts.slice(0, pi).join('').length + 1) ? TYPE_BEAT_MS : (li > 0 && at === 1) ? TYPE_LINE_MS : TYPE_MS;
+        steps.push({ shown, rest, full, upto: at, wait, ch });
+      }
+    });
+  });
+  let i = 0;
+  const next = () => {
+    const s = steps[i++];
+    if (!s) return;
+    s.shown.textContent = s.full.slice(0, s.upto);
+    s.rest.textContent = s.full.slice(s.upto);
+    if (s.ch.trim()) sfx('type');
+    if (steps[i]) typeTimer = setTimeout(next, steps[i].wait);
+  };
+  if (steps.length) typeTimer = setTimeout(next, steps[0].wait);
+}
+
+/** 받침 있으면 '은', 없으면 '는'. 끝이 숫자·영문이면 읽는 소리로(1=일 → 은, 2=이 → 는, L=엘 → 은) */
 function josaEun(word) {
-  const c = String(word ?? '').charCodeAt(String(word ?? '').length - 1);
-  return c >= 0xac00 && c <= 0xd7a3 && (c - 0xac00) % 28 !== 0 ? '은' : '는';
+  const w = String(word ?? '').trim();
+  const last = w.slice(-1);
+  const c = last.charCodeAt(0);
+  if (c >= 0xac00 && c <= 0xd7a3) return (c - 0xac00) % 28 !== 0 ? '은' : '는';
+  if (/[013678]/.test(last)) return '은'; // 영(십·백)·일·삼·육·칠·팔
+  if (/[lmnr]/i.test(last)) return '은'; // 엘·엠·엔·알
+  return '는';
 }
 
 function showEject() {
@@ -426,24 +469,25 @@ function showEject() {
   const title = $('eject-title'), sub = $('eject-sub');
   const leftLine = typeof r.mafiaLeft === 'number' ? `마피아가 ${r.mafiaLeft}명 남았습니다.` : '';
   sub.style.color = 'var(--text-2)';
+  // 각 줄 = 쉼으로 나뉜 조각들. 이름은 사용자 텍스트라 textContent로만 들어간다(typeLines)
+  let lines;
   if (ejected) {
+    const who = `${ejected.name}${josaEun(ejected.name)}`;
     if (typeof r.ejectedMafia === 'boolean') {
-      title.textContent = `${ejected.name}${josaEun(ejected.name)} ${r.ejectedMafia ? '마피아였습니다.' : '마피아가 아니었습니다.'}`;
-      sub.textContent = leftLine;
+      lines = [r.ejectedMafia ? [`${who} 마피아`, '였습니다.'] : [`${who} 마피아가`, ' 아니었습니다.'], leftLine ? [leftLine] : []];
     } else {
-      title.textContent = `${ejected.name}${josaEun(ejected.name)} 우주로 추방되었습니다.`;
-      sub.textContent = '';
+      lines = [[who, ' 우주로 추방되었습니다.'], []];
     }
     sfx('eject');
   } else if (r.immune) {
-    title.textContent = `${r.immune.roleName}${josaEun(r.immune.roleName)} 추방되지 않았습니다.`;
-    sub.textContent = leftLine;
+    lines = [[`${r.immune.roleName}${josaEun(r.immune.roleName)}`, ' 추방되지 않았습니다.'], leftLine ? [leftLine] : []];
     sfx('noEject');
   } else {
-    title.textContent = '아무도 추방되지 않았습니다.';
-    sub.textContent = REASON_TEXT[r.reason] ?? '';
+    const why = REASON_TEXT[r.reason] ?? '';
+    lines = [['아무도 추방되지 않았습니다.'], why ? [why] : []];
     sfx('noEject');
   }
+  typeLines([[title, lines[0]], [sub, lines[1]]], ejected ? 900 : 250);
   box.classList.toggle('has-body', !!ejected);
   show(box, false);
   void box.offsetWidth;

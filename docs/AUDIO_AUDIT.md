@@ -29,6 +29,7 @@
 | voteIn | 누군가 투표함 | meeting.js onVoteStatus | `voteStatus.votedIds`(누가 했는지는 전원 공개, 대상은 비공개) | 없음 |
 | skipReq, skipCancel, skipIn | 토론 건너뛰기 | meeting.js | 내 행동 / `discussSkip.ids`(전원 공개) | 없음 |
 | eject / noEject | 추방 결과 | meeting.js showEject | 전원 공개 결과 | 없음 |
+| type | 추방 문구 타자 한 글자(뜨드득, 62ms 간격) | meeting.js typeLines | 전원 공개 결과 문구 | 없음 |
 | ability | 능력 사용 | game.js useAbility · meeting.js | 내 행동 | 없음 |
 | infect | 감염 능력 | game.js useAbility | 내 행동 (역병의사 본인) | 없음 |
 | kill | 킬 튀김 연출 | game.js frame (splat) | **내 시야에 갓 생긴 시체**(`bodies[].fresh` — 서버가 시야 필터 적용)일 때만 | 없음 (시야 안) |
