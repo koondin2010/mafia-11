@@ -10,7 +10,7 @@ import { createMissionModal } from '../missionModal.js';
 import { canvasDpr, getPref } from '../prefs.js';
 import { isTouch, onLayoutChange } from '../orientation.js';
 import { loadMap, createWorld, predict, applySnapshot, sampleOthers, resetPrediction, roomAt, cooldownLeft, syncDoors } from '../world.js';
-import { updateCrisisHud, drawFixPoint, drawDoors, updateSabotageButton, renderSabotageLayer, invalidateSabotageLayer } from '../sabotageUi.js';
+import { updateCrisisHud, drawFixPoint, drawDoors, renderSabotageLayer, invalidateSabotageLayer } from '../sabotageUi.js';
 import { drawVentLid, ventAnimFor, lidOpen, crouch, VENT_ANIM_MS } from '../render/ventAnim.js';
 import { createCamera, fitCamera, updateCamera, applyCamera, worldToScreen } from '../render/camera.js';
 import { createMapRenderer, drawStation } from '../render/mapRender.js';
@@ -349,7 +349,6 @@ function onKey(code) {
   if (ctx.state.phase !== PHASE.PLAYING || modal?.isOpen()) return false;
   if (code === 'Escape' && !$('map-overlay').classList.contains('hidden')) { setMapMode(false); show($('map-overlay'), false); return true; }
   if (code === 'KeyR') { report(); return true; }
-  if (code === 'KeyX' && ctx.state.role?.canSabotage) { toggleSabotageMap(); return true; }
   for (const g of abilityGroups(ctx.state.role)) {
     const a = activeAbility.get(g.key) ?? g.abilities.at(-1);
     if (a.key && code === `Key${a.key.toUpperCase()}`) { pressGroup(g.key); return true; }
@@ -430,23 +429,19 @@ function findNearBody() {
   return best;
 }
 
+/** 지도 열기/닫기. 마피아팀(canSabotage)은 게임 중 지도 = 사보타주 지도(전력실·산소 생성실·문마다 버튼) */
 function toggleMap() {
   const ov = $('map-overlay');
-  const open = ov.classList.contains('hidden') || sabotageMapOpen;
-  setMapMode(false);
+  const open = ov.classList.contains('hidden');
+  setMapMode(open && ctx.state.phase === PHASE.PLAYING && !!ctx.state.role?.canSabotage);
   show(ov, open);
   fullMap?.invalidate();
+  if (open) setMapAlert(false);
 }
 
-/** 마피아: 사보타주 버튼 → 지도가 열리고 전력실·산소 생성실·문 위에 버튼이 뜬다 */
-function toggleSabotageMap() {
-  if (ctx.state.phase !== PHASE.PLAYING || !ctx.state.role?.canSabotage) return;
-  const ov = $('map-overlay');
-  const open = ov.classList.contains('hidden') || !sabotageMapOpen;
-  setMapMode(open);
-  show(ov, open);
-  fullMap?.invalidate();
-  sfx(open ? 'modalOpen' : 'modalClose');
+/** 지도 아이콘 위 "!" (마피아: 지도에서 사보타주를 쓸 수 있다는 알림 — 처음 열면 사라진다) */
+function setMapAlert(on) {
+  $('btn-map').classList.toggle('has-alert', on);
 }
 
 function setMapMode(sabotage) {
@@ -543,7 +538,7 @@ function frame(t) {
   const ghostView = !world.alive;
 
   // 문(닫힌 문은 철판) · 사보타주 수리 지점
-  drawDoors(g, world.map, world.doorsClosed, ts, C);
+  drawDoors(g, world.map, world.doorsClosed, ts, C, now);
   for (const f of fixPoints) drawFixPoint(g, f, ts, playing && world.sabotage?.kind === f.kind, time, C);
 
   // 미션 스테이션 (상태는 내 목록 기준. 화면 근처만)
@@ -665,7 +660,6 @@ function frame(t) {
   updateVentArrows();
   updateEmergencyHud(now);
   updateCrisisHud(world, now, world.map, playing);
-  updateSabotageButton(world, state.role, playing && world.alive);
   if (sabotageMapOpen && mapOpen) renderSabotageLayer(world, world.map, fullMap, now, ctx.send);
   // 유령만: 미니맵/전체 지도에 모든 플레이어 점
   const dots = ghostView ? [...world.others].map(([id, e]) => ({ x: e.x, y: e.y, color: nameOf(id)?.color, ghost: e.ghost })) : null;
@@ -832,7 +826,6 @@ export function init(c) {
   });
   $('mission-list-toggle').addEventListener('click', () => { listCollapsed = !listCollapsed; renderMissionList(); });
   $('act-report').addEventListener('click', report);
-  $('act-sabotage').addEventListener('click', toggleSabotageMap);
 }
 
 export async function enter() {
@@ -858,6 +851,7 @@ export async function enter() {
   examined.clear();
   selfVentAnim = null;
   setMapMode(false);
+  setMapAlert(!!ctx.state.role?.canSabotage && ctx.state.phase === PHASE.PLAYING);
   rebuildStationStatus();
   lastGhostView = null;
   pendingStart = 0;

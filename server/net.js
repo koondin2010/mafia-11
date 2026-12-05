@@ -29,7 +29,7 @@ export const MESSAGE_SCHEMA = Object.freeze({
   [C2S.VOTE]: { target: 'string' },
   [C2S.SKIP_DISCUSS]: { on: 'boolean' },
   [C2S.VENT]: { action: 'string', 'ventId?': 'string' },
-  [C2S.SABOTAGE]: { kind: 'string', 'roomId?': 'string' },
+  [C2S.SABOTAGE]: { kind: 'string', 'doorId?': 'string' },
   [C2S.RESUME]: { token: 'string' },
   [C2S.PING]: { c: 'number' },
   [C2S.KICK]: { playerId: 'string' },

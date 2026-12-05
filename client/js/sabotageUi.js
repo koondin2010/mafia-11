@@ -1,4 +1,4 @@
-// 사보타주 화면 — 위기 배너(남은 초)·화면 가장자리 경보(1Hz, 움직임 줄이기면 고정)·마피아용 사보타주 지도(방 위 버튼)·문·수리 지점 그리기.
+// 사보타주 화면 — 위기 배너(남은 초)·화면 가장자리 경보(1Hz, 움직임 줄이기면 고정)·마피아용 사보타주 지도(지도를 열면: 전력실·산소 생성실 + 문마다 버튼)·문(닫힘 연출)·수리 지점.
 // 판정은 서버. 여기서는 스냅샷(world.sabotage / doorsClosed / sabotageReadyMs / doorReadyMs)만 보고 그린다.
 import { C2S, SABOTAGE } from '/shared/constants.js';
 import { $, el, show } from './dom.js';
@@ -50,20 +50,49 @@ export function drawFixPoint(g, f, ts, active, time, C) {
   g.fillStyle = C.line; g.fillRect(x - w * 0.3, y + h * 0.18, w * 0.6, 2);
 }
 
-/** 문: 모든 문틀은 얇게, 닫힌 문은 경고색 테두리의 철판으로 */
-export function drawDoors(g, map, closed, ts, C) {
+const DOOR_ANIM_MS = 220; // 닫히는 연출: 문짝 두 개가 양끝에서 가운데로 미끄러져 맞물린다
+const closedAt = new Map(); // doorId → 처음 닫힌 걸 본 시각
+
+/** 문: 열린 문은 문틀만 얇게, 닫힌 문은 경고색 테두리의 철판. 닫힐 때 짧게 미끄러져 들어온다 */
+export function drawDoors(g, map, closed, ts, C, now = performance.now()) {
+  for (const id of closedAt.keys()) if (!closed.has(id)) closedAt.delete(id);
   for (const d of map.doors ?? []) {
-    const isClosed = closed.has(d.id);
+    if (!closed.has(d.id)) {
+      g.fillStyle = C.mapDecoDark;
+      for (const [tx, ty] of d.tiles) { g.fillRect(tx * ts, ty * ts, ts, 3); g.fillRect(tx * ts, ty * ts + ts - 3, ts, 3); }
+      continue;
+    }
+    if (!closedAt.has(d.id)) closedAt.set(d.id, now);
+    const t = Math.min(1, (now - closedAt.get(d.id)) / DOOR_ANIM_MS);
+    const k = 1 - (1 - t) ** 3; // ease-out
+    // 문 방향: 타일이 가로로 늘어서 있으면 좌우에서, 세로면 위아래에서 닫힌다
+    const xs = d.tiles.map((p) => p[0]), ys = d.tiles.map((p) => p[1]);
+    const horiz = Math.max(...xs) - Math.min(...xs) >= Math.max(...ys) - Math.min(...ys);
+    const lo = (horiz ? Math.min(...xs) : Math.min(...ys)) * ts, hi = ((horiz ? Math.max(...xs) : Math.max(...ys)) + 1) * ts;
+    const reach = ((hi - lo) / 2) * k; // 각 문짝이 들어온 길이
     for (const [tx, ty] of d.tiles) {
-      const x = tx * ts, y = ty * ts;
-      if (isClosed) {
-        g.fillStyle = C.mapDoor; g.fillRect(x, y, ts, ts);
-        g.strokeStyle = C.mapDoorEdge; g.lineWidth = 2; g.strokeRect(x + 1, y + 1, ts - 2, ts - 2);
-        g.beginPath(); g.moveTo(x + 4, y + ts / 2); g.lineTo(x + ts - 4, y + ts / 2); g.stroke();
-      } else {
-        g.fillStyle = C.mapDecoDark;
-        g.fillRect(x, y, ts, 3); g.fillRect(x, y + ts - 3, ts, 3);
+      const a0 = (horiz ? tx : ty) * ts, a1 = a0 + ts;
+      // 이 타일에서 문짝이 덮는 구간 = [lo, lo+reach] ∪ [hi-reach, hi]
+      for (const [s0, s1] of [[lo, lo + reach], [hi - reach, hi]]) {
+        const u0 = Math.max(a0, s0), u1 = Math.min(a1, s1);
+        if (u1 <= u0) continue;
+        g.fillStyle = C.mapDoor;
+        if (horiz) g.fillRect(u0, ty * ts, u1 - u0, ts); else g.fillRect(tx * ts, u0, ts, u1 - u0);
       }
+      if (t >= 1) {
+        const x = tx * ts, y = ty * ts;
+        g.strokeStyle = C.mapDoorEdge; g.lineWidth = 2; g.strokeRect(x + 1, y + 1, ts - 2, ts - 2);
+        g.beginPath();
+        if (horiz) { g.moveTo(x + ts / 2, y + 4); g.lineTo(x + ts / 2, y + ts - 4); } else { g.moveTo(x + 4, y + ts / 2); g.lineTo(x + ts - 4, y + ts / 2); }
+        g.stroke();
+      }
+    }
+    if (t < 1) { // 맞물리는 앞날
+      g.strokeStyle = C.mapDoorEdge; g.lineWidth = 2;
+      g.beginPath();
+      const p0 = (horiz ? Math.min(...ys) : Math.min(...xs)) * ts, p1 = ((horiz ? Math.max(...ys) : Math.max(...xs)) + 1) * ts;
+      for (const e of [lo + reach, hi - reach]) { if (horiz) { g.moveTo(e, p0); g.lineTo(e, p1); } else { g.moveTo(p0, e); g.lineTo(p1, e); } }
+      g.stroke();
     }
   }
 }
@@ -74,15 +103,6 @@ export function drawDoors(g, map, closed, ts, C) {
 const btnY = (r) => r.y + r.h / 2 + Math.max(1.6, r.h * 0.26);
 
 let layerKey = '';
-
-/** HUD 버튼(사보타주) 표시 여부·쿨타임 표시 */
-export function updateSabotageButton(world, role, playing) {
-  const b = $('act-sabotage');
-  const can = playing && !!role?.canSabotage && world.sabotageReadyMs !== null;
-  show(b, can);
-  if (!can) return;
-  b.classList.toggle('is-cooldown', !!world.sabotage || world.sabotageReadyMs > 0);
-}
 
 /** 지도 위 사보타주 버튼 레이어 갱신 (지도가 사보타주 모드로 열려 있을 때 매 프레임) */
 export function renderSabotageLayer(world, map, fullMap, now, send) {
@@ -105,13 +125,12 @@ export function renderSabotageLayer(world, map, fullMap, now, send) {
       b.append(el('span', {}, def.name), el('span', { class: 'sab-cd num' }));
       btns.push(b);
     }
-    const doorRooms = [...new Set((map.doors ?? []).map((d) => d.roomId))];
-    for (const roomId of doorRooms) {
-      const r = map.rooms.find((rr) => rr.id === roomId);
-      if (!r) continue;
-      const p = fullMap.toCss(r.x + r.w / 2, btnY(r));
-      const b = el('button', { type: 'button', class: 'sab-btn is-door', 'data-room': roomId, style: { left: `${p.x}px`, top: `${p.y}px` }, 'aria-label': `${r.name} 문 닫기`, title: `${r.name} 문 닫기`,
-        onclick: () => { if (send(C2S.SABOTAGE, { kind: 'doors', roomId })) sfx('press'); } });
+    // 문마다 작은 버튼(문 위치) — 쿨타임은 문마다 따로, 남은 초를 버튼 안에 작게
+    for (const d of map.doors ?? []) {
+      const r = map.rooms.find((rr) => rr.id === d.roomId);
+      const p = fullMap.toCss(d.x, d.y);
+      const b = el('button', { type: 'button', class: 'sab-btn is-door', 'data-door': d.id, style: { left: `${p.x}px`, top: `${p.y}px` }, 'aria-label': `${r?.name ?? ''} 문 닫기`, title: `${r?.name ?? ''} 문 닫기`,
+        onclick: () => { if (send(C2S.SABOTAGE, { kind: 'doors', doorId: d.id })) sfx('press'); } });
       b.innerHTML = iconSvg('door');
       b.append(el('span', { class: 'sab-cd num' }));
       btns.push(b);
@@ -121,15 +140,17 @@ export function renderSabotageLayer(world, map, fullMap, now, send) {
   for (const b of layer.children) {
     let ms, active;
     if (b.dataset.kind) { active = !!crisis; ms = active ? 0 : readyMs; } else {
-      const v = doorReady[b.dataset.room];
+      const v = doorReady[b.dataset.door];
       active = v === -1;
       ms = active ? 0 : Math.max(0, (v ?? 0) - (now - world.sabotageAt));
     }
     const disabled = active || ms > 0;
     if (b.disabled !== disabled) b.disabled = disabled;
-    const txt = active ? (b.dataset.kind ? '' : '닫힘') : ms > 0 ? `${Math.ceil(ms / 1000)}` : '';
+    const txt = active ? '' : ms > 0 ? `${Math.ceil(ms / 1000)}` : '';
     const cd = b.querySelector('.sab-cd');
     if (cd.textContent !== txt) cd.textContent = txt;
+    b.classList.toggle('is-active', active);
+    b.classList.toggle('is-cooling', !active && ms > 0);
   }
 }
 

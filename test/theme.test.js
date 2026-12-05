@@ -16,11 +16,11 @@ test('미션: 단계 구조 · 장소/유형/params 범위 · 장소당 1~3개 �
     for (const s of m.steps) {
       assert.ok(LOCATIONS.some((l) => l.id === s.roomId), `${m.id}: ${s.roomId}`);
       assert.ok(MINIGAME_TYPES[s.type], m.id);
-      if (s.type === 'hold') assert.ok(s.params.durationMs >= 4000 && s.params.durationMs <= 8000, m.id);
-      if (s.type === 'wires') assert.ok(s.params.count >= 4 && s.params.count <= 5, m.id);
+      if (s.type === 'hold') assert.ok(s.params.durationMs >= 6000 && s.params.durationMs <= 12000, m.id);
+      if (s.type === 'wires') assert.ok(s.params.count >= 5 && s.params.count <= 6, m.id);
       if (s.type === 'code') {
-        assert.ok(s.params.length >= 4 && s.params.length <= 5, m.id);
-        assert.ok(s.params.hideAfterMs === null || (s.params.hideAfterMs >= 3000 && s.params.hideAfterMs <= 4000), m.id);
+        assert.ok(s.params.length >= 5 && s.params.length <= 6, m.id);
+        assert.ok(s.params.hideAfterMs === null || (s.params.hideAfterMs >= 2500 && s.params.hideAfterMs <= 4000), m.id);
       }
     }
   }

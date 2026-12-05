@@ -1,4 +1,4 @@
-// 사보타주: 위기(전력·산소) 시작·쿨타임·수리·시간 초과 승리·회의 취소 · 문 닫기(충돌·시야·밀어내기·재개방)
+// 사보타주: 위기(전력·산소) 시작·공용 쿨타임·수리·시간 초과 승리·회의 뒤 재개 · 문(문마다 쿨타임·충돌·시야·밀어내기·재개방)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { WORLD, TIMING, DEFAULT_SETTINGS, PHASE, S2C, SABOTAGE } from '../shared/constants.js';
@@ -83,47 +83,69 @@ test('위기: 수리 지점 밖·유령·다른 위기는 시작 불가 / 시간
   assert.equal(over().data.reason, 'sabotage');
 });
 
-test('위기: 회의가 열리면 취소, 끝나면 공용 쿨타임 다시', () => {
-  const { game, clock, list: [m, c] } = playing();
+test('위기: 신고로 회의가 열리면 멈추고, 회의가 끝나면 제한 시간을 처음부터 다시 걸고 이어진다', () => {
+  const { game, clock, list: [m, c], last } = playing();
   clock.advance(SABOTAGE.INITIAL_MS);
   assert.equal(game.requestSabotage(m.id, { kind: 'power' }).ok, true);
-  // 시체 신고는 위기 중에도 된다
   clock.advance(game.settings.killInitialCooldown * 1000);
   m.x = 44.5 * TS; m.y = 28.5 * TS; c.x = 45.5 * TS; c.y = 28.5 * TS;
   assert.equal(game.useAbility(m.id, { id: 'kill', targetId: c.id }).ok, true);
   const r = game.playerList()[2];
   r.x = game.bodies[0].x + TS; r.y = game.bodies[0].y;
-  assert.equal(game.report(r.id).ok, true);
-  assert.equal(game.sabotage.crisis, null);
+  assert.equal(game.report(r.id).ok, true); // 위기 중에도 신고는 된다
+  assert.equal(game.sabotage.crisis, null, '회의 중엔 멈춤');
+  assert.equal(game.buildSnapshot(r).sabotage, undefined);
   clock.advance((game.settings.discussTime + game.settings.voteTime) * 1000 + TIMING.MEETING_RESULT_MS);
   assert.equal(game.phase, PHASE.PLAYING);
-  assert.equal(game.requestSabotage(m.id, { kind: 'power' }).reason, 'cooldown');
+  const snap = game.buildSnapshot(r);
+  assert.equal(snap.sabotage.kind, 'power', '회의 뒤 같은 위기가 이어진다');
+  assert.equal(snap.sabotage.leftMs, game.settings.sabotageTime * 1000, '제한 시간은 처음부터');
+  clock.advance(SABOTAGE.ACTION_GAP_MS);
+  assert.equal(game.requestSabotage(m.id, { kind: 'oxygen' }).reason, 'active');
+  assert.equal(solveFix(game, clock, r, 'power', last).ok, true);
+  clock.advance(SABOTAGE.ACTION_GAP_MS);
+  assert.equal(game.requestSabotage(m.id, { kind: 'oxygen' }).reason, 'cooldown', '고친 뒤 공용 쿨타임(전력·산소 같이)');
 });
 
-test('문: 닫히면 이동·시야 차단 · 걸친 사람은 밀려남 · 시간이 지나면 열림 · 방마다 쿨타임', () => {
-  const { game, clock, list: [m, c, c2] } = playing();
+test('문: 문마다 따로 · 시작 10초 대기 · 닫히면 이동·시야 차단 · 걸친 사람은 밀려남 · 10초 뒤 열림 · 열린 뒤 1분 쿨타임', () => {
+  const { game, clock, list: [m, c, c2] } = playing({ roles: ['mafia', 'citizen', 'citizen', 'mafia', 'citizen', 'citizen'] });
+  const m2 = game.playerList()[3];
   const door = game.map.doors.find((d) => d.roomId === 'cargo');
+  const other = game.map.doors.find((d) => d.roomId === 'cargo' && d.id !== door.id);
   const [tx, ty] = door.tiles[1];
   c.x = (tx + 0.5) * TS; c.y = (ty + 0.5) * TS; // 문 위에 서 있다
-  assert.equal(isSolidTile(game.grid, tx, ty), false);
-  assert.equal(game.requestSabotage(m.id, { kind: 'doors', roomId: 'nope' }).reason, 'badRoom');
+  assert.equal(game.requestSabotage(m.id, { kind: 'doors', doorId: door.id }).reason, 'cooldown', '시작 직후 대기');
+  assert.equal(game.buildSnapshot(m).doorReadyMs[door.id] > 0, true);
+  clock.advance(SABOTAGE.DOOR_INITIAL_MS);
+  assert.equal(game.requestSabotage(m.id, { kind: 'doors', doorId: 'nope' }).reason, 'badRoom');
   clock.advance(SABOTAGE.ACTION_GAP_MS);
-  assert.equal(game.requestSabotage(m.id, { kind: 'doors', roomId: 'cargo' }).ok, true, '문은 초기 대기 없음');
+  assert.equal(game.requestSabotage(m.id, { kind: 'doors', doorId: door.id }).ok, true);
   assert.equal(isSolidTile(game.grid, tx, ty), true);
   const ctx = Math.floor(c.x / TS), cty = Math.floor(c.y / TS);
   assert.ok(!door.tiles.some(([x, y]) => x === ctx && y === cty), '문 타일 밖으로 밀려남');
-  // 문 양쪽은 서로 안 보인다
   const [ax, ay] = [door.x, door.y - 2], [bx, by] = [door.x, door.y + 2];
   assert.equal(hasLineOfSight(game.grid, ax * TS, ay * TS, bx * TS, by * TS), false);
-  assert.deepEqual(game.buildSnapshot(c2).doorsClosed.filter((id) => id.startsWith('door:cargo')).length, game.map.doors.filter((d) => d.roomId === 'cargo').length);
+  assert.deepEqual(game.buildSnapshot(c2).doorsClosed, [door.id], '그 문 하나만');
+  assert.equal(game.buildSnapshot(m2).doorReadyMs[door.id], -1, '다른 마피아도 같은 상태를 본다');
+  assert.equal(game.requestSabotage(m2.id, { kind: 'doors', doorId: door.id }).reason, 'active', '마피아팀 공유');
   clock.advance(SABOTAGE.ACTION_GAP_MS);
-  assert.equal(game.requestSabotage(m.id, { kind: 'doors', roomId: 'cargo' }).reason, 'active');
-  clock.advance(SABOTAGE.ACTION_GAP_MS);
-  assert.equal(game.requestSabotage(m.id, { kind: 'doors', roomId: 'medbay' }).ok, true, '다른 방은 따로');
-  clock.advance(SABOTAGE.DOOR_CLOSE_MS - SABOTAGE.ACTION_GAP_MS * 2);
+  assert.equal(game.requestSabotage(m.id, { kind: 'doors', doorId: other.id }).ok, true, '다른 문은 따로');
+  clock.advance(SABOTAGE.DOOR_CLOSE_MS - SABOTAGE.ACTION_GAP_MS);
   assert.equal(isSolidTile(game.grid, tx, ty), false);
-  assert.ok(!(game.buildSnapshot(c2).doorsClosed ?? []).some((id) => id.startsWith('door:cargo')));
-  assert.equal(game.requestSabotage(m.id, { kind: 'doors', roomId: 'cargo' }).reason, 'cooldown');
-  clock.advance(SABOTAGE.DOOR_COOLDOWN_MS);
-  assert.equal(game.requestSabotage(m.id, { kind: 'doors', roomId: 'cargo' }).ok, true);
+  assert.equal(game.requestSabotage(m.id, { kind: 'doors', doorId: door.id }).reason, 'cooldown');
+  clock.advance(SABOTAGE.DOOR_COOLDOWN_MS - 100);
+  assert.equal(game.requestSabotage(m2.id, { kind: 'doors', doorId: door.id }).reason, 'cooldown');
+  clock.advance(SABOTAGE.ACTION_GAP_MS);
+  assert.equal(game.requestSabotage(m2.id, { kind: 'doors', doorId: door.id }).ok, true);
+});
+
+test('위기 공용 쿨타임: 마피아 여러 명이 같은 쿨타임을 쓴다', () => {
+  const { game, clock, list: [m, c], last } = playing({ roles: ['mafia', 'citizen', 'citizen', 'mafia', 'citizen', 'citizen'] });
+  const m2 = game.playerList()[3];
+  clock.advance(SABOTAGE.INITIAL_MS);
+  assert.equal(game.requestSabotage(m.id, { kind: 'oxygen' }).ok, true);
+  assert.equal(game.requestSabotage(m2.id, { kind: 'power' }).reason, 'active');
+  assert.equal(solveFix(game, clock, c, 'oxygen', last).ok, true);
+  assert.equal(game.buildSnapshot(m).sabotageReadyMs, game.buildSnapshot(m2).sabotageReadyMs);
+  assert.equal(game.requestSabotage(m2.id, { kind: 'power' }).reason, 'cooldown');
 });

@@ -27,7 +27,7 @@ export const C2S = Object.freeze({
   VOTE: 'vote', // { target: playerId | 'skip' } — 투표(한 번, 변경 불가)
   SKIP_DISCUSS: 'skipDiscuss', // { on: boolean } — 토론 건너뛰기 요청/취소 (산 사람 - 1명이 누르면 바로 투표)
   VENT: 'vent', // { action: 'enter'|'move'|'exit', ventId? } — 벤트 (직업 canVent)
-  SABOTAGE: 'sabotage', // { kind: 'power'|'oxygen'|'doors', roomId? } — 사보타주 (직업 canSabotage)
+  SABOTAGE: 'sabotage', // { kind: 'power'|'oxygen'|'doors', doorId? } — 사보타주 (직업 canSabotage)
   RESUME: 'resume', // { token } — 재접속: 연결 직후 먼저 보낸다 (서버가 발급한 세션 토큰)
   PING: 'ping', // { c } — 왕복 지연 측정 (서버가 pong {c}로 그대로 돌려준다)
   KICK: 'kick', // { playerId } — 대기실에서 방장이 강퇴
@@ -220,16 +220,17 @@ export const MISSION_BAR_MODE = Object.freeze({ ALWAYS: 'always', MEETING: 'meet
 /**
  * 사보타주 (마피아팀 — 직업 속성 canSabotage). 위기(power/oxygen)는 제한 시간 안에 고치지 못하면 마피아 승리.
  * 고치는 미션은 그 방의 수리 지점(레이아웃 sabotage.<kind>)에서 일반 미션과 같은 세션으로 진행한다(missionId 'sabotage:<kind>').
- * 문 닫기는 방(레이아웃 doorRooms)의 출입구 타일을 잠시 벽으로 만든다.
+ * 문 닫기는 방(레이아웃 doorRooms)의 출입구 하나하나(문)를 잠시 벽으로 만든다. 쿨타임은 문마다.
  */
 export const SABOTAGE = Object.freeze({
   CRISES: Object.freeze({
-    power: Object.freeze({ roomId: 'power', name: '전력 차단', fixName: '전력 복구', fixDesc: '레버를 끝까지 당겨 주 회로를 다시 연결하세요.', type: 'hold', params: Object.freeze({ durationMs: 10000 }) }),
-    oxygen: Object.freeze({ roomId: 'oxygen', name: '산소 공급 중단', fixName: '산소 공급 재개', fixDesc: '잠깐 보이는 6자리 코드를 외워 입력하세요.', type: 'code', params: Object.freeze({ length: 6, hideAfterMs: 2500 }) }),
+    power: Object.freeze({ roomId: 'power', name: '전력 차단', fixName: '전력 복구', fixDesc: '레버를 끝까지 당겨 주 회로를 다시 연결하세요.', type: 'hold', params: Object.freeze({ durationMs: 15000 }) }),
+    oxygen: Object.freeze({ roomId: 'oxygen', name: '산소 공급 중단', fixName: '산소 공급 재개', fixDesc: '잠깐 보이는 7자리 코드를 외워 입력하세요.', type: 'code', params: Object.freeze({ length: 7, hideAfterMs: 2500 }) }),
   }),
-  INITIAL_MS: 15_000, // 게임 시작 직후 위기 사보타주 대기
+  INITIAL_MS: 30_000, // 게임 시작 직후 위기 사보타주 대기
   DOOR_CLOSE_MS: 10_000, // 문이 닫혀 있는 시간
-  DOOR_COOLDOWN_MS: 20_000, // 같은 방 문을 다시 닫을 수 있을 때까지(다시 열린 뒤부터)
+  DOOR_COOLDOWN_MS: 60_000, // 같은 문을 다시 닫을 수 있을 때까지(다시 열린 뒤부터, 문마다 따로)
+  DOOR_INITIAL_MS: 10_000, // 게임 시작·회의가 끝난 직후 문 대기
   ACTION_GAP_MS: 500, // 사보타주 요청 최소 간격
 });
 export const sabotageFixId = (kind) => `sabotage:${kind}`;
@@ -335,7 +336,7 @@ export const SETTINGS_SCHEMA = Object.freeze({
     hint: '게임 시작 직후',
   },
   sabotageTime: { type: 'int', default: 45, min: 30, max: 90, step: 5, label: '사보타주 제한 시간', unit: '초', hint: '이 안에 못 고치면 마피아 승리' },
-  sabotageCooldown: { type: 'int', default: 30, min: 15, max: 90, step: 5, label: '사보타주 쿨타임', unit: '초', hint: '전력·산소 공용 · 고친 뒤부터' },
+  sabotageCooldown: { type: 'int', default: 90, min: 30, max: 180, step: 10, label: '사보타주 쿨타임', unit: '초', hint: '전력·산소가 함께 쓰는 마피아팀 공용 쿨타임' },
   discussTime: { type: 'int', default: 45, min: 0, max: 180, step: 15, label: '토론 시간', unit: '초', hint: '0 = 바로 투표' },
   voteTime: { type: 'int', default: 30, min: 15, max: 120, step: 15, label: '투표 시간', unit: '초' },
   revealRoleOnEject: { type: 'bool', default: true, label: '추방 시 마피아 여부 공개', hint: '마피아였는지 + 남은 마피아 수' },

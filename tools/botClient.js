@@ -282,7 +282,7 @@ function startBot(i, { host = false, onRoom } = {}) {
           }
           else {
             const ready = Object.entries(m.doorReadyMs ?? {}).filter(([, ms]) => ms === 0).map(([id]) => id);
-            if (ready.length && Math.random() < 0.15) send(C2S.SABOTAGE, { kind: 'doors', roomId: ready[Math.floor(Math.random() * ready.length)] });
+            if (ready.length && Math.random() < 0.15) send(C2S.SABOTAGE, { kind: 'doors', doorId: ready[Math.floor(Math.random() * ready.length)] });
           }
         }
         // 시체 감염 능력(target 'nearbyBody')이 있으면 가까운 감염 안 된 시체에 쓴다

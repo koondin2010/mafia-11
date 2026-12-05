@@ -312,7 +312,7 @@ async function main() {
     const i = c.mark();
     c.send(C2S.SABOTAGE, { kind: 'power' });
     await sleep(600); // 동작 간격(ACTION_GAP) 지나서
-    c.send(C2S.SABOTAGE, { kind: 'doors', roomId: 'cargo' });
+    c.send(C2S.SABOTAGE, { kind: 'doors', doorId: 'door:cargo:0' });
     c.send(C2S.MISSION_START, { missionId: 'sabotage:oxygen' });
     await sleep(400);
     const d = c.since(i).filter((m) => m.t === S2C.SABOTAGE_DENIED);

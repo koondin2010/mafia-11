@@ -337,11 +337,16 @@ function renderCards() {
       el('span', { class: 'mcard-sub' }, !p.alive ? '사망' : p.role && !isYou ? p.role.name : isYou && p.role ? p.role.name : '')),
     badges,
     chips(p.id));
-    // 고르면 이름 옆에 "투표할까요?" + 초록 [투표] / 빨강 [취소]
+    // 고르면 카드에서 떠오르는 말풍선: "OO에게 투표할까요?" + 초록 [투표] / 빨강 [취소] (다른 카드 위에 겹쳐 뜬다)
+    const askBtn = (kind, label, icon, fn) => {
+      const btn = el('button', { type: 'button', class: `vote-ask-btn is-${kind}`, 'data-quiet': true, 'aria-label': `${p.name} ${label}`, title: label, onclick: (e) => { e.stopPropagation(); fn(); } });
+      btn.innerHTML = iconSvg(icon);
+      btn.append(el('span', { class: 'vote-ask-label' }, label));
+      return btn;
+    };
     const ask = voting && m.selected === p.id ? el('div', { class: 'vote-ask', role: 'group', 'aria-label': `${p.name}에게 투표할까요?` },
-      el('span', { class: 'vote-ask-q' }, '투표할까요?'),
-      el('button', { type: 'button', class: 'vote-ask-btn is-yes', 'data-quiet': true, onclick: (e) => { e.stopPropagation(); confirmVote(); } }, '투표'),
-      el('button', { type: 'button', class: 'vote-ask-btn is-no', 'data-quiet': true, onclick: (e) => { e.stopPropagation(); cancelSelect(); } }, '취소')) : null;
+      el('p', { class: 'vote-ask-q' }, el('b', {}, p.name), '에게 투표할까요?'),
+      el('div', { class: 'vote-ask-btns' }, askBtn('yes', '투표', 'check', confirmVote), askBtn('no', '취소', 'close', cancelSelect))) : null;
     if (abilityBtns.length || ask) return el('div', { class: 'mcard-wrap' }, card, ask, abilityBtns.length ? el('div', { class: 'mcard-actions' }, abilityBtns) : null);
     return card;
   });

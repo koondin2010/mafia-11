@@ -906,7 +906,7 @@ export class Lobby {
   sabotage(client, msg) {
     const game = this.roomOf(client)?.game;
     if (!game) return false;
-    const r = game.requestSabotage(client.id, { kind: msg.kind, roomId: msg.roomId });
+    const r = game.requestSabotage(client.id, { kind: msg.kind, doorId: msg.doorId });
     if (!r.ok) client.send({ t: S2C.SABOTAGE_DENIED, kind: msg.kind, reason: r.reason, ...(r.remainingMs ? { remainingMs: r.remainingMs } : {}) });
     return r.ok;
   }

@@ -12,8 +12,9 @@ const SYMBOLS = [
   '<rect x="6" y="6" width="12" height="12"/>',
   '<path d="M12 4.5l7.5 7.5-7.5 7.5L4.5 12z"/>',
   '<path d="M12 5v14M5 12h14" stroke-width="3.2"/>',
+  '<path d="M12 4l2.4 5.2 5.6.6-4.2 3.8 1.2 5.5L12 16.3 7 19.1l1.2-5.5L4 9.8l5.6-.6z"/>',
 ];
-const wireColor = (i) => `var(--wire-${(i % 5) + 1})`;
+const wireColor = (i) => `var(--wire-${(i % SYMBOLS.length) + 1})`;
 
 function port(colorIdx, side) {
   const b = document.createElement('button');
