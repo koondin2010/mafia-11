@@ -130,6 +130,36 @@ test('아옵 vs 마피아: 배 속 사람은 산 사람으로 세서 마피아�
   assert.equal(game.phase, PHASE.PLAYING);
 });
 
+test('아옵 vs 마피아 1:1: 둘 다 살아 있으면 끝나지 않는다 → 마피아가 아옵을 죽이면 마피아 승리', () => {
+  assert.equal(checkWin({ aliveByCamp: { mafia: 1, citizen: 1 }, aliveCount: 2, soloAlive: [{ id: 'a', name: '아옵' }] }).winner, null);
+  assert.equal(checkWin({ aliveByCamp: { mafia: 2, citizen: 1 }, aliveCount: 3, soloAlive: [{ id: 'a', name: '아옵' }] }).winner, null);
+  const { game, clock, list: [aop, m, c] } = playing({ n: 3, roles: ['aop', 'mafia', 'citizen'] });
+  readyKill(clock, game);
+  put(m, 44.5, 28.5); put(c, 45.5, 28.5);
+  assert.equal(game.useAbility(m.id, { id: 'kill', targetId: c.id }).ok, true);
+  assert.equal(game.phase, PHASE.PLAYING, '마피아 1 : 아옵 1 — 계속');
+  clock.advance(game.settings.killCooldown * 1000 + 1);
+  put(m, 30.5, 28.5); put(aop, 31.5, 28.5);
+  assert.equal(game.useAbility(m.id, { id: 'kill', targetId: aop.id }).ok, true);
+  assert.equal(game.phase, PHASE.GAME_OVER);
+  assert.equal(game.result.winner, 'mafia');
+});
+
+test('아옵 vs 마피아 1:1: 아옵이 마피아를 삼키고 소화하면 아옵 승리', () => {
+  const { game, clock, list: [aop, m, c] } = playing({ n: 3, settings: { emergencyInitialCooldown: 0 }, roles: ['aop', 'mafia', 'citizen'] });
+  readyKill(clock, game);
+  put(m, 44.5, 28.5); put(c, 45.5, 28.5);
+  assert.equal(game.useAbility(m.id, { id: 'kill', targetId: c.id }).ok, true);
+  put(aop, 30.5, 28.5); put(m, 31.5, 28.5);
+  assert.equal(game.useAbility(aop.id, { id: 'eat', targetId: m.id }).ok, true);
+  assert.equal(game.phase, PHASE.PLAYING, '배 속 마피아는 아직 산 사람');
+  const e = game.map.emergency;
+  put(aop, e.x - 2.5, e.y);
+  game.emergencyButton(aop.id);
+  assert.equal(game.phase, PHASE.GAME_OVER);
+  assert.equal(game.result.winner, 'neutral');
+});
+
 test('아옵 vs 마피아: 마피아가 아옵을 죽이면 나온 사람과 1:1 → 마피아 동수 승리', () => {
   const { game, clock, list: [aop, m, c] } = playing({ n: 3, roles: ['aop', 'mafia', 'citizen'] });
   readyKill(clock, game);

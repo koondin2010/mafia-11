@@ -30,8 +30,9 @@ export const WIN_RULES = [
       ? { winner: 'citizen', reason: 'missionsComplete' }
       : null,
 
-  // 3) 마피아 승리 (설정에 따라 동수 이상 / 시민 전멸)
-  ({ aliveByCamp, settings }) => {
+  // 3) 마피아 승리 (설정에 따라 동수 이상 / 시민 전멸) — 단독 승리형(아옵)이 살아 있으면 아직 아니다(마피아와 1:1이어도 계속)
+  ({ aliveByCamp, settings, soloAlive }) => {
+    if (soloAlive?.length) return null;
     const mafia = aliveByCamp.mafia ?? 0;
     const citizen = aliveByCamp.citizen ?? 0;
     if (settings?.mafiaWinMode === MAFIA_WIN_MODE.WIPEOUT) {
