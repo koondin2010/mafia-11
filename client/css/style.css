@@ -802,3 +802,100 @@ kbd { font-family: inherit; font-size: 0.9em; font-weight: var(--fw-semi); color
 kbd { background: var(--sheen); box-shadow: var(--gloss); }
 /* 위 규칙들이 box-shadow를 쓰므로 키보드 포커스 링이 항상 이기게 다시 적는다 */
 .btn:focus-visible, .icon-btn:focus-visible, .input:focus-visible, .code-box:focus-visible, .seg button:focus-visible, .step:focus-visible, .color-swatch:focus-visible, .act-btn:focus-visible, .meeting-card:focus-visible, .mg-port:focus-visible, .mg-switch:focus-visible, .mg-lever-track:focus-visible, .mg-filter:focus-visible, .sab-btn:focus-visible { outline: none; box-shadow: var(--focus); }
+
+/* ── 9단계: 계정(선택) · 통계 · 칭호 ── */
+.account-box { display: flex; flex-direction: column; gap: var(--s2); margin-top: var(--s2); }
+.account-in, .account-out { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s2); }
+.account-out { flex-direction: row; align-items: center; flex-wrap: wrap; }
+.account-hint { color: var(--text-3); font-size: var(--fs-12); }
+.gsi-btn { min-height: 28px; }
+.account-chip { display: flex; align-items: center; gap: var(--s2); font-size: var(--fs-14); color: var(--text-2); }
+.account-level { color: var(--accent); font-weight: var(--fw-bold); font-size: var(--fs-12); border: 1px solid var(--accent-line); border-radius: var(--radius-sm); padding: 0 var(--s1); background: linear-gradient(var(--accent-soft), var(--accent-soft)); box-shadow: var(--gloss); }
+.account-name { color: var(--text-1); font-weight: var(--fw-semi); max-width: 12em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.link-btn { background: none; border: 0; padding: 0; color: var(--text-3); font: inherit; font-size: var(--fs-12); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.link-btn:hover { color: var(--text-2); }
+/* 장착한 도전과제 = 별명처럼 연하게 (게임 밖에서만) */
+.title-tag { color: var(--text-3); font-size: var(--fs-12); font-style: italic; letter-spacing: 0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.title-tag::before { content: '« '; opacity: 0.7; }
+.title-tag::after { content: ' »'; opacity: 0.7; }
+.player-meta .title-tag { line-height: 1.2; }
+
+.stats-overlay { z-index: 40; }
+.stats-panel { width: min(100%, 640px); max-height: 100%; overflow-y: auto; display: flex; flex-direction: column; gap: var(--s3); }
+.stats-profile { display: flex; align-items: center; gap: var(--s3); }
+.stats-level { flex: none; width: 64px; height: 64px; display: grid; place-content: center; text-align: center; border: 1px solid var(--accent-line); border-radius: var(--radius); background: var(--sheen), linear-gradient(var(--accent-fill), var(--accent-fill)); box-shadow: var(--gloss); color: var(--accent-hover); font-size: var(--fs-28); font-weight: var(--fw-bold); line-height: 1; }
+.stats-level small { display: block; font-size: var(--fs-12); font-weight: var(--fw-semi); color: var(--accent); margin-bottom: 2px; }
+.stats-who { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--s1); }
+.stats-name { font-size: var(--fs-20); color: var(--text-1); }
+.xp-bar { height: 8px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--bg-0); overflow: hidden; }
+.xp-bar i { display: block; height: 100%; background: var(--sheen), var(--accent); transition: width var(--t-base); }
+.stats-xp { color: var(--text-3); font-size: var(--fs-12); }
+.stats-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s2); }
+.stat-tile { display: flex; flex-direction: column; gap: 2px; padding: var(--s2) var(--s3); border: 1px solid var(--line); border-radius: var(--radius); background: var(--sheen); box-shadow: var(--gloss); }
+.stat-label { color: var(--text-3); font-size: var(--fs-12); }
+.stat-value { color: var(--text-1); font-size: var(--fs-20); }
+.stat-tile.tone-accent { border-color: var(--accent-line); } .stat-tile.tone-accent .stat-value { color: var(--accent); }
+.stat-tile.tone-mafia { border-color: var(--mafia-line); } .stat-tile.tone-mafia .stat-value { color: var(--mafia); }
+.stat-tile.tone-citizen { border-color: var(--crew-line); } .stat-tile.tone-citizen .stat-value { color: var(--crew); }
+.stat-tile.tone-neutral { border-color: var(--gold-line); } .stat-tile.tone-neutral .stat-value { color: var(--neutral); }
+.stat-tile.tone-lover { border-color: var(--lover-line); } .stat-tile.tone-lover .stat-value { color: var(--lover); }
+.stats-sub { margin: 0; font-size: var(--fs-16); color: var(--text-1); }
+.achv-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s1); }
+.achv-item { display: flex; align-items: center; gap: var(--s3); min-height: 48px; padding: var(--s1) var(--s3); border: 1px solid var(--line); border-radius: var(--radius); background: var(--sheen); box-shadow: var(--gloss); color: var(--text-3); }
+.achv-item.is-got { color: var(--text-2); border-color: var(--gold-line); }
+.achv-item.is-worn { background: var(--sheen), linear-gradient(var(--gold-soft), var(--gold-soft)); }
+.achv-icon .icon { width: 22px; height: 22px; display: block; }
+.achv-item.is-got .achv-icon { color: var(--gold); }
+.achv-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.achv-text b { color: var(--text-1); font-size: var(--fs-14); }
+.achv-item:not(.is-got) .achv-text b { color: var(--text-3); }
+.achv-text span { font-size: var(--fs-12); }
+.achv-progress { font-size: var(--fs-12); color: var(--text-3); }
+@media (max-height: 460px) { .stats-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } .stat-tile { padding: var(--s1) var(--s2); } .stats-level { width: 52px; height: 52px; } }
+
+/* ── 9단계: 결과 = 승리한 사람들이 무대에 한 줄로 ── */
+.gameover-overlay { z-index: 10; align-content: center; overflow: hidden; background: radial-gradient(1px 1px at 12% 22%, var(--map-star), transparent), radial-gradient(1px 1px at 68% 14%, var(--map-star), transparent), radial-gradient(1.5px 1.5px at 84% 64%, var(--map-star), transparent), radial-gradient(1px 1px at 32% 78%, var(--map-star), transparent), radial-gradient(1px 1px at 92% 30%, var(--map-star), transparent), radial-gradient(1.5px 1.5px at 6% 70%, var(--map-star), transparent), var(--void); }
+.victory { width: min(100%, 1180px); display: flex; flex-direction: column; align-items: center; gap: var(--s2); text-align: center; }
+.victory-title { margin: 0; font-size: var(--fs-44); font-weight: var(--fw-bold); letter-spacing: 0.04em; animation: v-title 420ms ease-out; }
+.victory-reason { margin: 0; color: var(--text-2); font-size: var(--fs-16); }
+.victory-stage { position: relative; width: 100%; padding: var(--s5) var(--s3) var(--s2); }
+.v-floor { position: absolute; left: 50%; transform: translateX(-50%); top: 0; height: 44px; border: 1px solid var(--line-strong); border-radius: 50%; background: linear-gradient(var(--bg-1), var(--bg-1)); }
+.victory[data-winner="mafia"] .v-floor { border-color: var(--mafia-line); }
+.victory[data-winner="citizen"] .v-floor { border-color: var(--crew-line); }
+.victory[data-winner="neutral"] .v-floor { border-color: var(--gold-line); }
+.victory[data-winner="lovers"] .v-floor { border-color: var(--lover-line); }
+.v-line { position: relative; display: flex; justify-content: center; align-items: flex-start; gap: var(--s2); flex-wrap: nowrap; }
+.v-fig { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; animation: v-in 360ms ease-out both; animation-delay: calc(var(--i) * 90ms + 200ms); }
+.v-fig canvas { display: block; }
+.v-fig figcaption { display: flex; flex-direction: column; align-items: center; line-height: 1.25; max-width: 100%; }
+.v-name { color: var(--text-1); font-size: var(--fs-14); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 9em; }
+.v-fig.is-you .v-name { color: var(--accent); }
+.v-role { font-size: var(--fs-12); font-weight: var(--fw-semi); }
+.v-ghost-tag { font-size: var(--fs-12); color: var(--text-3); font-style: italic; }
+.v-fig.is-ghost .v-name { color: var(--text-2); }
+.victory-xp { margin: 0; display: flex; gap: var(--s3); align-items: baseline; font-size: var(--fs-14); color: var(--text-2); animation: v-in 300ms ease-out both; animation-delay: 600ms; }
+.victory-xp b { color: var(--accent); font-size: var(--fs-16); }
+.victory-xp.is-up span { color: var(--accent-hover); font-weight: var(--fw-semi); }
+.victory-actions { display: flex; gap: var(--s2); margin-top: var(--s2); }
+.gameover-overlay .gameover-detail, #gameover-detail { position: absolute; z-index: 2; }
+.gameover-band.is-lovers { background: var(--sheen), var(--lover-line); }
+@keyframes v-title { from { opacity: 0; transform: scale(0.94); } to { opacity: 1; transform: none; } }
+@keyframes v-in { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+
+/* 새 도전과제: 위에서 차례로 내려온다 */
+.achv-drop { position: absolute; top: calc(var(--s3) + var(--safe-t)); left: 50%; transform: translateX(-50%); z-index: 3; display: flex; flex-direction: column; align-items: center; gap: var(--s1); pointer-events: none; }
+.achv-card { display: flex; align-items: center; gap: var(--s3); min-width: 260px; padding: var(--s2) var(--s4) var(--s2) var(--s3); border: 1px solid var(--gold-line); border-radius: var(--radius); background: var(--sheen), linear-gradient(var(--gold-soft), var(--gold-soft)), var(--bg-1); box-shadow: var(--gloss), var(--float-shadow); text-align: left; animation: achv-drop 520ms cubic-bezier(0.2, 0.9, 0.3, 1.15) both; animation-delay: calc(var(--i) * 380ms + 900ms); }
+.achv-card .achv-icon { color: var(--gold); }
+.achv-card .achv-icon .icon { width: 28px; height: 28px; }
+.achv-card small { color: var(--gold); font-size: var(--fs-12); font-weight: var(--fw-semi); }
+.achv-card b { color: var(--text-1); font-size: var(--fs-16); }
+.achv-card .achv-text span { color: var(--text-2); }
+@keyframes achv-drop { from { opacity: 0; transform: translateY(-140%); } to { opacity: 1; transform: none; } }
+@media (max-height: 460px) {
+  .victory-title { font-size: var(--fs-28); }
+  .victory-stage { padding-top: var(--s2); }
+  .achv-card { min-width: 220px; padding: var(--s1) var(--s3); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .victory-title, .v-fig, .victory-xp, .achv-card { animation: none; }
+}

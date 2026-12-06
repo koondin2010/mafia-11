@@ -24,6 +24,22 @@
         <h1 class="logo">MAFIA <span class="logo-num">11</span></h1>
         <p class="title-desc">우주선에 숨어든 침입자를 찾아내는 실시간 마피아 게임</p>
         <p class="title-meta" id="title-theme"></p>
+        <div id="account-box" class="account-box hidden">
+          <div id="account-in" class="account-in hidden">
+            <button id="btn-stats" type="button" class="btn btn-secondary btn-sm" data-icon="stats">통계</button>
+            <div class="account-chip">
+              <span id="account-level" class="account-level num"></span>
+              <span id="account-name" class="account-name"></span>
+              <span id="account-title" class="title-tag hidden"></span>
+              <button id="btn-logout" type="button" class="link-btn">로그아웃</button>
+            </div>
+          </div>
+          <div id="account-out" class="account-out hidden">
+            <div id="gsi-btn" class="gsi-btn hidden"></div>
+            <button id="btn-dev-login" type="button" class="btn btn-secondary btn-sm hidden" data-icon="user">개발용 로그인</button>
+            <span id="account-hint" class="account-hint">로그인하면 전적이 기록돼요 (선택)</span>
+          </div>
+        </div>
       </div>
       <form class="panel title-form" id="title-form" autocomplete="off" novalidate>
         <p id="invite-note" class="invite-note hidden"></p>
@@ -318,17 +334,26 @@
 
       <!-- 게임 결과 -->
       <div id="phase-overlay" class="overlay gameover-overlay hidden">
-        <div class="panel phase-panel gameover-panel">
+        <div id="achv-drop" class="achv-drop" aria-live="polite"></div>
+        <div class="victory" id="victory">
+          <p id="phase-title" class="victory-title"></p>
+          <p id="phase-sub" class="victory-reason"></p>
+          <div id="victory-stage" class="victory-stage"></div>
+          <p id="victory-xp" class="victory-xp hidden"></p>
+          <div class="victory-actions">
+            <button id="btn-gameover-detail" type="button" class="btn btn-secondary">전체 기록</button>
+            <button id="btn-back-2" class="btn btn-primary hidden">대기실로 돌아가기</button>
+          </div>
+        </div>
+        <div id="gameover-detail" class="panel phase-panel gameover-panel hidden">
           <div id="gameover-band" class="gameover-band"></div>
-          <p id="phase-title" class="phase-title"></p>
-          <p id="phase-sub" class="gameover-reason"></p>
+          <div class="panel-head"><h2>전체 기록</h2><button class="icon-btn" id="btn-gameover-detail-close" aria-label="닫기" data-icon="close"></button></div>
           <div class="gameover-scroll">
             <table id="gameover-table" class="gameover-table hidden">
               <thead><tr><th>플레이어</th><th>직업</th><th>생존</th><th class="num">킬</th><th class="num">미션</th></tr></thead>
               <tbody></tbody>
             </table>
           </div>
-          <button id="btn-back-2" class="btn btn-primary hidden">대기실로 돌아가기</button>
         </div>
       </div>
     </section>
@@ -367,6 +392,19 @@
           <span id="help-page" class="num hint"></span>
           <button id="btn-help-next" class="btn btn-primary btn-sm">다음</button>
         </div>
+      </div>
+    </div>
+    <!-- 내 기록 (로그인했을 때만) -->
+    <div id="stats-overlay" class="overlay stats-overlay hidden">
+      <div class="panel stats-panel" role="dialog" aria-modal="true" aria-labelledby="stats-title">
+        <div class="panel-head">
+          <h2 id="stats-title">내 기록</h2>
+          <button class="icon-btn" id="btn-stats-close" aria-label="닫기" data-icon="close"></button>
+        </div>
+        <div id="stats-profile" class="stats-profile"></div>
+        <div id="stats-grid" class="stats-grid"></div>
+        <h3 class="stats-sub">도전과제</h3>
+        <ul id="achv-list" class="achv-list"></ul>
       </div>
     </div>
     <div id="toast" class="toast hidden" role="status"></div>

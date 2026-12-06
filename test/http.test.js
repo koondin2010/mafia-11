@@ -3,6 +3,8 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
+import os from 'node:os';
+import path from 'node:path';
 
 const require = createRequire(import.meta.url);
 const WebSocket = require('ws');
@@ -12,7 +14,7 @@ let proc;
 
 before(async () => {
   proc = spawn(process.execPath, ['server/index.js'], {
-    env: { ...process.env, PORT: String(PORT), STATS_TOKEN: 'secret-token', NODE_ENV: 'production', MAX_CONN_PER_IP: '50' },
+    env: { ...process.env, PORT: String(PORT), STATS_TOKEN: 'secret-token', NODE_ENV: 'production', MAX_CONN_PER_IP: '50', MAFIA_DEV_LOGIN: '1', GOOGLE_CLIENT_ID: '', DATA_DIR: path.join(os.tmpdir(), `mafia-http-${PORT}`) },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   for (let i = 0; i < 50; i++) {
@@ -114,4 +116,14 @@ test('운영 모드: 디버그 메시지 거부 + welcome.dev=false', async () =
   ws.send(JSON.stringify({ t: 'debug', action: 'winMafia' }));
   await waitFor(msgs, (m) => m.t === 'error' && m.code === 'DEBUG_DISABLED');
   ws.close();
+});
+
+test('계정: 구글 미설정이면 로그인 꺼짐 · 운영 모드에선 개발용 로그인 없음 · 토큰 없으면 401', async () => {
+  const cfg = await (await fetch(`${BASE}/api/config`)).json();
+  assert.deepEqual(cfg, { googleClientId: null, devLogin: false });
+  assert.equal((await fetch(`${BASE}/api/auth/google`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"credential":"a.b.c"}' })).status, 404);
+  assert.equal((await fetch(`${BASE}/api/auth/dev`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"name":"x"}' })).status, 404);
+  assert.equal((await fetch(`${BASE}/api/me`, { headers: { authorization: 'Bearer nope' } })).status, 401);
+  const r = await fetch(`${BASE}/`);
+  assert.ok(!r.headers.get('content-security-policy').includes('accounts.google.com'), '구글 미설정이면 CSP도 그대로');
 });

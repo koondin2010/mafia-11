@@ -61,6 +61,7 @@ export const S2C = Object.freeze({
   VENT_DENIED: 'ventDenied', // { action, reason }
   SABOTAGE_DENIED: 'sabotageDenied', // { kind, reason, remainingMs? } — 요청자에게만
   WHISTLE: 'whistle', // { killerId, victimId } — 휘슬블로어: 투표 시작 때 고른 한 명에게만
+  ACCOUNT_RESULT: 'accountResult', // { won, xpGained, levelBefore, level, levelXp, levelNeed, ..., newAchievements[{id,name,desc}] } — 로그인한 본인에게만(GAME_OVER)
   ABILITY_RESULT: 'abilityResult', // 직업 능력이 본인에게만 보내는 결과 (예: 조사 → { ability, targetId, team })
   ERROR: 'error',
   SESSION: 'session', // { token, roomCode } — 방에 들어가면 발급되는 재접속 토큰 (본인에게만)

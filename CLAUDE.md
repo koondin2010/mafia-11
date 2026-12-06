@@ -9,7 +9,7 @@
 npm install
 npm start            # http://localhost:3000  (PORT 환경변수로 변경)
 npm run dev          # 파일 변경 시 자동 재시작
-npm test             # node:test — winCheck, roles, emergency, lobby, game, theme, movement, vision, map, kill, missions, meeting, roles2, roles3, roles4, sabotage, colors, reconnect, roleContract, http
+npm test             # node:test — winCheck, roles, emergency, lobby, game, theme, movement, vision, map, kill, missions, meeting, roles2, roles3, roles4, sabotage, colors, reconnect, roleContract, http, accounts
 npm run check        # ESLint(no-unused-vars·no-undef) + test + validate-map + cheat-test — 배포 전 한 번에
 npm run cheat-test   # 실제 서버에 조작된 클라처럼 공격 34가지 → docs/SECURITY_CHECK.md 갱신
 npm run loadtest     # 방 10 × 봇 10, 60초 → docs/PERF.md 부하 표 갱신
@@ -29,11 +29,12 @@ node tools/botClient.js --room ABCD --count 7 --stay --missions   # 게임이 �
 MAFIA_TIME_SCALE=5 npm start   # 개발 전용 시간 배속: 페이즈 타이머·능력/긴급 쿨타임을 5배 빠르게 (운영 모드에선 무시)
 NODE_ENV=production npm start   # 운영 모드 (디버그 패널/디버그 메시지/시간 배속 비활성)
 docker build -t mafia11 . && docker run -p 3000:3000 mafia11   # Node 22 alpine · 운영 의존성만 · node 사용자 · /healthz 헬스체크
-# 환경변수: .env.example (PORT, NODE_ENV, ALLOWED_ORIGINS, STATS_TOKEN, MAX_ROOMS, MAX_CONN_PER_IP, MAFIA_TIME_SCALE, TRUST_PROXY)
+# 환경변수: .env.example (PORT, NODE_ENV, ALLOWED_ORIGINS, STATS_TOKEN, MAX_ROOMS, MAX_CONN_PER_IP, MAFIA_TIME_SCALE, TRUST_PROXY, GOOGLE_CLIENT_ID, DATA_DIR, MAFIA_DEV_LOGIN)
+MAFIA_DEV_LOGIN=1 npm start   # 개발 전용: 첫 화면에 "개발용 로그인"(구글 없이 이름으로) — 통계·결과 화면 확인용
 ```
 - **작업 방식(사용자 승인):** 작업이 끝나고 `npm test`·`npm run validate-map`·화면 확인을 통과하면 `main`에 합쳐 push까지 한다(Render가 main을 자동 배포). 테스트가 실패하거나 찜찜한 점이 있으면 합치지 말고 먼저 보고한다.
 - 기술 스택(변경 금지): Node.js + Express + `ws` / 순수 HTML·CSS·JS(ES modules) + Canvas. 프레임워크·번들러·빌드 단계와 에셋 파일은 쓰지 않는다.
-- 단일 프로세스, DB 없이 메모리에만 저장한다. 정적 파일은 서버가 서빙한다(`/` → `client/`, `/shared` → `shared/`). WebSocket 경로는 `/ws`.
+- 단일 프로세스, DB 없이 메모리에만 저장한다(게임 상태). 예외: 선택 기능인 계정 기록(전적·레벨·도전과제)만 `DATA_DIR/accounts.json` 파일 하나에 쓴다(9단계). 정적 파일은 서버가 서빙한다(`/` → `client/`, `/shared` → `shared/`). WebSocket 경로는 `/ws`.
 - 기존 게임(어몽어스 등)의 캐릭터, 로고, 이름, 에셋은 쓰지 않는다. 캐릭터는 오리지널 디자인(물방울 몸통 + 외눈 + 안테나, `client/js/render/character.js`)이다. **몸통·눈·안테나 모양은 바꾸지 않는다**(인게임 연출: 좌우 반전, 짧은 두 다리의 걷기 교차 + 바운스). `drawCharacterPose(..., pose)`의 `pose`: `'alive'`(기본, 기존과 동일) / `'ghost'`(반투명, 다리 대신 물결치며 흐려지는 아랫단, 둥실 떠다님, 이름 반투명) / `'dead'`(옆으로 쓰러짐, 살짝 어둡게, 얇은 외곽 그림자, **눈 감음**(눈꺼풀 + 선, `drawCharacter(..., eyeClosed)`), 바닥에 초록 체액 자국). 킬 순간에는 초록 체액이 튀는 연출(`drawSplat`, 650ms)이 한 번 나온다 — 서버가 갓 생긴 시체에 400ms 동안 `fresh:true`를 붙이고, 클라는 시체 id당 한 번만 재생한다. 색은 `--splat`/`--splat-dark` 토큰.
 
 ## 2. 확정 설계
@@ -70,6 +71,7 @@ docker build -t mafia11 . && docker run -p 3000:3000 mafia11   # Node 22 alpine 
 mafia-11/
 ├─ server/
 │  ├─ index.js          진입점: Express 정적 서빙(보안 헤더·CSP·캐시·gzip) + /healthz·/stats·/diag·/api + ws 연결 + 종료 처리 (env는 .env.example)
+│  ├─ accounts.js     계정(선택): 구글 ID 토큰 검증(JWKS RS256, node:crypto) · 계정 토큰(sha256만 저장) · JSON 파일 저장소 · /api/config·/api/auth/*·/api/me* · 판 기록(경험치·도전과제)
 │  ├─ log.js            JSON 한 줄 로그(log.info/warn/error) + metrics(틱 시간·메시지·바이트) — 채팅 내용은 기록하지 않는다
 │  ├─ net.js            JSON 파싱, 메시지 스키마(모양) 검증, 연결당 레이트리밋, Origin·IP당 연결 상한(verifyClient), 하트비트(sweepDead)
 │  ├─ lobby.js          방 생성/입장/퇴장, 설정, 준비, 색상, 채팅, 시작/복귀, 디버그 (값·권한·페이즈 검증) + 세션 토큰·재접속(resume/fullState)·유예·강퇴·잠금·방 정리·통계
@@ -126,16 +128,18 @@ mafia-11/
 │     ├─ sabotageUi.js  위기 HUD(남은 초·경보 테두리)·수리 지점·문 그리기·사보타주 지도 버튼
 │     ├─ missionModal.js 미션 모달(퍼즐 → 미니게임 mount, 제출/취소/결과 중계, Esc)
 │     ├─ minigames/     index.js(레지스트리) · hold · wires(판 여러 개 가능) · switches · levers · calibrate · oxygen(산소 생성실 전용)
+│     ├─ account.js     첫 화면 로그인(구글 GIS 버튼 / 개발용)·통계 창·칭호 장착, 계정 토큰 localStorage `mafia11.account`
 │     ├─ sideChat.js    게임 중 채팅 판(유령 ghost · 배 속 belly) + 안 읽은 수 배지
 │     ├─ hud.js         방 이름·안내문·메뉴·토글
 │     ├─ sound.js       효과음(WebAudio 합성, 파일 없음) sfx(name) — 음소거 설정을 따른다
 │     ├─ music.js       배경 음악(WebAudio 실시간 연주) setMusic({active, mode})
 │     ├─ render/        character.js, playerRender.js, mapRender.js(청크), camera.js, fog.js, minimap.js, stars.js, palette.js, ventAnim.js(벤트 뚜껑·웅크리기)
-│     └─ screens/       title.js, room.js, roleReveal.js, game.js, meeting.js(게임 화면 위 회의 오버레이)
+│     └─ screens/       title.js, room.js, roleReveal.js, game.js, meeting.js(게임 화면 위 회의 오버레이), victory.js(결과: 승리한 사람 줄 세우기 + 도전과제)
 ├─ shared/              서버·클라 공용 ES 모듈
 │  ├─ constants.js      메시지 타입, 페이즈·전환표, 설정 스키마(기본/최소/최대), 색상, 에러 코드, 제한값, WORLD(타일·속도·틱)
 │  ├─ needle.js         calibrate 바늘 위치 needleAt(t, period, phase) — 서버 판정·클라 그림·봇이 같은 식
 │  ├─ physics.js        충돌 그리드 + 원-AABB 이동 + 유령 이동(moveFree) + 타일 DDA 시선(서버 판정과 클라가 같은 코드를 씀)
+│  ├─ progress.js       계정 진행도(장식): 경험치(XP)·레벨 곡선·도전과제(승리 1/10/50/100)·통계 항목(WIN_STATS)
 │  └─ theme.js          우주선 테마: 장소 15곳, 미션 23개(단계형 3개 포함), stationIdOf/getMission/allSteps
 ├─ tools/               validateMap.js, botClient.js(--flaky·--random-roles 포함), soak.js, cheatTest.js, loadTest.js, clientPerf.js, makeIcons.cjs(아이콘 PNG 재생성)
 ├─ docs/                DEPLOY · PERF · SECURITY_CHECK · AUDIO_AUDIT · QA · KNOWN_ISSUES
@@ -146,6 +150,7 @@ mafia-11/
 ### 메시지 흐름
 - C→S: `resume{token}, ping{c}, kick{playerId}, setLock{locked}, createRoom, joinRoom, leaveRoom, setSettings, setReady, setColor, chat, startGame, backToLobby, debug, input{seq,dx,dy}, useAbility{id,targetId?}, missionStart{missionId}, missionSubmit{answer}, missionCancel{}, report{}, emergency{}, vote{target}, skipDiscuss{on}, vent{action,ventId?}, sabotage{kind:'power'|'oxygen'|'doors', doorId?}`
 - S→C: `welcome{dev,serverNow,serverVersion}, session{token,roomCode}, resumed{fullState}, resumeFailed{reason:expired|roomGone|kicked,msg}, replaced, kicked, roomClosed, pong{c,serverNow}, roomState, settings, chatMsg, roleReveal, phaseChange, leftRoom, error{code,msg}, snap, abilityDenied{id,reason}(요청자만), youDied{}(본인만), gameOver{winner,reason,reasonText,players[{id,name,color,role,alive}]}, missionAssigned{list}·missionListUpdate{list}·missionPuzzle{missionId,stepIndex,type,puzzle}·missionResult{ok,reason?,closed?,stage?,missionId?,stepIndex?,missionDone?}`(전부 본인만), `meetingStart · voteStatus · discussSkip{ids,needed} · meetingResult · reportDenied · emergencyDenied · ventDenied · abilityResult · sabotageDenied{kind,reason,remainingMs?}`
+- HTTP(계정, 9단계): `/api/config` · `/api/auth/google|dev|logout` · `/api/me` · `/api/me/title`. S→C `accountResult`(로그인한 본인만, GAME_OVER).
 - HTTP: `GET /healthz`(`{ok,version}`) · `GET /stats`(STATS_TOKEN이 맞을 때만, 아니면 404) · `GET /diag` · `GET /api/roles`(공개 직업 정보) · `GET /api/map/:id` → 직렬화된 맵(타일·방 룩업 문자열, 방, 오브젝트, `stations`). 스폰 좌표는 보내지 않는다. `GET /api/rooms` → 열린 방 목록.
 - 검증은 두 층이다. `net.js`가 모양(타입·필수 필드·크기)을 보고, `lobby.js`가 값의 범위·권한(방장)·페이즈를 본다.
 - **직업이 담긴 모든 전송은 `getVisibleRoleInfo`를 거친다.** 대상은 `roomState`(플레이어별로 따로 생성)와 `roleReveal`(동료 목록)이다. `phaseChange`에는 직업 정보를 넣지 않는다. GAME_OVER의 전원 공개도 `roomState` + `revealAll`로 처리한다.
@@ -211,7 +216,7 @@ PLAYING ──report / emergency──▶ MEETING_DISCUSS ──discussTime(0이
 - **결과** `meetingResult {ejectedId, reason, tally, skip, voteMap?, ejectedRole?{name,team} | roleHidden?}` — `anonymousVotes`면 voteMap 제거(득표 수만), `revealRoleOnEject`면 추방자 직업 이름·팀 공개. 추방은 시체 없는 사망(`killPlayer(..., {createBody:false, cause:'eject'})`) + `onDeath{cause:'eject'}` → `onVoteResolved` 훅. 승패는 결과를 보여 준 뒤 판정.
 - **채팅**: 대기실과 회의(DISCUSS·VOTE·RESULT). 8단계부터 게임 중에도 유령끼리(ghost)·배 속(belly) 채팅이 된다(아래). 회의 중 산 사람 말 → 전원, 유령 말 → **유령에게만**(서버가 수신자를 거른다, `channel: alive|ghost`). 1초 1개 · 100자 · textContent로 표시. 회의 채팅은 대기실 기록에 남지 않는다. PLAYING에서 산 사람(배 속 아님)·GAME_OVER에선 거부.
 - **화면** (`screens/meeting.js`): 배너 "시체 발견"/"긴급 회의"(1.7초) → 카드 그리드(character.js) + 채팅(유령 말은 흐린 기울임 + "유령" 태그) + 페이즈·남은 초·시간 막대(마지막 5초 빨강·틱 소리). 투표: 카드 선택 → 카드 아래 "투표할까요? [투표] [취소]"(7단계) / [건너뛰기]. 결과: 카드에 투표자 색 칩(익명이면 "N표") → 추방 연출(우주로 회전하며 날아감) + **타자 연출**(`typeLines`: 글자마다 62ms·`sfx('type')` 뜨드득 방송음, "○○은 마피아가 ‥ 아니었습니다."처럼 문장 중간 0.52초·줄 사이 0.64초 쉼, 안 친 글자는 `visibility:hidden`으로 자리만 잡아 가운데 정렬이 흔들리지 않음, 조사 은/는은 끝 숫자·영문도 읽는 소리로) "○○는 마피아였습니다 / 마피아가 아니었습니다" + "마피아가 n명 남았습니다"(7단계) 또는 "아무도 추방되지 않았습니다" + 사유 → PLAYING이면 페이드아웃. 추방당한 본인은 사망 연출 대신 회의 화면 연출만.
-- **GAME_OVER**: 승리 팀 색 얇은 띠 + 팀 색 제목 + 한국어 사유(`WIN_REASON_LABEL`) + 표(직업·생존·킬·완료 미션) + 8px 슬라이드업. 통계는 `player.stats {kills, missionsDone}`(가짜 미션 제외, 미션 단위).
+- **GAME_OVER**: (9단계에서 바뀜 — 아래 "9단계") 승리한 사람들이 무대에 한 줄로 + "(팀) 승리" + 사유. 표(직업·생존·킬·완료 미션)는 [전체 기록]. 통계는 `player.stats {kills, missionsDone}`(가짜 미션 제외, 미션 단위).
 
 ### 벤트 · 새 직업 (5단계)
 - **벤트** (맵 데이터 `shipLayout.js vents`, 방 기준 좌표 + `links`): 14개 · 5개 망. 검증 ⑦: 연결 대상 존재 · 양방향 · 자기 자신 아님 · 최소 1개 · 미션 지점과 2타일 이상. 직업 속성 `canVent: true`(마피아·기계공)만 쓴다 — 시스템은 이 속성만 본다.
@@ -291,6 +296,17 @@ PLAYING ──report / emergency──▶ MEETING_DISCUSS ──discussTime(0이
 - **새 속성**: 직업 `soloKiller` · `whistleOnReport`, 미니게임 유형(`MINIGAME_TYPES`) `wall`. 시스템은 이 속성만 본다.
 - **능력 버튼 얼굴**(능력 속성 `face`, `client/js/abilities.js setButtonAbility`): 버튼에 이름 글자는 없고(aria-label에만) — `face:'kill'` = 경로로 그린 굵은 기울임 **KILL** 글자(`icons.js killWordSvg`, 마피아·역병의사 킬) · `face:'killIcon'` = 아이콘 + 아래 작은 KILL(총잡이 `gun` 권총, 스파이 `gunGold` 금색 권총 = 골드건) · 없으면 아이콘만(처단·조사·교령·삼키기·군기·감염). 횟수는 `x1`처럼. 휘슬 팝업은 "휘슬 / 범인 OO"만, 화살은 금속 화살대 + 빨간 깃 + 튄 초록 피·줄기·방울 + 흘러내리는 피.
 - **표면 마감 버그 수정**: `background: var(--sheen), var(--x-fill), var(--bg)`처럼 가운데 층에 색 변수를 쓰면 선언 전체가 무효라 반투명 채움이 안 그려졌다 → `linear-gradient(var(--x-fill), var(--x-fill))`로(15곳). **배경 여러 층에서 색은 마지막 층에만** 쓴다.
+
+### 9단계 — 결과 화면 · 계정(선택) · 통계 · 도전과제
+- **결과 화면** (`client/js/screens/victory.js`): 표 대신 **이긴 사람만** 별 배경 무대 위 발판에 한 줄로 선다(가운데를 보고, 살아 있으면 `alive` 자세, 죽었으면 `ghost` 자세로 둥실 — 유령은 유령 그대로). 이름 + 직업(팀 색) + "유령". 위에 승리 제목(팀 색): 마피아 승리 / 시민 승리 / `winnerName` 승리(사이코패스·아옵·연인 — `gameOver.winnerName`). 하나씩 올라오는 입장(90ms 간격, reduced-motion이면 없음). 표는 [전체 기록] 패널. 이긴 사람 = `winnerIds`가 있으면 그 사람들, 없으면 `role.team === winner`.
+- **계정(선택)**: 로그인하지 않아도 지금과 똑같다. `GOOGLE_CLIENT_ID`가 있으면 첫 화면 브랜드 아래 작은 구글 로그인 버튼(GIS, 스크립트는 그때만 불러옴 → CSP에 `https://accounts.google.com/gsi/`가 그때만 추가, Referrer-Policy는 `strict-origin-when-cross-origin`). 없으면 로그인 칸 자체가 안 보인다. 개발 모드 + `MAFIA_DEV_LOGIN=1`이면 "개발용 로그인"(이름만).
+  - 서버(`server/accounts.js`): 구글 ID 토큰을 JWKS(RS256)로 직접 검증(서명·iss·aud=클라이언트 ID·exp) → 구글 `sub`와 이름만 쓴다(이메일 저장 안 함) → 우리 계정 토큰 발급(저장소엔 sha256만, 계정당 8개). `GET /api/config`·`POST /api/auth/google{credential}`·`POST /api/auth/dev{name}`(개발)·`POST /api/auth/logout`·`GET /api/me`·`POST /api/me/title{title|null}` — 모두 `Authorization: Bearer`, IP당 분당 30회, 본문 4KB.
+  - 저장: `DATA_DIR/accounts.json`(기본 `data/`, gitignore) — 1초 모아 임시 파일에 쓰고 rename, 종료 신호 때 flush. **Render 무료 디스크는 재배포·재시작 때 지워진다**(영구 디스크나 외부 DB가 필요 — docs/DEPLOY.md).
+  - 게임 연결: `createRoom`/`joinRoom`에 `account`(계정 토큰, 선택) → 방 플레이어 `accountId`(재접속에도 유지). GAME_OVER 때 `lobby.recordAccounts` → 로그인한 사람에게만 `accountResult{won, xpGained, levelBefore, level, levelXp, levelNeed, plays, totalWins, wins, unlocked, title, newAchievements}`. 디버그 종료는 기록 안 함, 한 판에 한 번.
+  - 통계 키: 팀 승리는 `mafia`/`citizen`, 중립 단독 승리는 **이긴 사람의 직업 id**(`psycho`, `aop` — 직업 데이터, 분기 없음), 연인 `lovers`. 화면 항목은 `shared/progress.js WIN_STATS`.
+  - 경험치(장식, 규칙 영향 없음): 참가 20 + 팀 승리 50 / 중립·연인 승리 100. 레벨 n→n+1 = 60 + 40n.
+  - 도전과제(총 승리 수): 1 최초 승리 · 10 좀 치는 놈 · 50 더 마피아 · 100 티-원. 새로 따면 결과 화면 위에서 카드가 차례로 내려온다(+XP·레벨 줄). 딴 것만 [장착]/[해제] → 대기실 플레이어 목록(`roomState.players[].title`, **LOBBY에서만 보냄** — 게임 중엔 없음)과 첫 화면 프로필에 « 칭호 »로 연하게.
+- **첫 화면**: 로그인 전 = 작은 로그인 버튼 + "로그인하면 전적이 기록돼요 (선택)". 로그인 후 = 위에 [통계] 버튼, 아래 `Lv.N 이름 « 칭호 » 로그아웃`. 통계 창 = 레벨·XP 막대, 총 플레이·총 승리·승률·마피아/시민/사이코패스/아옵/연인 승리, 도전과제 목록(진행 n/목표).
 
 ## 4. 맵 편집 / 추가
 - 맵 데이터는 **타일 단위**, 물리는 px(1타일 = `WORLD.TILE` 32px). 타일 코드: `0` 우주(빈칸) `1` 벽 `2` 방 바닥 `3` 복도 `4` 소품. 이동은 2·3만 가능, 시야는 0·1만 막는다(소품 너머는 보임).
@@ -403,6 +419,7 @@ citizen: { filler: 'citizen', special: [{ roleId: 'police', minPlayers: 6 }] },
 - [x] **7.7 — 추방 타자 연출·문 열림**: 추방 결과 문구를 쉼이 있는 타자 연출 + 글자마다 방송 타자음, 결과 칩 2.6→2초, 문 열림 애니메이션(닫힘의 반대), 이름 끝 숫자 조사 수정
 - [x] **8단계 — 미니게임·정전·게임 중 채팅·새 직업**: 문 3곳(8개), code 삭제 + switches·levers·calibrate·oxygen(산소 전용) + 배선판 2개, 유형별 스테이션 그림·벽 패널, 정전(시간 제한 없음·시민 시야 축소 모션), 유령 채팅(게임 중·회의와 이어짐·안 읽은 수), 휘슬블로어·연인·아옵(배 속 채팅·소화·탈출), 표면 마감 배경 층 버그 수정
 - [x] **8.2 — 승리 조건 정리**: 마피아 = 아옵 없음 + 시민 ≤ 마피아, 시민 = 마피아·아옵 모두 없음 또는 미션 완료, 아옵 = 혼자 생존(마피아와 1:1이면 계속)
+- [x] **9단계 — 결과 화면·계정**: 결과 = 승리한 사람 줄 세우기(유령은 유령) + "(팀) 승리", 선택 구글 로그인(JWKS 직접 검증·계정 토큰), 통계(총 플레이·진영별 승리), 레벨·경험치, 도전과제 4개(위에서 내려오는 카드)·칭호 장착(대기실·프로필에만)
 - [x] **8.1 — 아옵 판정·능력 버튼**: 배 속 사람을 소화 전까지 산 사람으로 집계(마피아는 소화시키거나 아옵을 잡고 나온 사람까지), 능력 버튼 = KILL 글자 / 권총·금색 권총 + 작은 KILL / 아이콘, 횟수 xN, 스파이 킬 이름 골드건, 휘슬 화살 다시 그림·팝업 문구 줄임
 
 ### 문서

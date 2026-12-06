@@ -68,7 +68,7 @@ export function init(ctx) {
 
   $('btn-create').addEventListener('click', () => {
     const name = readName();
-    if (name) ctx.send(C2S.CREATE_ROOM, { name, token: ctx.token() });
+    if (name) ctx.send(C2S.CREATE_ROOM, { name, token: ctx.token(), account: ctx.account() });
   });
 
   setupCodeBoxes();
@@ -82,7 +82,7 @@ export function init(ctx) {
       return;
     }
     setError('code', '');
-    ctx.send(C2S.JOIN_ROOM, { name, code, token: ctx.token() });
+    ctx.send(C2S.JOIN_ROOM, { name, code, token: ctx.token(), account: ctx.account() });
   });
   // 초대 링크(?room=ABCD): 코드를 채워 두고 닉네임만 넣으면 바로 입장
   const invited = String(new URLSearchParams(location.search).get('room') ?? '').toUpperCase();
@@ -134,7 +134,7 @@ async function refreshRooms() {
 function joinListed(code) {
   const name = readName();
   if (!name) return;
-  ctxRef.send(C2S.JOIN_ROOM, { name, code, token: ctxRef.token() });
+  ctxRef.send(C2S.JOIN_ROOM, { name, code, token: ctxRef.token(), account: ctxRef.account() });
 }
 
 export function enter() {

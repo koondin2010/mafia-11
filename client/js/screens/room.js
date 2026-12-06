@@ -168,7 +168,7 @@ function renderPlayers(ctx) {
     }
     return el('li', { class: `player-item${p.id === state.you ? ' is-me' : ''}${p.offline ? ' is-offline' : ''}` },
       characterCanvas(p.color, ch),
-      el('div', { class: 'player-meta' }, name, el('span', { class: `player-state ${stateText[1]}` }, stateText[0])),
+      el('div', { class: 'player-meta' }, name, p.title ? el('span', { class: 'title-tag' }, p.title) : null, el('span', { class: `player-state ${stateText[1]}` }, stateText[0])),
       kick);
   }));
 }

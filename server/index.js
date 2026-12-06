@@ -15,6 +15,7 @@ import { Lobby } from './lobby.js';
 import { loadMaps, getSerializedMap, listMapIds } from './map/index.js';
 import { attachNet, makeVerifyClient } from './net.js';
 import { log, metrics } from './log.js';
+import { AccountStore, mountAccountRoutes } from './accounts.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const env = process.env;
@@ -26,7 +27,11 @@ const MAX_ROOMS = intEnv('MAX_ROOMS', LIMITS.MAX_ROOMS);
 const MAX_CONN_PER_IP = intEnv('MAX_CONN_PER_IP', LIMITS.MAX_CONN_PER_IP);
 const ALLOWED_ORIGINS = String(env.ALLOWED_ORIGINS ?? '').split(',').map((s) => s.trim()).filter(Boolean);
 const STATS_TOKEN = env.STATS_TOKEN || '';
-const TRUST_PROXY = env.TRUST_PROXY !== '0'; // 호스팅(프록시) 뒤라면 X-Forwarded-For로 실제 IP를 본다
+const TRUST_PROXY = env.TRUST_PROXY !== '0';
+// 계정(선택): GOOGLE_CLIENT_ID가 있으면 첫 화면에 구글 로그인. 기록은 DATA_DIR/accounts.json
+const GOOGLE_CLIENT_ID = String(env.GOOGLE_CLIENT_ID ?? '').trim();
+const DEV_LOGIN = DEV && env.MAFIA_DEV_LOGIN === '1'; // 개발 전용: 구글 없이 이름만으로 로그인
+const DATA_DIR = env.DATA_DIR ? path.resolve(env.DATA_DIR) : path.join(root, 'data'); // 호스팅(프록시) 뒤라면 X-Forwarded-For로 실제 IP를 본다
 
 // 버전 = package.json 버전 + 빌드 식별자(호스팅의 커밋 해시가 있으면 그것, 없으면 부팅 시각)
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
@@ -50,20 +55,23 @@ app.disable('x-powered-by');
 app.set('trust proxy', TRUST_PROXY);
 app.use(compression());
 
+// 구글 로그인 버튼(GIS) 스크립트·iframe — 설정됐을 때만 허용
+const GSI = GOOGLE_CLIENT_ID ? ' https://accounts.google.com/gsi/' : '';
 // 보안 헤더 + CSP (Pretendard 폰트 CDN 허용, 스크립트는 같은 출처만)
 app.use((req, res, next) => {
   const host = req.headers.host ?? '';
   res.set({
     'X-Content-Type-Options': 'nosniff',
-    'Referrer-Policy': 'same-origin',
+    'Referrer-Policy': GSI ? 'strict-origin-when-cross-origin' : 'same-origin', // 구글 로그인 버튼은 출처(origin) 정보가 필요하다
     'X-Frame-Options': 'DENY',
     'Content-Security-Policy': [
       "default-src 'self'",
-      "script-src 'self'",
-      "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net",
+      `script-src 'self'${GSI}`,
+      `style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net${GSI}`,
       "font-src 'self' https://cdn.jsdelivr.net data:",
       "img-src 'self' data:",
-      `connect-src 'self' ws://${host} wss://${host}`,
+      `connect-src 'self' ws://${host} wss://${host}${GSI}`,
+      ...(GSI ? [`frame-src${GSI}`] : []),
       "manifest-src 'self'",
       "frame-ancestors 'none'",
       "base-uri 'self'",
@@ -101,6 +109,9 @@ app.get('/api/roles', (_req, res) => {
 // 개발 전용 시간 배속(테스트·soak용): MAFIA_TIME_SCALE=10 이면 회의·쿨타임이 10배 빠르다. 운영에선 무시
 const TIME_SCALE = DEV ? Math.min(100, Math.max(1, Number(env.MAFIA_TIME_SCALE) || 1)) : 1;
 const lobby = new Lobby({ dev: DEV, timeScale: TIME_SCALE, log, maxRooms: MAX_ROOMS, version: VERSION });
+const accounts = new AccountStore({ file: path.join(DATA_DIR, 'accounts.json'), log });
+lobby.accounts = accounts;
+mountAccountRoutes(app, { store: accounts, lobby, googleClientId: GOOGLE_CLIENT_ID, devLogin: DEV_LOGIN, log });
 app.get('/api/rooms', (_req, res) => {
   res.set('Cache-Control', 'no-store');
   res.json({ rooms: lobby.listOpenRooms() });
@@ -159,6 +170,7 @@ for (const sig of ['SIGTERM', 'SIGINT']) {
   process.on(sig, () => {
     log.info('server.stop', { signal: sig });
     clearInterval(housekeep);
+    accounts.flush();
     wss.close();
     server.close(() => process.exit(0));
     setTimeout(() => process.exit(0), 3000).unref();

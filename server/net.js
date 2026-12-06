@@ -9,8 +9,8 @@ import { metrics } from './log.js';
  * 여기 없는 필드는 무시되고, 여기 없는 타입은 거부된다.
  */
 export const MESSAGE_SCHEMA = Object.freeze({
-  [C2S.CREATE_ROOM]: { name: 'string', 'token?': 'string' },
-  [C2S.JOIN_ROOM]: { name: 'string', code: 'string', 'token?': 'string' },
+  [C2S.CREATE_ROOM]: { name: 'string', 'token?': 'string', 'account?': 'string' },
+  [C2S.JOIN_ROOM]: { name: 'string', code: 'string', 'token?': 'string', 'account?': 'string' },
   [C2S.LEAVE_ROOM]: {},
   [C2S.SET_SETTINGS]: { settings: 'object' },
   [C2S.SET_READY]: { ready: 'boolean' },

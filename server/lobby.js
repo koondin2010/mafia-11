@@ -114,6 +114,7 @@ export class Lobby {
     this._clearTimeout = this.clock.clearTimeout ?? clearTimeout;
     this.maxRooms = opts.maxRooms ?? LIMITS.MAX_ROOMS;
     this.version = opts.version ?? 'dev';
+    this.accounts = opts.accounts ?? null; // 선택: 계정 저장소(server/accounts.js) — 통계·칭호
     /** @type {Map<string, Room>} */
     this.rooms = new Map();
     /** 연결별 세션 (key = client.id = 플레이어 id). 밀려난 옛 연결은 여기 없다 @type {Map<string, { client, roomCode: string|null }>} */
@@ -422,6 +423,7 @@ export class Lobby {
           offline: room.phase === PHASE.LOBBY && p.offline ? true : undefined, // 대기실에서만 표시 (게임 중엔 정보 누출 방지)
           role: gp ? getVisibleRoleInfo(viewerG, gp, opts) : null,
           alive: gp && seesAlive ? gp.alive : undefined,
+          title: room.phase === PHASE.LOBBY ? this.accounts?.titleOf(p.accountId) ?? undefined : undefined, // 칭호는 게임 밖(대기실)에서만
         };
       }),
     };
@@ -482,7 +484,7 @@ export class Lobby {
     const room = new Room(this.generateCode());
     room.lastActive = this.now();
     this.rooms.set(room.code, room);
-    this.addPlayer(room, client, name, msg.token);
+    this.addPlayer(room, client, name, msg.token, msg.account);
     this.log.info?.('[lobby] 방 생성', { room: room.code, rooms: this.rooms.size });
     return room;
   }
@@ -500,7 +502,7 @@ export class Lobby {
     if (room.phase !== PHASE.LOBBY) return this.error(client, ERR.GAME_IN_PROGRESS);
     if (room.locked) return this.error(client, ERR.ROOM_LOCKED);
     if (room.players.size >= room.settings.maxPlayers) return this.error(client, ERR.ROOM_FULL);
-    this.addPlayer(room, client, name, msg.token);
+    this.addPlayer(room, client, name, msg.token, msg.account);
     return room;
   }
 
@@ -518,7 +520,7 @@ export class Lobby {
     else f.n += 1;
   }
 
-  addPlayer(room, client, rawName, token) {
+  addPlayer(room, client, rawName, token, accountToken) {
     const name = dedupeName(rawName, new Set([...room.players.values()].map((p) => p.name)));
     room.players.set(client.id, {
       id: client.id,
@@ -529,6 +531,7 @@ export class Lobby {
       device: typeof token === 'string' ? token : null, // 기기 id (강퇴 재입장 막기용). 재접속 토큰은 서버가 따로 발급
       offline: false,
       lastChatAt: -Infinity,
+      accountId: this.accounts?.byToken(accountToken)?.id ?? null, // 로그인했으면 계정(통계·칭호), 아니면 null
     });
     if (!room.hostId) room.hostId = client.id;
     this.sessions.get(client.id).roomCode = room.code;
@@ -763,8 +766,38 @@ export class Lobby {
         data: ev.data,
       });
       this.sendRoomState(room); // GAME_OVER면 여기서 revealAll로 전원 공개
-      if (ev.phase === PHASE.GAME_OVER) this.broadcast(room, this.buildGameOver(room, game, ev.data));
+      if (ev.phase === PHASE.GAME_OVER) {
+        this.broadcast(room, this.buildGameOver(room, game, ev.data));
+        this.recordAccounts(room, game, ev.data);
+      }
     });
+  }
+
+  /**
+   * 로그인한 사람의 통계·경험치·도전과제 기록 → 본인에게만 accountResult.
+   * 이긴 사람 = winnerIds가 있으면 그 사람들(중립·연인), 없으면 승리 팀 직업. 디버그 종료는 기록하지 않는다.
+   */
+  recordAccounts(room, game, data) {
+    if (!this.accounts || !data?.winner || data.reason === 'debug' || game.accountsRecorded) return;
+    game.accountsRecorded = true;
+    for (const gp of game.playerList()) {
+      const rp = room.players.get(gp.id);
+      if (!rp?.accountId) continue;
+      const role = getRole(gp.roleId);
+      const won = data.winnerIds ? data.winnerIds.includes(gp.id) : role?.team === data.winner;
+      // 통계 키: 팀 승리는 팀, 중립 단독 승리는 그 직업 id, 연인은 lovers
+      const winKey = !won ? null : data.winner === 'neutral' ? gp.roleId : data.winner;
+      const result = this.accounts.recordGame(rp.accountId, { winKey, solo: !!data.winnerIds });
+      if (result) rp.client.send({ t: S2C.ACCOUNT_RESULT, won, ...result });
+    }
+  }
+
+  /** 칭호를 바꾸면 그 계정이 있는 대기실에 바로 반영 */
+  refreshAccount(accountId) {
+    for (const room of this.rooms.values()) {
+      if (room.phase !== PHASE.LOBBY) continue;
+      if ([...room.players.values()].some((p) => p.accountId === accountId)) this.sendRoomState(room);
+    }
   }
 
   /**

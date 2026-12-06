@@ -14,6 +14,7 @@ import * as sideChat from './sideChat.js';
 import { sfx } from './sound.js';
 import { setMusic } from './music.js';
 import * as help from './help.js';
+import { initAccount, accountToken, applyAccountResult } from './account.js';
 
 document.title = GAME_NAME;
 
@@ -39,6 +40,7 @@ const state = {
   phase: null,
   phaseInfo: null, // 마지막 phaseChange
   gameOver: null, // 마지막 gameOver {winner, reason, reasonText, players}
+  accountResult: null, // 이번 판 경험치·도전과제 (로그인했을 때만)
   missions: [], // 내 미션 목록 (missionAssigned / missionListUpdate). 진짜/가짜 구분 정보는 오지 않는다
   clockOffset: 0, // serverNow - Date.now()
   current: null, // 현재 화면 이름
@@ -82,6 +84,7 @@ const ctx = {
   sendQuiet: (t, payload) => net.send(t, payload),
   toast,
   token: sessionToken,
+  account: accountToken, // 로그인했으면 계정 토큰(통계 기록용), 아니면 undefined
   serverNow: () => Date.now() + state.clockOffset,
 };
 
@@ -281,6 +284,12 @@ net.on(S2C.GAME_OVER, (m) => {
   if (state.current === 'game') game.render?.(ctx);
 });
 
+net.on(S2C.ACCOUNT_RESULT, (m) => {
+  state.accountResult = m;
+  applyAccountResult(m);
+  if (state.current === 'game') game.onAccountResult?.(ctx);
+});
+
 net.on(S2C.LEFT_ROOM, () => {
   saveSession(null);
   state.room = null;
@@ -364,5 +373,6 @@ for (const s of Object.values(SCREENS)) s.init?.(ctx);
 meeting.init(ctx);
 sideChat.init(ctx);
 help.init(ctx);
+initAccount({ toast });
 route();
 net.connect();

@@ -23,6 +23,7 @@ import { createInput } from '../input.js';
 import * as hud from '../hud.js';
 import { colorHex } from '../render/character.js';
 import * as meeting from './meeting.js';
+import { renderVictory } from './victory.js';
 import * as sideChat from '../sideChat.js';
 import { sfx } from '../sound.js';
 import { effects, reducedMotion } from '../audio.js';
@@ -752,25 +753,21 @@ function roleIconEl(iconId) {
   return s;
 }
 
-const WINNER_TEXT = { mafia: '마피아 팀 승리', citizen: '시민 팀 승리', neutral: '중립 승리' };
-
 function renderPhaseOverlay() {
-  const { phase, phaseInfo, gameOver, you } = ctx.state;
+  const { phase, gameOver, you } = ctx.state;
   const ov = $('phase-overlay');
   const over = phase === PHASE.GAME_OVER;
-  const wasHidden = ov.classList.contains('hidden');
   show(ov, over);
   show($('btn-back-2'), over);
-  const table = $('gameover-table');
-  show(table, over && !!gameOver);
+  if (!over) { show($('gameover-detail'), false); ctx.state.accountResult = null; }
+  renderVictory(ctx, over);
   if (!over) return;
-  const w = gameOver?.winner ?? phaseInfo?.data?.winner;
-  const winnerIds = gameOver?.winnerIds ?? phaseInfo?.data?.winnerIds ?? null; // 중립 단독 승리
-  const winnerName = gameOver?.winnerName ?? phaseInfo?.data?.winnerName;
-  $('phase-title').textContent = winnerIds && winnerName ? `${winnerName} 승리` : WINNER_TEXT[w] ?? '게임 종료';
-  $('phase-title').style.color = w ? hud.teamColor(w) : 'var(--text-1)';
+  const table = $('gameover-table');
+  show(table, !!gameOver);
+  show($('btn-gameover-detail'), !!gameOver);
+  const w = gameOver?.winner;
+  const winnerIds = gameOver?.winnerIds ?? null; // 중립·연인 승리
   $('gameover-band').className = `gameover-band${w ? ` is-${w}` : ''}`;
-  $('phase-sub').textContent = gameOver?.reasonText ?? phaseInfo?.reasonText ?? '';
   const isWinner = (p) => (winnerIds ? winnerIds.includes(p.id) : p.role?.team === w);
   const rows = (gameOver?.players ?? []).map((p) => el('tr', { class: `${p.alive ? '' : 'is-dead'} ${p.id === you ? 'is-you' : ''} ${isWinner(p) ? 'is-winner' : ''}` },
     el('td', {}, el('span', { class: 'swatch', style: { background: colorHex(p.color) } }), p.name),
@@ -779,7 +776,11 @@ function renderPhaseOverlay() {
     el('td', { class: 'num' }, String(p.stats?.kills ?? 0)),
     el('td', { class: 'num' }, String(p.stats?.missionsDone ?? 0))));
   table.querySelector('tbody').replaceChildren(...rows);
-  if (wasHidden) { const panel = ov.querySelector('.gameover-panel'); panel.style.animation = 'none'; void panel.offsetWidth; panel.style.animation = ''; }
+}
+
+/** 로그인한 사람: 이번 판 경험치·도전과제 (서버가 GAME_OVER 직후 본인에게만) */
+export function onAccountResult() {
+  if (running) renderVictory(ctx, ctx.state.phase === PHASE.GAME_OVER);
 }
 
 /* ───── 표식 ───── */
@@ -854,6 +855,8 @@ export function init(c) {
   });
   $('mission-list-toggle').addEventListener('click', () => { listCollapsed = !listCollapsed; renderMissionList(); });
   $('act-report').addEventListener('click', report);
+  $('btn-gameover-detail').addEventListener('click', () => show($('gameover-detail'), true));
+  $('btn-gameover-detail-close').addEventListener('click', () => show($('gameover-detail'), false));
 }
 
 export async function enter() {
