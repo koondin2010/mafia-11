@@ -355,7 +355,7 @@ export const SETTINGS_SCHEMA = Object.freeze({
   roleUndertaker: { type: 'int', default: 0, min: 0, max: 3, step: 1, label: '장의사', unit: '명', hint: '시체 조사로 직업 확인' },
   rolePolitician: { type: 'int', default: 0, min: 0, max: 3, step: 1, label: '정치인', unit: '명', hint: '투표로 추방되지 않음' },
   roleMedium: { type: 'int', default: 0, min: 0, max: 3, step: 1, label: '영매사', unit: '명', hint: '유령 수 확인' },
-  roleSpy: { type: 'int', default: 0, min: 0, max: 3, step: 1, label: '스파이', unit: '명', hint: '가짜 미션을 다 하면 황금 칼' },
+  roleSpy: { type: 'int', default: 0, min: 0, max: 3, step: 1, label: '스파이', unit: '명', hint: '가짜 미션을 다 하면 골드건' },
   roleDisciplinarian: { type: 'int', default: 0, min: 0, max: 3, step: 1, label: '군기반장', unit: '명', hint: '킬 + 회의 음소거' },
   rolePsycho: { type: 'int', default: 0, min: 0, max: 1, step: 1, label: '사이코패스', unit: '명', hint: '투표로 추방되면 단독 승리' },
   roleWhistle: { type: 'int', default: 0, min: 0, max: 2, step: 1, label: '휘슬블로어', unit: '명', hint: '내 시체가 신고되면 한 명에게 범인 공개' },

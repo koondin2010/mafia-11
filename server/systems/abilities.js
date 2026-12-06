@@ -88,7 +88,7 @@ export function useAbility(game, playerId, { id, targetId }) {
   if (!ability.usableIn.includes(game.phase)) return { ok: false, reason: 'phase' };
   if (!player.alive) return { ok: false, reason: 'dead' };
   if (player.eatenBy) return { ok: false, reason: 'eaten' }; // 배 속에선 아무것도 못 한다
-  if (ability.locked && !player.unlocked?.[id]) return { ok: false, reason: 'locked' }; // 해금 전 능력(스파이 황금 칼)
+  if (ability.locked && !player.unlocked?.[id]) return { ok: false, reason: 'locked' }; // 해금 전 능력(스파이 골드건)
   if (player.vent) return { ok: false, reason: 'vent' };
   if ((player.cooldowns[id] ?? 0) > (game.cooldownPausedAt ?? now)) return { ok: false, reason: 'cooldown' }; // 회의 중엔 멈춘 시각 기준
   if (ability.uses !== null && ability.uses !== undefined && (player.abilityUses[id] ?? 0) >= ability.uses) return { ok: false, reason: 'noUses' };

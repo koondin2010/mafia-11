@@ -403,7 +403,7 @@ function updateAbilities(now) {
       if (!shown && target && left <= 0 && world.uses?.[a.id] !== 0) shown = a;
     }
     shown ??= g.abilities.at(-1);
-    // 잠긴 능력(해금 전)만 있는 버튼은 숨긴다 — 스파이: 가짜 미션을 다 끝내면 황금 칼이 나타난다
+    // 잠긴 능력(해금 전)만 있는 버튼은 숨긴다 — 스파이: 가짜 미션을 다 끝내면 골드건이 나타난다
     const hidden = g.abilities.every((a) => a.locked && !world.unlocked.has(a.id));
     if (b.hidden !== hidden) b.hidden = hidden;
     for (const a of g.abilities) if (a !== shown) abilityTargets.set(a.id, null); // 대상 링은 보이는 능력 것만
@@ -417,7 +417,7 @@ function updateAbilities(now) {
     let u = b.querySelector('.uses');
     if (uses !== undefined) {
       if (!u) { u = el('span', { class: 'uses num' }); b.append(u); }
-      const txt = `${uses}회`;
+      const txt = `x${uses}`;
       if (u.textContent !== txt) u.textContent = txt;
     } else u?.remove();
   }

@@ -29,7 +29,8 @@ const P = {
   skip: '<path d="M5 6l7 6-7 6zM12 6l7 6-7 6z"/>',
   arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
   list: '<path d="M8 6h12M8 12h12M8 18h12"/><path d="M4 6h.01M4 12h.01M4 18h.01"/>',
-  gun: '<path d="M3 8h16v4h-8l-1.5 1.5V17a1 1 0 0 1-1 1H6.5a1 1 0 0 1-1-1.2L6.5 12H3z"/><path d="M19 9.5h2M12 12v2.5"/>',
+  gun: '<path d="M3 7.5h16.5a1 1 0 0 1 1 1V11H3z"/><path d="M5.2 11l-1.7 8.2a.7.7 0 0 0 .7.8h3.5l1.5-6.4h1.2a2.6 2.6 0 0 0 2.6-2.6"/><path d="M11 11.6l-.4 1.5"/><path d="M18.5 7.5V6.2M5.2 8.9v.8M6.7 8.9v.8M8.2 8.9v.8"/>', // 권총(옆모습)
+  gunGold: '<path d="M3 7.5h16.5a1 1 0 0 1 1 1V11H3z"/><path d="M5.2 11l-1.7 8.2a.7.7 0 0 0 .7.8h3.5l1.5-6.4h1.2a2.6 2.6 0 0 0 2.6-2.6"/><path d="M11 11.6l-.4 1.5"/><path d="M18.5 7.5V6.2M5.2 8.9v.8M6.7 8.9v.8M8.2 8.9v.8"/><path d="M21 1.8l.5 1.3 1.3.5-1.3.5-.5 1.3-.5-1.3-1.3-.5 1.3-.5z"/>', // 금색 권총(반짝임) — 색은 버튼 is-gold
   biohazard: '<circle cx="12" cy="12.5" r="1.8"/><circle cx="12" cy="6.5" r="3.5"/><circle cx="7" cy="15.5" r="3.5"/><circle cx="17" cy="15.5" r="3.5"/>',
   /* 직업 아이콘 (직업 정의의 iconId) */
   roleMafia: '<path d="M3 16.5c3 2.2 15 2.2 18 0"/><path d="M6 16l1.5-8.2c.3-1.4 2-1.8 3-.8L12 8.5 13.5 7c1-1 2.7-.6 3 .8L18 16"/><path d="M6.6 13h10.8"/>',
@@ -68,6 +69,16 @@ export const ICON_NAMES = Object.freeze(Object.keys(P));
 export const ICON_PATHS = {
   wrench: 'M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z',
 };
+
+// KILL 글자 — 글꼴과 무관하게 같은 모양이 나오도록 경로로 그린 굵은 기울임 글자 + 뒤 그림자 층 + 아래 칼자국.
+// 색: 앞 글자 = currentColor, 그림자·칼자국 = CSS(.kw-back). small이면 아이콘 아래 작은 글자.
+const KILL_D = 'M2 2h4.5v6.5L12 2h5.5l-7 8 7.5 10h-5.6L7 12.6l-.5.6V20H2zM19.5 2H24v18h-4.5zM26.5 2H31v14h7v4H26.5zM39.5 2H44v14h6v4H39.5z';
+export function killWordSvg({ small = false } = {}) {
+  return `<svg class="kill-word${small ? ' is-small' : ''}" viewBox="0 0 56 25" aria-hidden="true">`
+    + `<g transform="translate(4.5 0) skewX(-11)"><path class="kw-back" transform="translate(1.6 1.6)" d="${KILL_D}"/><path class="kw-front" d="${KILL_D}"/></g>`
+    + (small ? '' : '<path class="kw-back" d="M1 23.6L54 21.4l-.4 1.2L1.6 24.6z"/>')
+    + '</svg>';
+}
 
 export function iconSvg(name) {
   return `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name] ?? ''}</svg>`;

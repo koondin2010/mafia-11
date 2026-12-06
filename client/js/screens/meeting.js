@@ -173,12 +173,18 @@ export function onChat(_c, msg) {
   list.scrollTop = list.scrollHeight;
 }
 
-/** 범인 카드에 박힌 화살 + 흘러내리는 초록 피 (그림은 코드에 고정된 SVG) */
-const ARROW_SVG = '<svg viewBox="0 0 48 48" aria-hidden="true">'
-  + '<path class="arrow-blood" d="M15 27c-4 1-7 4-6 7 2 1 4-1 6-1 2 1 5 0 6-3 0-2-2-3-6-3z"/>'
-  + '<ellipse class="arrow-hole" cx="16" cy="31" rx="3.2" ry="2.4" transform="rotate(-45 16 31)"/>'
-  + '<path class="arrow-shaft" d="M45 3L17 30"/>'
-  + '<path class="arrow-feather" d="M45 3l-10 1 4 4zM45 3l-1 10-4-4zM39 9l-9 1 4 4zM39 9l-1 9-4-4z"/>'
+/** 범인 카드에 박힌 화살 + 튄 초록 피 + 흘러내리는 피 (그림은 코드에 고정된 SVG) */
+const ARROW_SVG = '<svg viewBox="0 0 96 64" aria-hidden="true">'
+  // 튄 피: 박힌 자리의 덩어리 + 화살 반대쪽(왼쪽 아래)으로 뻗은 줄기 + 방울
+  + '<path class="arrow-splat" d="M24 46.5L9 55l.6-1.6zM23 43.2L6.5 45.6l.9-1.4zM26.5 47.5L19 60l-.4-1.7zM29 46l4.5 9-1.3-.6z"/>'
+  + '<path class="arrow-splat" transform="translate(26 44) scale(1.35) translate(-22 -40)" d="M22 32.5c1.6 0 1.8 2.6 3.2 2.9 1.5.3 3.3-1.6 4.3-.5 1 1.1-1 2.7-.6 4.1.4 1.4 3.3 1.9 3 3.4-.3 1.5-3 .9-4 2.1-1 1.2.4 3.9-1 4.6-1.4.7-2.6-1.8-4.1-1.8s-2.4 2.6-3.9 2c-1.5-.6-.3-3.3-1.3-4.4-1-1.1-3.9-.6-4.2-2.1-.3-1.5 2.6-2.2 2.9-3.6.3-1.4-1.6-3.2-.6-4.2 1-1 2.9.9 4.3.4 1.4-.5 1.5-2.9 3-2.9z"/>'
+  + '<circle class="arrow-splat" cx="13" cy="39.5" r="1.7"/><circle class="arrow-splat" cx="37" cy="36" r="1.2"/><circle class="arrow-splat" cx="12" cy="58" r="1.4"/><circle class="arrow-splat" cx="36.5" cy="54" r="1"/>'
+  + '<ellipse class="arrow-hole" cx="26" cy="44" rx="3.4" ry="2.2" transform="rotate(-30 26 44)"/>'
+  // 화살대(어두운 테두리 + 금속색 + 윗면 빛) · 깃 두 장 · 오늬
+  + '<path class="arrow-shaft-edge" d="M27.5 43.1L92 6"/><path class="arrow-shaft" d="M27.5 43.1L92 6"/><path class="arrow-shaft-hi" d="M34 38.6L72 16.8"/>'
+  + '<path class="arrow-vane" d="M73 17Q85 15.6 92.4 12.4L89.4 7.4z"/><path class="arrow-vane" d="M73 17Q79.4 7.8 86.6 2.4L89.4 7.4z"/>'
+  + '<path class="arrow-vane-line" d="M78.5 15.4l2.4-4.2M83.5 13.8l2.2-3.8M78.6 10.6l1.6 2.6M83 6.6l1.6 2.6"/>'
+  + '<path class="arrow-nock" d="M90.4 3.4l3.2 5.4"/>'
   + '</svg>';
 function arrowEl() {
   const box = el('span', { class: 'mcard-arrow', 'aria-label': '휘슬블로어가 알려 준 범인' });
@@ -195,11 +201,10 @@ export function onWhistle(_c, msg) {
   if (msg.quiet) return;
   sfx('whistle');
   const killer = m.players.find((p) => p.id === msg.killerId);
-  const victim = m.players.find((p) => p.id === msg.victimId);
   const pop = el('div', { class: 'whistle-pop', role: 'alert' },
     el('span', { class: 'whistle-pop-icon' }),
-    el('p', { class: 'whistle-pop-title' }, '휘슬 소리가 들려요'),
-    el('p', { class: 'whistle-pop-sub' }, `${victim?.name ?? '휘슬블로어'}님을 죽인 사람은 `, el('b', {}, killer?.name ?? '?'), '. 나만 알아요 — 다른 사람을 설득하세요'));
+    el('p', { class: 'whistle-pop-title' }, '휘슬'),
+    el('p', { class: 'whistle-pop-sub' }, '범인 ', el('b', {}, killer?.name ?? '?')));
   pop.querySelector('.whistle-pop-icon').innerHTML = iconSvg('roleWhistle');
   $('meeting-panel').append(pop);
   setTimeout(() => pop.classList.add('is-out'), 4200);

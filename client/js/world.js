@@ -67,7 +67,7 @@ export function createWorld(map) {
     shotSeen: new Set(),
     infected: false, // 내가 역병 발병 상태(모두에게 초록 연출)
     progress: null, // 미션 진행도 {done,total} — 설정(missionBarMode)이 hidden이면 null
-    unlocked: new Set(), // 해금된 잠긴 능력 (스파이 황금 칼)
+    unlocked: new Set(), // 해금된 잠긴 능력 (스파이 골드건)
     sabotage: null, // 진행 중인 위기 {kind, leftMs?} (sabotageAt 기준. 정전은 leftMs 없음)
     blackout: 1, // 정전 시야 배율 (1 = 그대로)
     sabotageAt: 0,

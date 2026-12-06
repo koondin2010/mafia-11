@@ -285,6 +285,21 @@ kbd { font-family: inherit; font-size: 0.9em; font-weight: var(--fw-semi); color
 .ability-btn:not(.is-cooldown) .cd { display: none; }
 .ability-btn.is-cooldown .icon, .ability-btn.is-cooldown .act-label { visibility: hidden; }
 .act-label { white-space: nowrap; letter-spacing: -0.02em; }
+/* 능력 버튼 얼굴(9단계): 이름 글자 없이 아이콘 / KILL 글자 / 아이콘 + 작은 KILL. 이름은 aria-label로만 */
+.ability-btn .act-label { display: none; }
+.ab-face { display: grid; place-items: center; gap: 1px; pointer-events: none; }
+.ability-btn .ab-face .icon { width: clamp(22px, calc(var(--u) * 4.4), 34px); height: clamp(22px, calc(var(--u) * 4.4), 34px); }
+.kill-word { display: block; width: clamp(36px, calc(var(--u) * 6.6), 56px); height: auto; overflow: visible; }
+.kill-word .kw-front { fill: currentColor; }
+.kill-word .kw-back { fill: var(--mafia); }
+.ability-btn.face-kill { color: var(--text-1); }
+.ability-btn.face-kill.is-armed .kill-word .kw-back { fill: var(--mafia-deep); }
+.kill-word.is-small { width: clamp(20px, calc(var(--u) * 3.6), 30px); margin-top: -1px; }
+.kill-word.is-small .kw-back { fill: var(--bg-0); }
+.ability-btn.face-kill-icon .ab-face { margin-top: -4px; }
+.ability-btn.face-kill-icon .act-key { bottom: auto; top: 2px; } /* 작은 KILL 글자를 가리지 않게 */
+.ability-btn.face-kill-icon .ab-face .icon { width: clamp(26px, calc(var(--u) * 4.8), 38px); height: clamp(26px, calc(var(--u) * 4.8), 38px); stroke-width: 1.7; }
+.ability-btn.is-cooldown .ab-face { visibility: hidden; }
 .joystick-zone { position: absolute; left: 0; top: 18%; bottom: 0; width: 45%; touch-action: none; }
 .joystick { position: absolute; width: clamp(96px, calc(var(--u) * 16), 140px); aspect-ratio: 1; margin: calc(clamp(96px, calc(var(--u) * 16), 140px) / -2) 0 0 calc(clamp(96px, calc(var(--u) * 16), 140px) / -2); border: 1px solid var(--line-strong); border-radius: 50%; background: var(--hud-bar); }
 .joystick-knob { position: absolute; left: 50%; top: 50%; width: 42%; aspect-ratio: 1; margin: -21% 0 0 -21%; border-radius: 50%; background: var(--sheen), color-mix(in srgb, var(--text-2) 55%, transparent); box-shadow: var(--gloss-strong), inset 0 0 0 1px var(--glass-line); }
@@ -535,16 +550,20 @@ kbd { font-family: inherit; font-size: 0.9em; font-weight: var(--fw-semi); color
 .meeting-card.is-lover { border-color: var(--lover-line); }
 /* 휘슬블로어: 범인 카드 오른쪽 위에 비스듬히 박힌 화살 + 초록 피가 천천히 흘러내린다 */
 .meeting-card.is-whistled { border-color: var(--splat-dark); overflow: visible; }
-.mcard-arrow { position: absolute; top: 2px; right: 4px; width: 48px; height: 48px; pointer-events: none; z-index: 2; }
-.mcard-arrow svg { width: 100%; height: 100%; }
-.arrow-shaft { stroke: var(--text-1); stroke-width: 3.5; stroke-linecap: round; fill: none; }
-.arrow-feather { fill: var(--mafia); stroke: var(--mafia-line); stroke-width: 1; stroke-linejoin: round; }
-.arrow-hole { fill: var(--splat-dark); }
-.arrow-blood { fill: var(--splat); }
+.mcard-arrow { position: absolute; top: 0; right: 0; width: 84px; height: 56px; pointer-events: none; z-index: 2; }
+.mcard-arrow svg { width: 100%; height: 100%; overflow: visible; }
+.arrow-shaft-edge { stroke: var(--bg-0); stroke-width: 6; stroke-linecap: round; fill: none; }
+.arrow-shaft { stroke: var(--text-2); stroke-width: 3.2; stroke-linecap: round; fill: none; }
+.arrow-shaft-hi { stroke: var(--text-1); stroke-width: 0.9; stroke-linecap: round; fill: none; opacity: 0.7; }
+.arrow-vane { fill: var(--mafia); stroke: var(--mafia-deep); stroke-width: 1; stroke-linejoin: round; }
+.arrow-vane-line { stroke: var(--mafia-deep); stroke-width: 0.8; stroke-linecap: round; fill: none; }
+.arrow-nock { stroke: var(--bg-0); stroke-width: 2.4; stroke-linecap: round; }
+.arrow-splat { fill: var(--splat); stroke: var(--splat-dark); stroke-width: 0.8; }
+.arrow-hole { fill: var(--bg-0); }
 .blood-drip { position: absolute; width: 4px; border-radius: 2px 2px 3px 3px; background: linear-gradient(var(--splat), var(--splat-dark)); animation: blood-drip 2.6s ease-in infinite; }
-.blood-drip.d1 { left: 13px; top: 33px; height: 9px; }
-.blood-drip.d2 { left: 18px; top: 32px; height: 7px; width: 3px; animation-delay: 0.9s; }
-.blood-drip.d3 { left: 9px; top: 33px; height: 6px; width: 3px; animation-delay: 1.7s; }
+.blood-drip.d1 { left: 20px; top: 41px; height: 9px; }
+.blood-drip.d2 { left: 26px; top: 40px; height: 7px; width: 3px; animation-delay: 0.9s; }
+.blood-drip.d3 { left: 14px; top: 41px; height: 6px; width: 3px; animation-delay: 1.7s; }
 @keyframes blood-drip { 0% { transform: translateY(0) scaleY(0.4); opacity: 0; } 15% { opacity: 1; } 70% { transform: translateY(14px) scaleY(1.2); opacity: 1; } 100% { transform: translateY(22px) scaleY(1); opacity: 0; } }
 .whistle-pop { position: absolute; left: 50%; top: 22%; z-index: 4; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: var(--s1); max-width: min(440px, 86%); padding: var(--s4) var(--s5); border: 1px solid var(--ok-line); border-radius: var(--radius); background: var(--sheen), linear-gradient(var(--ok-fill), var(--ok-fill)), var(--bg-1); box-shadow: var(--float-shadow), var(--gloss); text-align: center; animation: vote-ask-in 220ms ease-out; transition: opacity 400ms ease-out; }
 .whistle-pop.is-out { opacity: 0; }
@@ -552,7 +571,7 @@ kbd { font-family: inherit; font-size: 0.9em; font-weight: var(--fw-semi); color
 .whistle-pop-icon .icon { width: 44px; height: 44px; }
 .whistle-pop-title { margin: 0; font-size: var(--fs-20); font-weight: var(--fw-bold); }
 .whistle-pop-sub { margin: 0; color: var(--text-2); font-size: var(--fs-14); }
-.whistle-pop-sub b { color: var(--text-1); }
+.whistle-pop-sub b { color: var(--mafia); font-size: var(--fs-20); }
 .mc-item.is-divider { color: var(--text-3); font-size: var(--fs-12); text-align: center; }
 @media (prefers-reduced-motion: reduce) { .blood-drip { animation: none; transform: translateY(6px); } .whistle-pop { animation: none; } }
 .meeting-card { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: auto auto; align-items: center; column-gap: var(--s2); padding: var(--s2); min-height: 56px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--sheen), var(--bg-2); box-shadow: var(--gloss); color: var(--text-1); font: inherit; text-align: left; animation: enter var(--t-base) both; transition: border-color var(--t-fast), background var(--t-fast); }
@@ -653,7 +672,7 @@ kbd { font-family: inherit; font-size: 0.9em; font-weight: var(--fw-semi); color
 .hud-emergency { display: flex; align-items: center; gap: var(--s2); color: var(--text-2); font-size: var(--fs-12); }
 .hud-emergency .icon { width: 14px; height: 14px; color: var(--accent); }
 .hud-emergency.is-ready { color: var(--text-1); }
-.act-btn .uses { position: absolute; top: 2px; left: 4px; font-size: 10px; color: var(--accent); font-weight: var(--fw-bold); }
+.act-btn .uses { position: absolute; top: 1px; left: 3px; padding: 0 3px; border: 1px solid var(--accent-line); border-radius: 3px; background: var(--bg-0); font-size: 10px; line-height: 13px; color: var(--accent-hover); font-weight: var(--fw-bold); letter-spacing: 0.02em; }
 .vent-arrows { position: absolute; inset: 0; pointer-events: none; z-index: 4; }
 .vent-arrow { position: absolute; width: 52px; height: 52px; margin: -26px 0 0 -26px; display: grid; place-items: center; border: 1px solid var(--accent-line); border-radius: 50%; background: var(--sheen), var(--hud-bar); box-shadow: var(--gloss); color: var(--accent); cursor: pointer; pointer-events: auto; transition: background var(--t-fast); animation: banner-pop 220ms ease-out; }
 .vent-arrow:hover, .vent-arrow:focus-visible { background: var(--sheen), linear-gradient(var(--accent-fill-hi), var(--accent-fill-hi)), var(--hud-bar); border-color: var(--accent); color: var(--accent-hover); outline: none; }

@@ -1,4 +1,4 @@
-// 7단계 직업: 장의사(시체 조사·감염 표식) · 정치인(추방 면제) · 영매사(유령 수) · 스파이(추가 미션·황금 칼 해금) · 군기반장(표식·음소거)
+// 7단계 직업: 장의사(시체 조사·감염 표식) · 정치인(추방 면제) · 영매사(유령 수) · 스파이(추가 미션·골드건 해금) · 군기반장(표식·음소거)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { WORLD, TIMING, DEFAULT_SETTINGS, PHASE, S2C } from '../shared/constants.js';
@@ -91,7 +91,7 @@ test('영매사: 시작 30초 쿨타임 · 유령 수를 본인에게만', () =>
   assert.equal(md.cooldowns.seance - game.now(), 30000);
 });
 
-test('스파이: 가짜 미션 +2 · 처음엔 킬 잠김 · 가짜 미션을 다 끝내면 쿨타임 절반 황금 칼', () => {
+test('스파이: 가짜 미션 +2 · 처음엔 킬 잠김 · 가짜 미션을 다 끝내면 쿨타임 절반 골드건', () => {
   const { game, clock, list: [s, c], last } = playing({ settings: { missionsPerPlayer: 4 }, roles: ['spy', 'citizen', 'citizen', 'citizen', 'citizen', 'citizen'] });
   assert.equal(s.missions.length, 6);
   assert.ok(s.missions.every((e) => e.fake));

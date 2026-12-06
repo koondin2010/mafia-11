@@ -23,6 +23,7 @@ export default {
       name: '사격',
       key: 'Q',
       iconId: 'gun',
+      face: 'killIcon', // 권총 + 작은 KILL
       description: '사거리 안의 승무원을 멀리서 쏩니다.',
       cooldown: 'killCooldown',
       cooldownScale: 2, // 마피아 킬 쿨타임의 두 배

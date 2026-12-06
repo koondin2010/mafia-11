@@ -19,6 +19,7 @@
   --neutral-soft: rgba(224, 180, 58, 0.14);
   --void: #07090C; /* 선체 바깥 / 시야 밖 */
   --mafia: #D94F4F;
+  --mafia-deep: #6E1A20; /* KILL 글자 그림자(강조 상태) */
   --crew: #4FB3A9;
   --neutral: #E0B43A; /* 중립 직업(사이코패스) */
   --shot: #FFE3A3; /* 총격 섬광·탄도 */
@@ -27,7 +28,7 @@
   --vote-yes: #3FA85C; /* 투표 확인 [투표] */
   --vote-no: #D94F4F; /* 투표 확인 [취소] */
   --on-solid: #0E1116; /* 색 버튼 위 글자 */
-  --gold: #F2C94C; /* 스파이 황금 칼 */
+  --gold: #F2C94C; /* 스파이 골드건 */
   --gold-soft: rgba(242, 201, 76, 0.16);
   --alarm: #E5484D; /* 사보타주 경보 */
   --alarm-edge: rgba(229, 72, 77, 0.55);

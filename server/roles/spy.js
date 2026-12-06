@@ -1,5 +1,5 @@
 // 스파이 — 마피아팀. 처음엔 킬이 없다. 가짜 미션을 2개 더 받고(extraMissions), 가짜 미션을 전부 끝내면
-// 황금 칼(쿨타임 절반 킬)이 해금된다. 해금은 game.unlockAbility — 시스템은 능력의 locked 속성만 본다.
+// 골드건(쿨타임 절반 킬)이 해금된다. 해금은 game.unlockAbility — 시스템은 능력의 locked 속성만 본다.
 import { TEAM } from '../../shared/constants.js';
 
 const UNLOCK_READY_MS = 5000; // 해금 직후 바로 쓰지 못하게 짧은 대기
@@ -22,9 +22,10 @@ export default {
   abilities: [
     {
       id: 'kill',
-      name: '황금 칼',
+      name: '골드건',
       key: 'Q',
-      iconId: 'bladeGold',
+      iconId: 'gunGold',
+      face: 'killIcon', // 금색 권총 + 작은 KILL
       description: '쿨타임이 절반인 킬. 가짜 미션을 모두 끝내면 쓸 수 있습니다.',
       cooldown: 'killCooldown',
       cooldownScale: 0.5,
@@ -49,7 +50,7 @@ export default {
     onFakeMissionComplete(ctx) {
       if (!ctx.allDone || ctx.player.unlocked?.kill) return;
       ctx.game.unlockAbility(ctx.player, 'kill', UNLOCK_READY_MS);
-      ctx.sendPrivate({ t: 'abilityResult', ability: 'unlock', unlocked: 'kill', name: '황금 칼' });
+      ctx.sendPrivate({ t: 'abilityResult', ability: 'unlock', unlocked: 'kill', name: '골드건' });
     },
   },
 };

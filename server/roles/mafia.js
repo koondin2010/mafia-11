@@ -23,6 +23,7 @@ export default {
       name: '제거',
       key: 'Q',
       iconId: 'blade',
+      face: 'kill', // 버튼에 KILL 글자
       description: '사거리 안의 승무원 한 명을 제거합니다.',
       cooldown: 'killCooldown', // 설정 키 이름(초) 또는 숫자(초)
       initialCooldown: 'killInitialCooldown', // 게임 시작 직후 대기

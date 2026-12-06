@@ -47,6 +47,7 @@ export default {
       name: '제거',
       key: 'Q',
       iconId: 'blade',
+      face: 'kill',
       description: '게임당 한 번, 사거리 안의 승무원을 제거합니다.',
       cooldown: 'killCooldown',
       initialCooldown: 'killInitialCooldown',

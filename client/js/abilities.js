@@ -3,7 +3,7 @@
 import { abilityRangeTiles } from '/shared/constants.js';
 import { hasLineOfSight } from '/shared/physics.js';
 import { el } from './dom.js';
-import { iconSvg } from './icons.js';
+import { iconSvg, killWordSvg } from './icons.js';
 
 const HUD_TARGETS = ['nearbyPlayer', 'nearbyBody', 'none', 'self'];
 
@@ -35,8 +35,13 @@ export function abilityGroups(role) {
 export function setButtonAbility(b, a) {
   if (b.dataset.ability === a.id) return;
   b.dataset.ability = a.id;
-  b.querySelector('svg.icon')?.remove();
-  b.insertAdjacentHTML('afterbegin', iconSvg(a.iconId));
+  // 버튼 얼굴: face 'kill' = KILL 글자 · 'killIcon' = 아이콘 + 작은 KILL · 없음 = 아이콘만 (이름 글자는 aria-label에만)
+  b.querySelector('.ab-face')?.remove();
+  const face = el('span', { class: 'ab-face' });
+  face.innerHTML = a.face === 'kill' ? killWordSvg() : a.face === 'killIcon' ? iconSvg(a.iconId) + killWordSvg({ small: true }) : iconSvg(a.iconId);
+  b.prepend(face);
+  b.classList.toggle('face-kill', a.face === 'kill');
+  b.classList.toggle('face-kill-icon', a.face === 'killIcon');
   b.querySelector('.act-label').textContent = a.label;
   b.querySelector('.act-key').textContent = (a.key ?? '').toUpperCase();
   b.setAttribute('aria-label', `${a.label} (${(a.key ?? '').toUpperCase()})`);

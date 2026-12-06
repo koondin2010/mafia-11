@@ -357,13 +357,15 @@ export class Game extends EventEmitter {
   evaluateWin() {
     if (this.declaredWin) return this.declaredWin;
     const list = this.playerList();
-    const active = list.filter(isActive); // 배 속 사람은 산 사람으로 세지 않는다
+    // 배 속 사람은 소화되기 전까지 자기 직업 진영의 산 사람으로 센다(판에서는 빠져 있어도).
+    // → 아옵이 누군가를 삼켜도 마피아가 바로 동수 승리하지 않고, 마피아는 소화(회의)시키거나 아옵을 잡고 나온 사람까지 잡아야 한다.
+    const alive = list.filter((p) => p.alive);
     const lovers = list.filter((p) => p.loverId);
     return checkWin({
-      aliveByCamp: countAliveByCamp(active, getRole),
-      aliveCount: active.length,
-      soloAlive: active.filter((p) => getRole(p.roleId)?.soloKiller).map((p) => ({ id: p.id, name: getRole(p.roleId).name })),
-      loverIds: lovers.length === 2 && lovers.every(isActive) ? lovers.map((p) => p.id) : null,
+      aliveByCamp: countAliveByCamp(alive, getRole),
+      aliveCount: alive.length,
+      soloAlive: alive.filter((p) => isActive(p) && getRole(p.roleId)?.soloKiller).map((p) => ({ id: p.id, name: getRole(p.roleId).name })),
+      loverIds: lovers.length === 2 && lovers.every((p) => p.alive) ? lovers.map((p) => p.id) : null,
       totalByCamp: countTotalByCamp(list, getRole),
       missionProgress: this.missionProgress(),
       settings: this.settings,

@@ -12,7 +12,7 @@
 // --stay:      게임이 끝나도 나가지 않고 대기실에서 다시 준비한다(브라우저로 여러 판 확인할 때).
 // --random-roles: 방장 봇이 특수 직업 인원을 무작위로 정한다(직업 계약 + 실제 게임 진행 검사용).
 // 사보타주(--aggressive + --missions): 마피아팀 봇이 가끔 전력·산소 위기나 문 닫기를 쓰고, 산 시민 봇은 위기가 뜨면 수리 지점으로 가서 고친다.
-//               스파이 봇은 가짜 미션을 전부 끝내 황금 칼이 풀릴 때까지 킬을 쓰지 않는다(스냅샷 self.unlocked 배열).
+//               스파이 봇은 가짜 미션을 전부 끝내 골드건이 풀릴 때까지 킬을 쓰지 않는다(스냅샷 self.unlocked 배열).
 // 봇은 서버가 보내 주는 정보(스냅샷 시야, 자기 직업 메타, 자기 미션 목록·퍼즐)만 쓴다 — 실제 클라와 같은 조건.
 import WebSocket from 'ws';
 import { C2S, S2C, PHASE, WORLD, DEFAULT_MAP_ID, abilityRangeTiles, sabotageFixId } from '../shared/constants.js';
@@ -123,6 +123,7 @@ function startBot(i, { host = false, onRoom } = {}) {
   // 미션 모드 상태
   let missions = [], lastAnswer = null, path = null, pathFor = null, inSession = false, startAt = 0, fakeDone = 0, repathAt = 0;
   const isMafiaBot = () => role?.team === 'mafia';
+  let bellyGoal = null, lastEmergency = 0; // 배 속이 찬 봇 → 긴급 버튼
   let crisis = null, sabotageAt = 0; // 진행 중인 위기 { kind } (스냅샷 공용 정보)
   const needsAllFakes = () => role?.abilities?.some((a) => a.locked); // 해금형(스파이): 가짜 미션을 다 해야 킬이 생긴다
   const nextMission = () => {
@@ -312,6 +313,12 @@ function startBot(i, { host = false, onRoom } = {}) {
         if (meetingsMode && alive && phase === PHASE.PLAYING && Date.now() - lastReport > 1000) {
           if ((m.bodies ?? []).some((b) => Math.hypot(b.x - m.self.x, b.y - m.self.y) < TS * 2.2)) { lastReport = Date.now(); send(C2S.REPORT); }
         }
+        // 배 속이 찬 봇(아옵)은 긴급 회의를 열어 소화시킨다 — 배 속도 산 사람으로 세므로, 혼자 남았을 때 판이 멈추지 않게
+        bellyGoal = meetingsMode && alive && phase === PHASE.PLAYING && (m.self.belly ?? 0) > 0 && !(m.emergencyRemainingMs > 0) && mapData
+          ? mapData.objects.find((o) => o.type === 'emergency') : null;
+        if (bellyGoal && Math.hypot(bellyGoal.x * TS - m.self.x, bellyGoal.y * TS - m.self.y) < TS * 3.2 && Date.now() - lastEmergency > 1000) {
+          lastEmergency = Date.now(); send(C2S.EMERGENCY);
+        }
         if (stuck > 4 && !(missionsMode && path)) { pick(); stuck = 0; detourUntil = Date.now() + 1200; }
         break;
       default:
@@ -343,6 +350,19 @@ function startBot(i, { host = false, onRoom } = {}) {
       }
     }
     if (inSession) return; // 미션 중엔 이동 정지(서버도 멈춘다)
+    if (bellyGoal && self && !chasing) {
+      if (!path || pathFor !== 'emergency' || (stuck > 3 && Date.now() > repathAt)) {
+        path = findPath(mapData, self.x, self.y, bellyGoal.x, bellyGoal.y + 2.6, false);
+        pathFor = 'emergency'; repathAt = Date.now() + 800; stuck = 0;
+      }
+      while (path?.length && Math.hypot(path[0].x - self.x, path[0].y - self.y) < 6) path.shift();
+      if (path?.length) {
+        const wp = path[0], len = Math.hypot(wp.x - self.x, wp.y - self.y) || 1;
+        seq += 1;
+        send(C2S.INPUT, { seq, dx: +((wp.x - self.x) / len).toFixed(3), dy: +((wp.y - self.y) / len).toFixed(3) });
+      }
+      return;
+    }
     const goal = !chasing && Date.now() > detourUntil ? nextMission() : null;
     if (goal && self) {
       const gx = goal.st.x * TS, gy = goal.st.y * TS;

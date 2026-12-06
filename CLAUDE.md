@@ -217,7 +217,7 @@ PLAYING ──report / emergency──▶ MEETING_DISCUSS ──discussTime(0이
 - `vent {action:'enter'|'move'|'exit', ventId?}` (`systems/vents.js`): PLAYING · 생존 · `canVent` · 동작 간격 350ms. enter = 1.3타일 이내 · 벽 없음 · 미션 중 아님. move = 지금 벤트와 연결된 벤트로만. 안에 있으면 다른 사람 스냅샷에서 빠지고(유령에겐 `inVent`로 흐리게), 이동·킬·신고·긴급·미션 불가, 킬 대상도 아님. 회의·사망 시 자동으로 나온다. 스냅샷 `self.vent`, 시야 안 출입 연출 `ventFx[{x,y,age}]` + 소리. 실패는 `ventDenied {action, reason}`.
 - **클라**: 근처에서 "E 벤트 들어가기"(터치: 사용 버튼). 안에서는 연결된 벤트 방향 화살표(방 이름 표시)를 누르거나 방향키/조이스틱을 그쪽으로 밀면 이동, E로 나오기.
 - **캐나다 거위**(`goose`, 시민): 킬로 직접 죽으면 죽인 사람이 즉시 그 시체를 신고한 것으로 회의가 열린다(`onDeath` → `game.afterAction(() => game.forceReport(killer, body))`). 추방으로 죽으면 아무 일 없음.
-- **기계공**(`mechanic`, 시민): `canVent: true`. **자경단**(`vigilante`, 시민): `처단`(Q) 게임당 1회(`uses: 1`), 팀 무관, 쿨타임·사거리는 킬 설정을 쓴다. 남은 횟수는 스냅샷 `self.uses` → 버튼 왼쪽 위 "N회".
+- **기계공**(`mechanic`, 시민): `canVent: true`. **자경단**(`vigilante`, 시민): `처단`(Q) 게임당 1회(`uses: 1`), 팀 무관, 쿨타임·사거리는 킬 설정을 쓴다. 남은 횟수는 스냅샷 `self.uses` → 버튼 왼쪽 위 "xN".
 - **인원 설정**: 대기실 설정 "직업" 탭 = 마피아팀(마피아 수) / 시민팀(캐나다 거위·기계공·자경단 0~3명). 직업 정의의 `countSetting: 'roleGoose'`가 설정 키를 가리키고, 배정은 마피아 → 설정된 직업(앞에서부터, 자리가 모자라면 자름) → 남은 자리 일반 시민. 탭에 "지금 N명 기준 · 일반 시민 M명"을 보여 준다.
 - **효과음** (`client/js/sound.js`, 이름별 60ms 스로틀): 킬·사망·신고·긴급 사이렌·투표 시작/선택/해제/확정·표 들어옴·추방·무추방·토론 건너뛰기(요청/취소/다른 사람)·미션 모달 열기/닫기·미니게임(hold 압력 틱, wires 잡기/맞음/틀림, 스위치 딸깍, 필터 뽑기)·미션 단계/완료·벤트(내 들어가기/이동/나오기, 남의 출입)·능력·신고/긴급 버튼·상호작용 프롬프트·발소리·버튼 클릭(전역, `data-quiet`가 붙은 버튼은 자기 소리만)·준비·채팅 전송/수신·직업 공개·거부·승리/패배. 상단 스피커 버튼(음소거)을 따른다. 첫 입력 전에는 브라우저 정책상 소리가 나지 않는다.
 - **배경 음악** (`client/js/music.js`, 파일 없이 WebAudio 실시간 연주, A단조 4마디 96 BPM): `main.js route()`가 페이즈마다 `setMusic` — PLAYING은 `play`(베이스 펄스·아르페지오·하이햇), DISCUSS·RESULT는 `meeting`(낮고 조용하게), **VOTE·대기실·직업 공개·GAME_OVER·첫 화면에서는 페이드아웃 후 정지**. 음소거, 설정 메뉴 "배경 음악" 끔(prefs `music`), 탭 숨김이면 소리 없음. 킬 순간 화면이 짧게 흔들린다(저사양 모드 제외).
@@ -264,7 +264,7 @@ PLAYING ──report / emergency──▶ MEETING_DISCUSS ──discussTime(0이
   - 장의사(`undertaker`, 시민): 조사(Q, `nearbyBody`, 15초) → 본인에게만 `abilityResult{ability:'autopsy', name, roleName, team, infected}` → 화면 가운데 표시. 패시브 `seesInfection: true`(감염 시체 표식이 보임).
   - 정치인(`politician`, 시민): `ejectImmune: true`.
   - 영매사(`medium`, 시민): 교령(Q, target `none`, 초기·재사용 30초) → `abilityResult{ability:'seance', ghosts}` → "현재 n명의 유령이 있습니다."
-  - 스파이(`spy`, 마피아): `extraMissions: 2`(가짜 미션 +2). 킬은 `locked`·`gold`(황금 칼, `cooldownScale 0.5`) — 훅 `onFakeMissionComplete{allDone}`에서 `game.unlockAbility(player,'kill',5000)` → 스냅샷 `self.unlocked[]` → 버튼이 나타남 + 가운데 알림.
+  - 스파이(`spy`, 마피아): `extraMissions: 2`(가짜 미션 +2). 킬은 `locked`·`gold`(골드건, `cooldownScale 0.5`) — 훅 `onFakeMissionComplete{allDone}`에서 `game.unlockAbility(player,'kill',5000)` → 스냅샷 `self.unlocked[]` → 버튼이 나타남 + 가운데 알림.
   - 군기반장(`disciplinarian`, 마피아): 기본 킬 + 군기(F, `nearbyPlayer`, 25초, 다른 팀·표식 없는 사람). `setMark(kind:'discipline', mutes:true)` — 한 사람에게만(새로 걸면 옮겨 감). 표식은 건 사람·유령에게만(스냅샷 `others[].mark`, 회의 카드 `players[].mark`), 걸린 사람은 그 회의 채팅 불가(`ERR.CHAT_MUTED`, 입력창 비활성), 회의가 끝나면 사라짐.
 - **새 직업·능력 속성**: 직업 `ejectImmune` · `canSabotage` · `seesInfection` · `extraMissions(0~10)`, 능력 `locked`(해금 전 사용 불가, 버튼 숨김) · `gold`(황금 버튼) · target `'none'`, `targetHint` `unmarked`·`unexaminedBody`·`uninfectedBody`. 훅 `onFakeMissionComplete`. 시스템 코드는 이 속성만 본다.
 - **문구 손질**: 설명이 긴 안내·"·" 나열을 짧은 한 문장으로, 능력 버튼은 팀 색, 도움말에 F·지도(사보타주) 추가.
@@ -286,8 +286,9 @@ PLAYING ──report / emergency──▶ MEETING_DISCUSS ──discussTime(0이
 - **새 직업·관계**
   - 휘슬블로어(`whistleblower`, 시민, 속성 `whistleOnReport`): 이 사람의 시체가 신고된 회의에서 투표가 시작되면(`whistleOnVote`) 범인·마피아팀이 아닌 산 사람 한 명에게만 `whistle{killerId, victimId}` → 휘파람 소리 + 휘슬 팝업 + 범인 카드에 초록 피 화살. 시체의 `killerId`는 서버만 안다.
   - 연인(특수, 설정 `loversPairs` 0~1): 직업과 따로 붙는 관계(`p.loverId`). 시민+시민 또는 시민+마피아. 서로를 분홍(`--lover`)으로 알아본다(직업 공개·이름표·회의 카드 하트). 한 명이 죽으면(어떤 이유든) 다른 한 명도 죽는다(cause `'lover'`). 팀 승리는 그대로 따르고, 둘 다 살아서 산 사람이 3명 이하가 되면 즉시 연인 승리(`loversFinal`).
-  - 아옵(`aop`, 중립, `soloKiller`): 삼키기(Q, 킬 사거리·쿨타임) — 시체 없이 배 속으로(`game.swallow`). 삼켜진 사람(`p.eatenBy`)은 살아 있지만 판에서 빠진다(`isActive` false: 움직임·능력·미션·신고·투표·승패 집계 제외, 다른 사람 화면에서 사라짐). 카메라·시야는 삼킨 사람 기준. 회의가 열리면 소화(시체 없는 사망, `digest`), 아옵이 죽으면 그 자리에서 모두 나온다. 아옵 혼자 남으면 즉시 승리(`soloSurvivor`). 살아 있는 `soloKiller`가 있으면 마피아 전멸만으로는 시민 승리가 아니다.
+  - 아옵(`aop`, 중립, `soloKiller`): 삼키기(Q, 킬 사거리·쿨타임) — 시체 없이 배 속으로(`game.swallow`). 삼켜진 사람(`p.eatenBy`)은 살아 있지만 판에서 빠진다(`isActive` false: 움직임·능력·미션·신고·투표 제외, 다른 사람 화면에서 사라짐). **승패 집계에서는 소화되기 전까지 자기 직업 진영의 산 사람으로 센다** — 그래서 아옵이 삼킨 순간 마피아가 동수 승리하지 않고, 마피아는 회의를 열어 소화시키거나 아옵을 죽이고 나온 사람까지 잡아야 한다. 아옵도 혼자 이기려면 소화(회의)가 필요하다. 카메라·시야는 삼킨 사람 기준. 회의가 열리면 소화(시체 없는 사망, `digest`), 아옵이 죽으면 그 자리에서 모두 나온다. 배 속까지 포함해 아옵 혼자 남으면 즉시 승리(`soloSurvivor`). 살아 있는 `soloKiller`가 있으면 마피아 전멸만으로는 시민 승리가 아니다.
 - **새 속성**: 직업 `soloKiller` · `whistleOnReport`, 미니게임 유형(`MINIGAME_TYPES`) `wall`. 시스템은 이 속성만 본다.
+- **능력 버튼 얼굴**(능력 속성 `face`, `client/js/abilities.js setButtonAbility`): 버튼에 이름 글자는 없고(aria-label에만) — `face:'kill'` = 경로로 그린 굵은 기울임 **KILL** 글자(`icons.js killWordSvg`, 마피아·역병의사 킬) · `face:'killIcon'` = 아이콘 + 아래 작은 KILL(총잡이 `gun` 권총, 스파이 `gunGold` 금색 권총 = 골드건) · 없으면 아이콘만(처단·조사·교령·삼키기·군기·감염). 횟수는 `x1`처럼. 휘슬 팝업은 "휘슬 / 범인 OO"만, 화살은 금속 화살대 + 빨간 깃 + 튄 초록 피·줄기·방울 + 흘러내리는 피.
 - **표면 마감 버그 수정**: `background: var(--sheen), var(--x-fill), var(--bg)`처럼 가운데 층에 색 변수를 쓰면 선언 전체가 무효라 반투명 채움이 안 그려졌다 → `linear-gradient(var(--x-fill), var(--x-fill))`로(15곳). **배경 여러 층에서 색은 마지막 층에만** 쓴다.
 
 ## 4. 맵 편집 / 추가
@@ -323,7 +324,7 @@ PLAYING ──report / emergency──▶ MEETING_DISCUSS ──discussTime(0이
 4. 능력 로직은 직업 파일의 `abilities[].canTarget/canUse/use`에, 이벤트 반응은 `hooks`에 쓴다. 공통 검증(페이즈·생존·쿨타임·사거리·벽)은 시스템이 하므로 직업은 직업만의 조건만 쓴다.
 5. `npm test`를 돌린다. 정의가 잘못되었으면 서버가 부팅 중에 에러를 낸다.
 6. 시야는 `visionSetting: 'visionCrew' | 'visionMafia'`(어느 방 설정 값을 쓸지)로 정한다. 시스템은 이 속성만 본다. (1단계의 `visionCitizen` 설정은 `visionCrew`로 이름이 바뀌었다.)
-7. **하지 말 것:** `game.js`, `lobby.js`, `winCheck.js`, `vision.js`, `meeting.js`, `vents.js`에 `if (roleId === '...')`를 추가하지 말 것. 시스템 코드는 직업의 속성(`team`, `countsAs`, `seesTeammates`, `hasMissions`, `canVent`, `voteWeight`, `countSetting`, `iconId`, `ejectImmune`, `canSabotage`, `seesInfection`, `extraMissions`, `soloKiller`, `whistleOnReport`, 능력의 `rangeBonus`·`cooldownScale`·`teleport`·`fx`·`slot`·`locked`·`gold`)과 훅만 참조한다. 중립 승리처럼 판정을 바꿔야 하면 훅에서 `game.declareWin`을 부른다.
+7. **하지 말 것:** `game.js`, `lobby.js`, `winCheck.js`, `vision.js`, `meeting.js`, `vents.js`에 `if (roleId === '...')`를 추가하지 말 것. 시스템 코드는 직업의 속성(`team`, `countsAs`, `seesTeammates`, `hasMissions`, `canVent`, `voteWeight`, `countSetting`, `iconId`, `ejectImmune`, `canSabotage`, `seesInfection`, `extraMissions`, `soloKiller`, `whistleOnReport`, 능력의 `rangeBonus`·`cooldownScale`·`teleport`·`fx`·`slot`·`locked`·`gold`·`face`)과 훅만 참조한다. 중립 승리처럼 판정을 바꿔야 하면 훅에서 `game.declareWin`을 부른다.
 8. 방 설정으로 인원을 정하려면 `shared/constants.js`의 `SETTINGS_SCHEMA`에 int 키를 추가하고, `SETTINGS_GROUPS`의 `roles` 탭 시민팀/마피아팀 `sections`에 키를 넣은 뒤 직업 정의에 `countSetting: '<키>'`.
 
 **정의 형태**
@@ -400,6 +401,7 @@ citizen: { filler: 'citizen', special: [{ roleId: 'police', minPlayers: 6 }] },
 - [x] **7.6 — 표면 마감**: 모든 버튼·배지·HUD를 얇은 선 + 같은 색 반투명 채움 + 윗면 광택으로(투표/취소·사용·능력·지도 "!"·사보타주·미니게임·도움말·대기실), 요소 크기·위치 변화 0px(Playwright로 전후 박스 비교)
 - [x] **7.7 — 추방 타자 연출·문 열림**: 추방 결과 문구를 쉼이 있는 타자 연출 + 글자마다 방송 타자음, 결과 칩 2.6→2초, 문 열림 애니메이션(닫힘의 반대), 이름 끝 숫자 조사 수정
 - [x] **8단계 — 미니게임·정전·게임 중 채팅·새 직업**: 문 3곳(8개), code 삭제 + switches·levers·calibrate·oxygen(산소 전용) + 배선판 2개, 유형별 스테이션 그림·벽 패널, 정전(시간 제한 없음·시민 시야 축소 모션), 유령 채팅(게임 중·회의와 이어짐·안 읽은 수), 휘슬블로어·연인·아옵(배 속 채팅·소화·탈출), 표면 마감 배경 층 버그 수정
+- [x] **8.1 — 아옵 판정·능력 버튼**: 배 속 사람을 소화 전까지 산 사람으로 집계(마피아는 소화시키거나 아옵을 잡고 나온 사람까지), 능력 버튼 = KILL 글자 / 권총·금색 권총 + 작은 KILL / 아이콘, 횟수 xN, 스파이 킬 이름 골드건, 휘슬 화살 다시 그림·팝업 문구 줄임
 
 ### 문서
 | 문서 | 내용 |

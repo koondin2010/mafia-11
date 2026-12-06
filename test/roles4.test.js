@@ -96,7 +96,7 @@ test('아옵 승리: 혼자 살아남으면 즉시 · 살아 있는 동안엔 �
   assert.deepEqual(w.winnerIds, ['a']);
   assert.equal(checkWin({ aliveByCamp: { mafia: 0, citizen: 2 }, aliveCount: 2, soloAlive: [] }).winner, 'citizen');
 
-  const { game, clock, list } = playing({ n: 4, roles: ['aop', 'citizen', 'citizen', 'citizen'] });
+  const { game, clock, list } = playing({ n: 4, settings: { emergencyInitialCooldown: 0 }, roles: ['aop', 'citizen', 'citizen', 'citizen'] });
   const [aop, a, b, c] = list;
   readyKill(clock, game);
   for (const t of [a, b]) {
@@ -107,9 +107,39 @@ test('아옵 승리: 혼자 살아남으면 즉시 · 살아 있는 동안엔 �
   assert.equal(game.phase, PHASE.PLAYING);
   put(aop, 44.5, 28.5); put(c, 45.5, 28.5);
   assert.equal(game.useAbility(aop.id, { id: 'eat', targetId: c.id }).ok, true);
-  assert.equal(game.phase, PHASE.GAME_OVER, '배 속 사람은 산 사람으로 세지 않는다 → 아옵 혼자');
+  assert.equal(game.phase, PHASE.PLAYING, '배 속 사람은 소화되기 전까지 산 사람 → 아직 끝나지 않는다');
+  // 아옵이 긴급 회의를 열면 소화 → 혼자 남아 승리
+  const e = game.map.emergency;
+  put(aop, e.x - 2.5, e.y);
+  game.emergencyButton(aop.id);
+  assert.equal(game.phase, PHASE.GAME_OVER);
   assert.equal(game.result.winner, 'neutral');
   assert.deepEqual(game.result.winnerIds, [aop.id]);
+});
+
+test('아옵 vs 마피아: 배 속 사람은 산 사람으로 세서 마피아가 바로 동수 승리하지 못한다 · 아옵을 잡으면 나온 사람까지 잡아야 한다', () => {
+  const { game, clock, list: [aop, m, c] } = playing({ n: 3, roles: ['aop', 'mafia', 'citizen'] });
+  readyKill(clock, game);
+  put(aop, 44.5, 28.5); put(c, 45.5, 28.5);
+  assert.equal(game.useAbility(aop.id, { id: 'eat', targetId: c.id }).ok, true);
+  assert.equal(game.phase, PHASE.PLAYING, '마피아 1 : (아옵 + 배 속 시민) 2');
+  // 아옵이 마피아도 삼킬 수 있다 → 판에 아옵 혼자지만 배 속이 살아 있어 아직 끝나지 않는다
+  clock.advance(game.settings.killCooldown * 1000 + 1);
+  put(m, 45.5, 28.5);
+  assert.equal(game.useAbility(aop.id, { id: 'eat', targetId: m.id }).ok, true);
+  assert.equal(game.phase, PHASE.PLAYING);
+});
+
+test('아옵 vs 마피아: 마피아가 아옵을 죽이면 나온 사람과 1:1 → 마피아 동수 승리', () => {
+  const { game, clock, list: [aop, m, c] } = playing({ n: 3, roles: ['aop', 'mafia', 'citizen'] });
+  readyKill(clock, game);
+  put(aop, 44.5, 28.5); put(c, 45.5, 28.5);
+  assert.equal(game.useAbility(aop.id, { id: 'eat', targetId: c.id }).ok, true);
+  put(aop, 30.5, 28.5); put(m, 31.5, 28.5);
+  assert.equal(game.useAbility(m.id, { id: 'kill', targetId: aop.id }).ok, true);
+  assert.equal(c.alive, true);
+  assert.equal(game.phase, PHASE.GAME_OVER);
+  assert.equal(game.result.winner, 'mafia');
 });
 
 test('배정: 휘슬블로어는 시민 자리, 아옵은 중립(시민 자리)', () => {
