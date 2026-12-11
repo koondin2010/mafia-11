@@ -96,7 +96,7 @@ export function initHud({ onMapToggle, onLowSpec, onBack, onDebug }) {
   $('map-overlay').addEventListener('click', (e) => { if (e.target.id === 'map-overlay') onMapToggle(); });
 
   const menu = $('menu-overlay');
-  $('btn-settings').addEventListener('click', () => show(menu, true));
+  $('btn-settings').addEventListener('click', () => { syncMenu(); show(menu, true); });
   $('btn-menu-close').addEventListener('click', () => show(menu, false));
   menu.addEventListener('click', (e) => { if (e.target === menu) show(menu, false); });
 
@@ -120,6 +120,11 @@ export function initHud({ onMapToggle, onLowSpec, onBack, onDebug }) {
     input.addEventListener('input', () => { setPref(key, Number(input.value) / 100); label.textContent = `${input.value}%`; });
     input.addEventListener('change', () => sfx('click'));
   }
+  // 첫 화면 설정에서 바꾼 값도 메뉴를 열 때 다시 맞춘다
+  const syncMenu = () => {
+    low.checked = getPref('lowSpec'); mini.checked = getPref('minimap'); music.checked = getPref('music') !== false;
+    for (const [id, key] of [['vol-master', 'volMaster'], ['vol-sfx', 'volSfx'], ['vol-music', 'volMusic']]) { $(id).value = String(Math.round((getPref(key) ?? 1) * 100)); $(`${id}-v`).textContent = `${$(id).value}%`; }
+  };
 
   const mute = $('btn-mute');
   const syncMute = () => { setIcon(mute, getPref('muted') ? 'mute' : 'sound'); mute.setAttribute('aria-label', getPref('muted') ? '소리 켜기' : '음소거'); };

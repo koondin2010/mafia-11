@@ -115,6 +115,8 @@ mafia-11/
 │  ├─ css/style.css     화면별 레이아웃 (토큰만 참조)
 │  └─ js/
 │     ├─ main.js        상태 사본 + 화면 전환 + 서버 메시지 처리
+│     ├─ intro.js       첫 실행 오프닝(캔버스 연출 → 로고, 아무 키 = 시작, 탭당 한 번) introDone
+│     ├─ loading.js     첫 연결 전 로딩 화면(복도를 걷는 승무원·팁·재시도/진단)
 │     ├─ net.js         WebSocket (location.host 기준, wss 자동), 자동 재연결(0.5→5초 백오프·탭 복귀/온라인 즉시), 5초 ping → rtt, 15초 무응답 = 끊김
 │     ├─ help.js        "게임 방법" 모달(4페이지, 직업 페이지는 /api/roles 자동) + 게임 중 F1/? 조작 도움말
 │     ├─ audio.js       공용 오디오: 잠금 해제·마스터/효과음 버스·음량(prefs)·탭 숨김 일시정지·최소 간격/동시 재생 상한·effects()(흔들림·파티클·큰 섬광 허용 여부)
@@ -133,7 +135,7 @@ mafia-11/
 │     ├─ hud.js         방 이름·안내문·메뉴·토글
 │     ├─ sound.js       효과음(WebAudio 합성, 파일 없음) sfx(name) — 음소거 설정을 따른다
 │     ├─ music.js       배경 음악(WebAudio 실시간 연주) setMusic({active, mode})
-│     ├─ render/        character.js, playerRender.js, mapRender.js(청크), camera.js, fog.js, minimap.js, stars.js, palette.js, ventAnim.js(벤트 뚜껑·웅크리기)
+│     ├─ render/        mapDecor.js(벽 생활 소품·바닥 소품·테이블 위 잡동사니), character.js, playerRender.js, mapRender.js(청크), camera.js, fog.js, minimap.js, stars.js, palette.js, ventAnim.js(벤트 뚜껑·웅크리기)
 │     └─ screens/       title.js, room.js, roleReveal.js, game.js, meeting.js(게임 화면 위 회의 오버레이), victory.js(결과: 승리한 사람 줄 세우기 + 도전과제)
 ├─ shared/              서버·클라 공용 ES 모듈
 │  ├─ constants.js      메시지 타입, 페이즈·전환표, 설정 스키마(기본/최소/최대), 색상, 에러 코드, 제한값, WORLD(타일·속도·틱)
@@ -308,6 +310,15 @@ PLAYING ──report / emergency──▶ MEETING_DISCUSS ──discussTime(0이
   - 도전과제(총 승리 수): 1 최초 승리 · 10 좀 치는 놈 · 50 더 마피아 · 100 티-원. 새로 따면 결과 화면 위에서 카드가 차례로 내려온다(+XP·레벨 줄). 딴 것만 [장착]/[해제] → 대기실 플레이어 목록(`roomState.players[].title`, **LOBBY에서만 보냄** — 게임 중엔 없음)과 첫 화면 프로필에 « 칭호 »로 연하게.
 - **첫 화면**: 로그인 전 = 작은 로그인 버튼 + "로그인하면 전적이 기록돼요 (선택)". 로그인 후 = 위에 [통계] 버튼, 아래 `Lv.N 이름 « 칭호 » 로그아웃`. 통계 창 = 레벨·XP 막대, 총 플레이·총 승리·승률·마피아/시민/사이코패스/아옵/연인 승리, 도전과제 목록(진행 n/목표).
 
+### 10단계 — 오프닝 · 로딩 · 메뉴 · 대기실 · 맵 생활 소품
+- **오프닝** (`client/js/intro.js`): 탭(sessionStorage `mafia11.intro`)당 처음 한 번. 1600×900 가상 무대 캔버스 — 선체가 미끄러져 들어오고 → 불 켜진 창으로 확대(승무원 5명) → 불이 한 번 깜빡이고 꺼짐 → 가운데 한 명만 빨간 윤곽의 어두운 실루엣 → 축소 + 로고 글자가 하나씩 올라옴 → "아무 키나 누르세요". 아무 키·터치로 끝(`introDone` Promise). reduced-motion이면 마지막 정지 화면. 설정 "오프닝 다시 보기".
+- **로딩** (`client/js/loading.js`): 첫 `welcome` 전까지 띠 대신 전체 화면 — 복도를 걷는 승무원(+유령 동행)·팁 8개(5.2초)·상태 문구(깨우는 중이면 경과 초)·10초 뒤 [다시 시도]·20초 뒤 [연결 진단]. 저사양·reduced-motion이면 정지.
+- **첫 화면**: 별 배경에 행성 호·지나가는 우주선·떠다니는 승무원(`stars.js` title 모드, 가운데 띠 안에서만). 메뉴 타일 4개(게임 방법·직업 도감(수)·설정 시트(음량·음악·저사양·오프닝 다시 보기)·새 소식) + 서버 상태 점(rtt). 닉네임 옆 캐릭터 미리보기(색 넘기기, localStorage `mafia11.color` → 대기실에서 비어 있으면 자동 선택) + 주사위(무작위 닉네임).
+- **대기실**: 방 코드 글자 칸, 승무원 카드(통통 튀는 캐릭터·"나"·준비 표시)·빈 자리(점선, 최대 인원까지), 준비 막대(칸), 큰 내 캐릭터 + 색 이름, 시작 버튼 맥동(테두리 색만). 낮은 화면(≤520px)은 가로 카드로.
+- **카운트다운·직업 공개**: 원형 남은 초 + 모두의 실루엣 + "승무원 N명 중 마피아 M명", 공개 카드 왼쪽에 팀 색 윤곽 큰 캐릭터 + 발판.
+- **맵 생활 소품**(표시 전용, 청크 캐시): `deco.wall`에 `clock|poster|extinguisher|board|switch|calendar|coffee|chart|tools|intercom|firstaid|suits|clipboard|vending` 추가, `deco.items: [[kind, x, y, w?, h?], ...]`(방 기준 타일) — 바닥 소품(rug·cables·chair/seat·stool·ivstand·bin·cone·bucket·helmet·boots·cart·pallet·spill·mat·books·hose·tape·scale 등). 미션 지점·오브젝트·벤트·고체 소품·문 위에는 자동으로 안 놓는다(`placeFloorItems`). 평평한 것(rug·tape·mat·spill·cables)은 소품 아래도 됨. 테이블 위 잡동사니, 콘솔 화면 글줄, 침대 베개·담요 등 소품도 다듬음. 방 이름은 소품 위에 그린다. 시야: 위쪽 벽면은 맞은 타일 안에서만 살짝 보이게(`fog.js`, 벽 소품이 보이도록).
+- 토큰 `--map-paper`·`--map-ink`.
+
 ## 4. 맵 편집 / 추가
 - 맵 데이터는 **타일 단위**, 물리는 px(1타일 = `WORLD.TILE` 32px). 타일 코드: `0` 우주(빈칸) `1` 벽 `2` 방 바닥 `3` 복도 `4` 소품. 이동은 2·3만 가능, 시야는 0·1만 막는다(소품 너머는 보임).
 - 방 고치기: `server/map/shipLayout.js`에서 `rooms[].rect/cut/pillars/props/stations`, `corridors`를 고친다(파일 머리 주석 참고) → `npm run validate-map`.
@@ -420,6 +431,7 @@ citizen: { filler: 'citizen', special: [{ roleId: 'police', minPlayers: 6 }] },
 - [x] **8단계 — 미니게임·정전·게임 중 채팅·새 직업**: 문 3곳(8개), code 삭제 + switches·levers·calibrate·oxygen(산소 전용) + 배선판 2개, 유형별 스테이션 그림·벽 패널, 정전(시간 제한 없음·시민 시야 축소 모션), 유령 채팅(게임 중·회의와 이어짐·안 읽은 수), 휘슬블로어·연인·아옵(배 속 채팅·소화·탈출), 표면 마감 배경 층 버그 수정
 - [x] **8.2 — 승리 조건 정리**: 마피아 = 아옵 없음 + 시민 ≤ 마피아, 시민 = 마피아·아옵 모두 없음 또는 미션 완료, 아옵 = 혼자 생존(마피아와 1:1이면 계속)
 - [x] **9단계 — 결과 화면·계정**: 결과 = 승리한 사람 줄 세우기(유령은 유령) + "(팀) 승리", 선택 구글 로그인(JWKS 직접 검증·계정 토큰), 통계(총 플레이·진영별 승리), 레벨·경험치, 도전과제 4개(위에서 내려오는 카드)·칭호 장착(대기실·프로필에만)
+- [x] **10단계 — 시각 업그레이드**: 오프닝 연출·로딩 화면·첫 화면 메뉴(도감·설정·새 소식·서버 상태·캐릭터 미리보기·주사위 닉네임)·대기실(빈 자리·준비 막대·큰 캐릭터)·카운트다운/직업 공개 연출, 맵 방마다 벽 생활 소품·바닥 소품
 - [x] **8.1 — 아옵 판정·능력 버튼**: 배 속 사람을 소화 전까지 산 사람으로 집계(마피아는 소화시키거나 아옵을 잡고 나온 사람까지), 능력 버튼 = KILL 글자 / 권총·금색 권총 + 작은 KILL / 아이콘, 횟수 xN, 스파이 킬 이름 골드건, 휘슬 화살 다시 그림·팝업 문구 줄임
 
 ### 문서

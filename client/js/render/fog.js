@@ -14,10 +14,15 @@ function castRay(grid, x, y, ax, ay, maxDist) {
   const tDX = ax !== 0 ? Math.abs(ts / ax) : Infinity, tDY = ay !== 0 ? Math.abs(ts / ay) : Infinity;
   let tMX = ax !== 0 ? (stepX > 0 ? (tx + 1) * ts - x : x - tx * ts) / Math.abs(ax) : Infinity;
   let tMY = ay !== 0 ? (stepY > 0 ? (ty + 1) * ts - y : y - ty * ts) / Math.abs(ay) : Infinity;
-  let t = 0;
+  let t = 0, yStep = false;
   while (t < maxDist) {
-    if (tMX < tMY) { t = tMX; tMX += tDX; tx += stepX; } else { t = tMY; tMY += tDY; ty += stepY; }
-    if (tx < 0 || ty < 0 || tx >= grid.width || ty >= grid.height || grid.opaque[ty * grid.width + tx]) return Math.min(maxDist, t + WALL_BLEED);
+    if (tMX < tMY) { t = tMX; tMX += tDX; tx += stepX; yStep = false; } else { t = tMY; tMY += tDY; ty += stepY; yStep = true; }
+    if (tx < 0 || ty < 0 || tx >= grid.width || ty >= grid.height || grid.opaque[ty * grid.width + tx]) {
+      // 위쪽 벽은 정면(벽면 장식이 걸린 면)이 보이도록 타일 하나만큼 더 비춘다
+      // (부딪힌 그 벽 타일 안에서만 — 옆으로 비스듬한 레이가 선체 쪽으로 새지 않게 다음 경계까지만)
+      const bleed = yStep && stepY < 0 && ay < -0.5 ? Math.max(WALL_BLEED, Math.min(tMX, tMY) - t - 1) : WALL_BLEED;
+      return Math.min(maxDist, t + bleed);
+    }
   }
   return maxDist;
 }

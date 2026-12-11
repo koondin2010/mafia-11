@@ -3,6 +3,7 @@
 import { WORLD, TILE_CODE } from '/shared/constants.js';
 import { colors, withAlpha } from './palette.js';
 import { visibleWorldRect } from './camera.js';
+import { WALL_ITEMS, drawWallItem, placeFloorItems, drawFloorItem, drawTableClutter } from './mapDecor.js';
 
 const CHUNK = WORLD.CHUNK;
 const MAX_CHUNKS = 16;
@@ -44,6 +45,15 @@ function drawProp(g, p, ts, C) {
       g.fillStyle = C.mapProp; g.fillRect(x + inset, y + inset, w - inset * 2, h - inset * 2);
       g.strokeStyle = C.mapPropEdge; g.strokeRect(x + inset, y + inset, w - inset * 2, h - inset * 2);
       g.fillStyle = C.mapGlass; g.fillRect(x + 8, y + 8, Math.max(6, w - 16), Math.max(6, Math.min(h - 16, 14)));
+      { // 화면 속 글줄 + 아래 버튼 줄(색 버튼 몇 개)
+        const sh = Math.max(6, Math.min(h - 16, 14)), sw = Math.max(6, w - 16);
+        g.fillStyle = C.mapScreen; g.globalAlpha = 0.5;
+        for (let i = 0; i < Math.min(3, Math.floor(sh / 4)); i++) g.fillRect(x + 10, y + 10 + i * 4, Math.max(4, sw * (0.3 + ((hash(p.x + i, p.y) % 40) / 100))), 1.5);
+        g.globalAlpha = 1;
+        const bcol = [C.ok, C.accent, C.mapCross, C.mapScreen];
+        const by = y + 8 + sh + 3;
+        if (by + 4 < y + h - inset) for (let bx = x + 9, k = 0; bx < x + w - 12; bx += 7, k++) { g.fillStyle = (hash(p.x * 7 + k, p.y) % 3 === 0) ? bcol[k % 4] : C.mapPropDark; g.fillRect(bx, by, 4, 3); }
+      }
       break;
     }
     case 'crate': {
@@ -51,11 +61,19 @@ function drawProp(g, p, ts, C) {
       g.fillStyle = fill; g.fillRect(x + inset, y + inset, w - inset * 2, h - inset * 2);
       g.strokeStyle = edge; g.strokeRect(x + inset, y + inset, w - inset * 2, h - inset * 2);
       g.beginPath(); g.moveTo(x + inset, y + inset); g.lineTo(x + w - inset, y + h - inset); g.moveTo(x + w - inset, y + inset); g.lineTo(x + inset, y + h - inset); g.stroke();
+      // 모서리 철판 + 운송 라벨
+      g.fillStyle = C.mapPropDark;
+      for (const [cx2, cy2] of [[x + inset, y + inset], [x + w - inset - 6, y + inset], [x + inset, y + h - inset - 6], [x + w - inset - 6, y + h - inset - 6]]) g.fillRect(cx2, cy2, 6, 6);
+      if (w >= ts * 1.5 || h >= ts * 1.5) { g.fillStyle = C.mapPaper; g.fillRect(x + w / 2 - 7, y + h / 2 - 5, 14, 10); g.fillStyle = C.mapInk; g.fillRect(x + w / 2 - 5, y + h / 2 - 2, 10, 1.5); g.fillRect(x + w / 2 - 5, y + h / 2 + 1, 6, 1.5); }
       break;
     }
     case 'bed': {
       g.fillStyle = C.mapProp; g.fillRect(x + inset, y + inset, w - inset * 2, h - inset * 2);
-      g.fillStyle = C.mapPropEdge; g.fillRect(x + 6, y + 6, w - 12, Math.min(18, h * 0.22));
+      // 베개 + 방 색 담요(접힌 선)
+      g.fillStyle = C.mapPaper; g.fillRect(x + 7, y + 7, w - 14, Math.min(16, h * 0.18));
+      g.fillStyle = withAlpha(p.tint ?? '#6E7680', 0.7); g.fillRect(x + 5, y + h * 0.42, w - 10, h * 0.55 - 6);
+      g.fillStyle = C.mapDecoLight; g.fillRect(x + 5, y + h * 0.42, w - 10, 3);
+      g.strokeStyle = C.mapDecoDark; g.lineWidth = 1.5; g.beginPath(); g.moveTo(x + 8, y + h * 0.7); g.lineTo(x + w - 8, y + h * 0.66); g.stroke();
       break;
     }
     case 'pipe': {
@@ -119,6 +137,7 @@ function drawProp(g, p, ts, C) {
     case 'table': {
       g.fillStyle = C.mapProp; g.strokeStyle = C.mapPropEdge;
       chamferPath(g, x + inset, y + inset, w - inset * 2, h - inset * 2, 6); g.fill(); g.stroke();
+      drawTableClutter(g, p, ts, C, hash(p.x * 31 + 5, p.y * 17 + 3));
       break;
     }
     case 'locker': {
@@ -128,16 +147,30 @@ function drawProp(g, p, ts, C) {
       if (w >= h) for (let i = 1; i < p.w; i++) { g.moveTo(x + i * ts, y + 2); g.lineTo(x + i * ts, y + h - 2); }
       else for (let i = 1; i < p.h; i++) { g.moveTo(x + 2, y + i * ts); g.lineTo(x + w - 2, y + i * ts); }
       g.stroke();
+      // 칸마다 손잡이 + 환기 틈 + 이름표
+      for (let i = 0; i < Math.max(p.w, p.h); i++) {
+        const lx = w >= h ? x + i * ts : x, ly = w >= h ? y : y + i * ts;
+        g.fillStyle = C.mapPropDark; for (let k = 0; k < 3; k++) g.fillRect(lx + 8, ly + 6 + k * 3, ts - 16, 1.5);
+        g.fillStyle = C.mapPropEdge; g.fillRect(lx + ts - 9, ly + ts / 2 - 1, 4, 6);
+        g.fillStyle = hash(p.x + i, p.y) % 3 === 0 ? withAlpha(p.tint ?? '#6E7680', 0.9) : C.mapPaper; g.fillRect(lx + 8, ly + ts - 10, 8, 4);
+      }
       break;
     }
     case 'screen': {
       g.fillStyle = C.mapPropDark; g.fillRect(x + 2, y + 2, w - 4, h - 4);
       g.fillStyle = C.mapGlass; g.fillRect(x + 6, y + 6, w - 12, h - 12);
       g.strokeStyle = C.mapPropEdge; g.strokeRect(x + 2, y + 2, w - 4, h - 4);
+      // 화면 속 그래프·글줄
+      g.strokeStyle = C.mapScreen; g.globalAlpha = 0.55; g.lineWidth = 1.5; g.beginPath();
+      for (let i = 0; i <= 6; i++) { const gx = x + 9 + ((w - 18) * i) / 6, gy = y + h / 2 + Math.sin(i * 1.3 + p.x) * Math.min(6, h / 6); g[i ? 'lineTo' : 'moveTo'](gx, gy); }
+      g.stroke(); g.globalAlpha = 1; g.lineWidth = 2;
       break;
     }
     case 'bench': {
       g.fillStyle = C.mapProp; g.fillRect(x + 6, y + 6, w - 12, h - 12);
+      g.fillStyle = withAlpha(p.tint ?? '#6E7680', 0.55); g.fillRect(x + 8, y + 8, w - 16, h - 16); // 방석
+      g.fillStyle = C.mapDecoDark;
+      if (h >= w) for (let i = 1; i < p.h; i++) g.fillRect(x + 8, y + i * ts - 1, w - 16, 2); else for (let i = 1; i < p.w; i++) g.fillRect(x + i * ts - 1, y + 8, 2, h - 16);
       break;
     }
     case 'antenna': {
@@ -460,6 +493,7 @@ function drawWallDeco(g, kind, px, py, ts, tint, C, seed) {
       break;
     }
     default:
+      if (WALL_ITEMS.has(kind)) drawWallItem(g, kind, px, py, ts, tint, C, seed); // 생활 소품(mapDecor.js)
   }
   g.restore();
 }
@@ -596,16 +630,16 @@ function renderChunk(map, cx, cy, res) {
   }
   g.setLineDash([]);
 
-  // 3) 방: 바닥 포인트 라인 + 바닥에 새긴 이름
+  // 2-2) 바닥 생활 소품 (레이아웃 deco.items — 상호작용 물건과 겹치면 placeFloorItems가 뺀다)
+  map._floorItems ??= placeFloorItems(map);
+  for (const it of map._floorItems) if (hits(it.x, it.y, it.w, it.h)) drawFloorItem(g, it, ts, C);
+
+  // 3) 방: 바닥 포인트 라인
   for (const r of map.rooms) {
     if (!hits(r.x, r.y, r.w, r.h)) continue;
     g.strokeStyle = withAlpha(r.tint, 0.55); g.lineWidth = 2;
     chamferPath(g, (r.x + 0.75) * ts, (r.y + 0.75) * ts, (r.w - 1.5) * ts, (r.h - 1.5) * ts, Math.max(0, r.cut - 0.4) * ts);
     g.stroke();
-    g.fillStyle = C.mapLabel;
-    g.font = `700 ${Math.round(ts * 0.62)}px ${C.font}`;
-    g.textBaseline = 'top';
-    g.fillText(r.name, (r.x + Math.max(1.4, r.cut + 0.6)) * ts, (r.y + 1.25) * ts);
   }
   if (map.rooms.some((r) => r.id === map.hubRoomId && hits(r.x, r.y, r.w, r.h))) drawHub(g, map, ts, C);
 
@@ -615,6 +649,11 @@ function renderChunk(map, cx, cy, res) {
     const room = map.rooms.find((r) => r.id === p.roomId);
     drawProp(g, { ...p, tint: room?.tint }, ts, C);
   }
+  // 5) 바닥에 새긴 방 이름 — 소품 위에 (침대·상자에 가려지지 않게)
+  g.fillStyle = C.mapLabel;
+  g.font = `700 ${Math.round(ts * 0.62)}px ${C.font}`;
+  g.textBaseline = 'top';
+  for (const r of map.rooms) if (hits(r.x, r.y, r.w, r.h)) g.fillText(r.name, (r.x + Math.max(1.4, r.cut + 0.6)) * ts, (r.y + 1.25) * ts);
   return cv;
 }
 

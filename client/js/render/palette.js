@@ -1,10 +1,10 @@
 // 캔버스용 색상 — tokens.css의 CSS 변수를 읽어 온다(캔버스에서도 토큰 외 색 하드코딩 금지).
 const KEYS = [
-  'bg-0', 'bg-1', 'bg-2', 'line', 'line-strong', 'text-1', 'text-2', 'text-3', 'accent', 'accent-ink', 'mafia', 'crew', 'neutral', 'shot', 'infect', 'ok', 'warn', 'void',
+  'bg-0', 'bg-1', 'bg-2', 'line', 'line-strong', 'text-1', 'text-2', 'text-3', 'accent', 'accent-ink', 'accent-line', 'mafia', 'crew', 'neutral', 'shot', 'infect', 'ok', 'warn', 'void', 'scrim',
   'map-floor-a', 'map-floor-b', 'map-hall-a', 'map-hall-b', 'map-wall', 'map-wall-edge', 'map-guide', 'map-prop', 'map-prop-edge',
   'map-prop-dark', 'map-crate', 'map-crate-edge', 'map-glass', 'map-plant',
   'map-hull', 'map-hull-seam', 'map-hull-edge', 'map-crate-blue', 'map-crate-blue-edge', 'map-crate-green', 'map-crate-green-edge',
-  'map-plant-light', 'map-pot', 'map-barrel', 'map-barrel-band', 'map-liquid', 'map-label', 'map-star', 'splat', 'splat-dark', 'map-vent', 'map-vent-edge', 'map-lamp', 'map-screen', 'map-deco-dark', 'map-deco-light', 'map-hazard', 'map-cross', 'map-door', 'map-door-edge', 'alarm', 'alarm-soft', 'gold', 'mark', 'wire-1', 'wire-2', 'wire-3', 'wire-4', 'fog', 'vignette', 'font', 'lover', 'belly',
+  'map-plant-light', 'map-pot', 'map-barrel', 'map-barrel-band', 'map-liquid', 'map-label', 'map-star', 'map-paper', 'map-ink', 'splat', 'splat-dark', 'map-vent', 'map-vent-edge', 'map-lamp', 'map-screen', 'map-deco-dark', 'map-deco-light', 'map-hazard', 'map-cross', 'map-door', 'map-door-edge', 'alarm', 'alarm-soft', 'gold', 'mark', 'wire-1', 'wire-2', 'wire-3', 'wire-4', 'fog', 'vignette', 'font', 'lover', 'belly',
 ];
 let cache = null;
 

@@ -5,6 +5,7 @@ import { $, el, show } from '../dom.js';
 import { characterCanvas, colorHex } from '../render/character.js';
 import { iconSvg } from '../icons.js';
 import { sfx } from '../sound.js';
+import { preferredColor, COLOR_KEY } from './title.js';
 
 const rows = {}; // 설정 key → { row, render(value, editable) }
 let activeGroup = SETTINGS_GROUPS[0].id;
@@ -153,8 +154,14 @@ function renderPlayers(ctx) {
   const { room } = state;
   const host = isHost(state);
   $('player-count').textContent = `${room.players.length} / ${room.settings.maxPlayers}`;
-  const ch = Math.round(Math.min(40, Math.max(26, window.innerHeight / 22)));
-  $('player-list').replaceChildren(...room.players.map((p) => {
+  const ch = Math.round(Math.min(60, Math.max(30, window.innerHeight / 14)));
+  const now = performance.now() / 1000;
+  const bob = (cv, i) => { cv.classList.add('bob'); cv.style.animationDelay = `${-((now + i * 0.41) % 2.4).toFixed(2)}s`; return cv; };
+  const empty = Math.max(0, room.settings.maxPlayers - room.players.length);
+  const seats = Array.from({ length: empty }, (_, i) => el('li', { class: 'player-item is-empty', 'aria-hidden': 'true' },
+    el('span', { class: 'seat-ghost', style: { width: `${ch}px`, height: `${ch}px` } }),
+    el('div', { class: 'player-meta' }, el('span', { class: 'player-name' }, '빈 자리'), el('span', { class: 'player-state' }, i === 0 ? '초대해 보세요' : ''))));
+  $('player-list').replaceChildren(...room.players.map((p, idx) => {
     const name = el('span', { class: 'player-name' }, p.name);
     if (p.isHost) name.insertAdjacentHTML('beforeend', iconSvg('host'));
     const stateText = p.offline ? ['연결 끊김 · 기다리는 중', 'is-offline'] : p.isHost ? ['방장', 'is-host'] : p.ready ? ['준비 완료', 'is-ready'] : ['대기 중', ''];
@@ -166,11 +173,12 @@ function renderPlayers(ctx) {
       });
       kick.innerHTML = iconSvg('kick');
     }
-    return el('li', { class: `player-item${p.id === state.you ? ' is-me' : ''}${p.offline ? ' is-offline' : ''}` },
-      characterCanvas(p.color, ch),
+    if (p.id === state.you) name.append(el('span', { class: 'me-tag' }, '나'));
+    return el('li', { class: `player-item${p.id === state.you ? ' is-me' : ''}${p.offline ? ' is-offline' : ''}${p.ready || p.isHost ? ' is-ready' : ''}` },
+      bob(characterCanvas(p.color, ch), idx),
       el('div', { class: 'player-meta' }, name, p.title ? el('span', { class: 'title-tag' }, p.title) : null, el('span', { class: `player-state ${stateText[1]}` }, stateText[0])),
       kick);
-  }));
+  }), ...seats);
 }
 
 function renderColors(ctx) {
@@ -184,9 +192,24 @@ function renderColors(ctx) {
     title: taken.has(c.id) ? `${c.name} (사용 중)` : c.name,
     'aria-label': c.name,
     disabled: taken.has(c.id),
-    onclick: () => c.id !== mine && ctx.send(C2S.SET_COLOR, { color: c.id }),
+    onclick: () => { if (c.id === mine) return; try { localStorage.setItem(COLOR_KEY, c.id); } catch { /* 무시 */ } ctx.send(C2S.SET_COLOR, { color: c.id }); },
   })));
+  // 내 승무원 크게 + 색 이름
+  const key = `${mine}`;
+  const box = $('my-crew');
+  if (box.dataset.color !== key) {
+    box.dataset.color = key;
+    const cv = characterCanvas(mine, Math.round(Math.min(64, Math.max(44, window.innerHeight / 13))));
+    cv.classList.add('bob');
+    box.replaceChildren(cv);
+  }
+  $('my-color-name').textContent = COLORS.find((c) => c.id === mine)?.name ?? '';
+  // 첫 화면에서 고른 선호 색: 방에 들어왔을 때 한 번, 비어 있으면 자동으로
+  const pref = preferredColor();
+  if (pref && pref !== mine && !taken.has(pref) && prefTried !== room.code) ctx.send(C2S.SET_COLOR, { color: pref });
+  prefTried = room.code;
 }
+let prefTried = null;
 
 function renderActions(state) {
   const { room, you } = state;
@@ -202,6 +225,12 @@ function renderActions(state) {
   const notReady = room.players.filter((p) => !p.isHost && !p.ready).length;
   const enough = room.players.length >= LIMITS.MIN_PLAYERS;
   start.disabled = !(enough && notReady === 0);
+  // 준비 게이지: 방장은 항상 준비된 것으로
+  const readyN = room.players.filter((p) => p.isHost || p.ready).length;
+  const pips = $('ready-pips');
+  pips.replaceChildren(...room.players.map((p) => el('i', { class: p.isHost || p.ready ? 'is-on' : '' })));
+  $('ready-count').textContent = `${readyN} / ${room.players.length}`;
+  pips.classList.toggle('is-full', readyN === room.players.length && enough);
   $('start-hint').textContent = !enough
     ? `최소 ${LIMITS.MIN_PLAYERS}명 필요 (현재 ${room.players.length}명)`
     : notReady > 0 ? `${notReady}명 준비 대기 중` : host ? '전원 준비 완료' : '방장의 시작을 기다리는 중';
@@ -261,7 +290,12 @@ export function enter(ctx) {
 export function render(ctx) {
   const { state } = ctx;
   if (!state.room) return;
-  $('room-code').textContent = state.room.code;
+  const codeEl = $('room-code');
+  if (codeEl.dataset.code !== state.room.code) {
+    codeEl.dataset.code = state.room.code;
+    codeEl.setAttribute('aria-label', state.room.code);
+    codeEl.replaceChildren(...[...state.room.code].map((c) => el('span', { class: 'code-char' }, c)));
+  }
   const host = isHost(state);
   const lock = $('btn-lock');
   show(lock, host);

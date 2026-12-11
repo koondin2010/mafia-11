@@ -1,19 +1,55 @@
-// 직업 공개: 암전 → 카운트다운 → 짧은 텍스트 등장 → 팀 색으로 가장자리만 은은하게 물듦.
+// 직업 공개: 카운트다운(숫자 링 + 승무원 실루엣 줄 + "마피아 N명") → 내 캐릭터(팀 색 테두리) + 직업 글 → 가장자리가 팀 색으로 물듦.
 // 마피아는 동료를 가로 카드로 표시. 서버가 PLAYING으로 넘기면 게임 화면으로 전환된다.
-import { TIMING } from '/shared/constants.js';
+import { TIMING, resolveMafiaCount } from '/shared/constants.js';
 import { SHIP, LOCATIONS } from '/shared/theme.js';
 import { $, el, show } from '../dom.js';
-import { characterCanvas } from '../render/character.js';
+import { characterCanvas, drawCharacterPose, colorHex } from '../render/character.js';
+import { colors } from '../render/palette.js';
+import { canvasDpr } from '../prefs.js';
+import { reducedMotion } from '../audio.js';
 import { teamColor } from '../hud.js';
 import { iconSvg } from '../icons.js';
 
 let timers = [];
-const clearTimers = () => { timers.forEach(clearTimeout); timers = []; };
+let heroRaf = 0;
+const clearTimers = () => { timers.forEach(clearTimeout); timers = []; cancelAnimationFrame(heroRaf); heroRaf = 0; };
+
+/** 내 캐릭터를 크게: 발판 + 팀 색 테두리(같은 몸을 조금 크게 뒤에) + 둥실 */
+function startHero(colorId, team) {
+  const cv = $('reveal-hero');
+  const C = colors();
+  const rim = team === 'mafia' ? C.mafia : team === 'neutral' ? C.neutral : C.crew;
+  const t0 = performance.now();
+  const frame = (now) => {
+    const t = (now - t0) / 1000;
+    const dpr = canvasDpr();
+    const w = cv.clientWidth, h = cv.clientHeight;
+    if (!w) return;
+    if (cv.width !== Math.round(w * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+    const g = cv.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, w, h);
+    const r = Math.min(w, h) * 0.24;
+    const grow = Math.min(1, t / 0.5);
+    const bob = Math.sin(t * 1.8) * r * 0.04;
+    g.fillStyle = C.bg2; g.beginPath(); g.ellipse(w / 2, h * 0.82, r * 1.5, r * 0.3, 0, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = rim; g.globalAlpha = 0.6; g.lineWidth = 1.5; g.stroke(); g.globalAlpha = 1;
+    g.globalAlpha = grow;
+    drawCharacterPose(g, w / 2, h * 0.58 + bob, r * (1.1 + 0.05 * grow), rim, 1, false, 0, 'alive', t);
+    g.globalAlpha = 1;
+    drawCharacterPose(g, w / 2, h * 0.58 + bob, r, colorHex(colorId), 1, false, 0, 'alive', t);
+    if (!reducedMotion()) heroRaf = requestAnimationFrame(frame);
+  };
+  heroRaf = requestAnimationFrame(frame);
+}
 
 function showCard(ctx) {
   const { role, teammates } = ctx.state;
-  show($('reveal-countdown'), false);
+  show($('reveal-count'), false);
   show($('reveal-card'), true);
+  const me = ctx.state.room?.players.find((p) => p.id === ctx.state.you);
+  $('reveal-name').textContent = me?.name ?? '';
+  if (me) startHero(me.color, role?.team);
   const edge = $('reveal-edge');
   if (!role) { $('reveal-role').textContent = '—'; return; }
   $('reveal-role').textContent = role.name;
@@ -37,11 +73,21 @@ export function enter(ctx) {
   $('reveal-edge').className = 'reveal-edge';
   const cd = $('reveal-countdown');
   cd.textContent = '';
-  show(cd, true);
+  show($('reveal-count'), true);
   if (ctx.state.phaseInfo?.resumed) { showCard(ctx); return; } // 재접속: 카운트다운 없이 바로 카드
+  // 승무원 실루엣 줄 + "승무원 N명 · 마피아 M명"
+  const players = ctx.state.room?.players ?? [];
+  const mafia = resolveMafiaCount(players.length, ctx.state.settings?.mafiaCount ?? 0);
+  $('count-sub').textContent = `승무원 ${players.length}명 중 마피아 ${mafia}명`;
+  const size = Math.round(Math.min(44, Math.max(28, window.innerHeight / 18)));
+  $('count-lineup').replaceChildren(...players.map((p, i) => { const c = characterCanvas(p.color, size); c.style.animationDelay = `${i * 70}ms`; return c; }));
   const countdownMs = ctx.state.phaseInfo?.data?.countdownMs ?? TIMING.ROLE_REVEAL_COUNTDOWN_MS;
   const steps = Math.round(countdownMs / 1000);
-  for (let i = 0; i < steps; i++) timers.push(setTimeout(() => { cd.textContent = String(steps - i); }, i * 1000));
+  const arc = $('count-arc');
+  for (let i = 0; i < steps; i++) timers.push(setTimeout(() => {
+    cd.textContent = String(steps - i);
+    cd.classList.remove('is-tick'); arc.classList.remove('is-tick'); void cd.offsetWidth; cd.classList.add('is-tick'); arc.classList.add('is-tick');
+  }, i * 1000));
   timers.push(setTimeout(() => showCard(ctx), countdownMs));
 }
 

@@ -1,7 +1,13 @@
-// 타이틀: 좌측 로고/설명, 우측 닉네임 + 방 만들기 + 4칸 코드 입장.
-import { C2S, LIMITS } from '/shared/constants.js';
+// 타이틀: 좌측 로고/설명 + 메뉴 타일(게임 방법·직업 도감·설정·새 소식) + 서버 상태,
+// 우측 내 승무원 미리보기(선호 색) + 닉네임(주사위) + 방 만들기 + 4칸 코드 입장 + 열린 방 목록.
+import { C2S, LIMITS, COLORS } from '/shared/constants.js';
 import { themeSummary } from '/shared/theme.js';
 import { $, el, show } from '../dom.js';
+import { drawCharacterPose, colorHex } from '../render/character.js';
+import { openHelp } from '../help.js';
+import { getPref, setPref, canvasDpr } from '../prefs.js';
+import { reducedMotion } from '../audio.js';
+import { sfx } from '../sound.js';
 
 const NAME_KEY = 'mafia11.name';
 const len = (s) => [...s].length;
@@ -61,6 +67,8 @@ function setupCodeBoxes(onComplete) {
 
 export function init(ctx) {
   ctxRef = ctx;
+  initCrew();
+  initMenu();
   $('btn-rooms-refresh').addEventListener('click', refreshRooms);
   $('title-theme').textContent = themeSummary();
   $('name-input').value = localStorage.getItem(NAME_KEY) ?? '';
@@ -127,7 +135,7 @@ async function refreshRooms() {
     },
     el('span', { class: 'room-item-code num' }, r.code),
     el('span', { class: 'room-item-host' }, `${r.host}의 방`),
-    el('span', { class: 'room-item-count num' }, `${r.players}/${r.max}`),
+    el('span', { class: 'room-item-count num' }, el('span', { class: 'room-pips', 'aria-hidden': 'true' }, ...Array.from({ length: Math.min(r.max, 15) }, (_, i) => el('i', { class: i < r.players ? 'is-on' : '' }))), `${r.players}/${r.max}`),
     el('span', { class: 'room-item-state' }, r.playing ? '게임 중' : r.locked ? '잠김' : r.joinable ? '입장' : '가득 참')))));
 }
 
@@ -138,6 +146,7 @@ function joinListed(code) {
 }
 
 export function enter() {
+  startCrew();
   if (!keepMessage) { setError('name', ''); setError('code', ''); }
   keepMessage = false;
   if (inviteCode) setTimeout(() => $('name-input').focus(), 50);
@@ -148,4 +157,140 @@ export function enter() {
 
 export function leave() {
   clearInterval(pollTimer);
+  stopCrew();
+}
+
+/* ───── 내 승무원 미리보기: 선호 색(localStorage) — 대기실에서 비어 있으면 자동으로 고른다 ───── */
+
+export const COLOR_KEY = 'mafia11.color';
+export function preferredColor() {
+  try { const c = localStorage.getItem(COLOR_KEY); return COLORS.some((x) => x.id === c) ? c : null; } catch { return null; }
+}
+let crewColor = 'crimson', crewRaf = 0, crewT0 = 0, crewHop = 0;
+
+function drawCrew(t) {
+  const cv = $('crew-canvas');
+  const dpr = canvasDpr();
+  const w = cv.clientWidth, h = cv.clientHeight;
+  if (!w) return;
+  if (cv.width !== Math.round(w * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+  const g = cv.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, w, h);
+  const r = Math.min(w, h) * 0.26;
+  const hop = crewHop ? Math.max(0, 1 - (t - crewHop) / 0.35) : 0;
+  const bob = Math.sin(t * 2.2) * r * 0.05 - Math.sin(hop * Math.PI) * r * 0.25;
+  // 발판(납작한 타원 + 테두리) — 그림자 대신 바닥 표시
+  g.fillStyle = getComputedStyle(cv).getPropertyValue('--bg-2'); g.beginPath(); g.ellipse(w / 2, h * 0.8, r * 1.3, r * 0.28, 0, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = getComputedStyle(cv).getPropertyValue('--line-strong'); g.lineWidth = 1; g.stroke();
+  drawCharacterPose(g, w / 2, h * 0.55 + bob, r, colorHex(crewColor), 1, false, 0, 'alive', t);
+}
+function crewLoop(now) { drawCrew((now - crewT0) / 1000); crewRaf = requestAnimationFrame(crewLoop); }
+function startCrew() {
+  cancelAnimationFrame(crewRaf);
+  crewT0 = performance.now();
+  if (reducedMotion() || getPref('lowSpec')) requestAnimationFrame(() => drawCrew(0));
+  else crewRaf = requestAnimationFrame(crewLoop);
+}
+function stopCrew() { cancelAnimationFrame(crewRaf); crewRaf = 0; }
+
+function setCrewColor(id) {
+  crewColor = id;
+  $('crew-color-name').textContent = COLORS.find((c) => c.id === id)?.name ?? '';
+  try { localStorage.setItem(COLOR_KEY, id); } catch { /* 무시 */ }
+  crewHop = (performance.now() - crewT0) / 1000;
+  if (!crewRaf) drawCrew(0);
+}
+
+/** 무작위 닉네임: 형용사 + 명사 (2~8자) */
+const NICK_A = ['수상한', '졸린', '용감한', '조용한', '배고픈', '느긋한', '재빠른', '엉뚱한', '깐깐한', '겁많은', '씩씩한', '심심한'];
+const NICK_B = ['선장', '정비사', '항해사', '요리사', '통신병', '감자', '펭귄', '고양이', '우주인', '탐사대', '로봇', '부엉이'];
+function randomNick() {
+  for (let i = 0; i < 20; i++) {
+    const n = NICK_A[Math.floor(Math.random() * NICK_A.length)] + NICK_B[Math.floor(Math.random() * NICK_B.length)];
+    if (len(n) <= LIMITS.NAME_MAX) return n;
+  }
+  return '승무원';
+}
+
+function initCrew() {
+  setCrewColor(preferredColor() ?? COLORS[Math.floor(Math.random() * COLORS.length)].id);
+  crewHop = 0;
+  const step = (d) => { const i = COLORS.findIndex((c) => c.id === crewColor); setCrewColor(COLORS[(i + d + COLORS.length) % COLORS.length].id); };
+  $('crew-prev').addEventListener('click', () => step(-1));
+  $('crew-next').addEventListener('click', () => step(1));
+  $('crew-canvas').addEventListener('click', () => step(1));
+  $('btn-dice').addEventListener('click', () => {
+    $('name-input').value = randomNick();
+    setError('name', '');
+    $('btn-dice').classList.remove('is-roll'); void $('btn-dice').offsetWidth; $('btn-dice').classList.add('is-roll');
+  });
+}
+
+/* ───── 메뉴 타일: 직업 도감 · 설정 · 새 소식 ───── */
+
+const NEWS = [
+  { tag: '10', title: '오프닝 · 로딩 · 메뉴 · 대기실을 새로 꾸몄어요', body: '방마다 벽시계·포스터·소화기·의자 같은 생활 소품이 생겼어요.' },
+  { tag: '9', title: '결과 화면에 이긴 사람이 무대에 서요', body: '유령은 유령인 채로 둥실. 전체 기록은 버튼으로 볼 수 있어요.' },
+  { tag: '8', title: '미니게임 4종 · 정전 · 유령 채팅', body: '아옵·연인·휘슬블로어가 추가됐어요.' },
+  { tag: '7', title: '사보타주와 새 직업 5종', body: '전력·산소 위기, 문 닫기. 장의사·정치인·영매사·스파이·군기반장.' },
+];
+
+function openSheet(title, body) {
+  $('title-sheet-head').textContent = title;
+  $('title-sheet-body').replaceChildren(body);
+  show($('title-sheet'), true);
+}
+function closeSheet() { show($('title-sheet'), false); }
+
+function settingsBody() {
+  const slider = (label, key) => {
+    const v = el('span', { class: 'num sheet-v' });
+    const input = el('input', { type: 'range', min: '0', max: '100', step: '5', 'aria-label': label });
+    input.value = String(Math.round((getPref(key) ?? 1) * 100)); v.textContent = `${input.value}%`;
+    input.addEventListener('input', () => { setPref(key, Number(input.value) / 100); v.textContent = `${input.value}%`; });
+    input.addEventListener('change', () => sfx('click'));
+    return el('label', { class: 'volume-row' }, el('span', {}, label), input, v);
+  };
+  const toggle = (label, key, note, invert = false) => {
+    const input = el('input', { type: 'checkbox' });
+    input.checked = invert ? getPref(key) === false : getPref(key) !== false && !!getPref(key);
+    input.addEventListener('change', () => setPref(key, invert ? !input.checked : input.checked));
+    return el('label', { class: 'toggle' }, input, el('span', {}, label), note ? el('small', {}, note) : null);
+  };
+  const replay = el('button', { type: 'button', class: 'btn btn-secondary btn-sm', onclick: () => { try { sessionStorage.removeItem('mafia11.intro'); } catch { /* 무시 */ } location.reload(); } }, '오프닝 다시 보기');
+  return el('div', { class: 'sheet-settings' },
+    el('div', { class: 'volume-rows' }, slider('전체 볼륨', 'volMaster'), slider('효과음', 'volSfx'), slider('배경 음악', 'volMusic')),
+    toggle('소리 끄기', 'muted'),
+    toggle('배경 음악', 'music', '투표 중엔 잠시 멈춰요'),
+    toggle('저사양 모드', 'lowSpec', '화질을 낮춰 더 부드럽게 돌아가요'),
+    el('div', { class: 'sheet-foot' }, replay));
+}
+
+function newsBody() {
+  return el('ol', { class: 'news-list' }, ...NEWS.map((n, i) => el('li', { class: `news-item${i === 0 ? ' is-new' : ''}` },
+    el('span', { class: 'news-tag num' }, `${n.tag}단계`),
+    el('div', {}, el('b', {}, n.title), el('p', {}, n.body)))));
+}
+
+function initMenu() {
+  $('news-latest').textContent = `${NEWS[0].tag}단계 업데이트`;
+  $('btn-roles').addEventListener('click', () => openHelp(3));
+  $('btn-title-settings').addEventListener('click', () => openSheet('설정', settingsBody()));
+  $('btn-news').addEventListener('click', () => openSheet('새 소식', newsBody()));
+  $('btn-title-sheet-close').addEventListener('click', closeSheet);
+  $('title-sheet').addEventListener('click', (e) => { if (e.target.id === 'title-sheet') closeSheet(); });
+  window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('title-sheet').classList.contains('hidden')) closeSheet(); });
+  fetch('/api/roles').then((r) => (r.ok ? r.json() : null)).then((d) => {
+    const n = (d?.roles ?? d)?.length;
+    if (n) $('roles-count').textContent = `직업 ${n}개`;
+  }).catch(() => {});
+}
+
+/** 서버 상태 줄: 'connecting' | 'waking' | 'open' | 'lost' + 왕복 지연(ms) */
+export function setServerStatus(status, rtt) {
+  const dot = $('title-status-dot'), text = $('title-status');
+  if (!dot) return;
+  dot.dataset.state = status;
+  text.textContent = status === 'open' ? `서버 연결됨${rtt ? ` · ${Math.round(rtt)}ms` : ''}` : status === 'waking' ? '서버를 깨우는 중' : status === 'lost' ? '연결이 끊겼어요 · 다시 연결하는 중' : '서버에 연결하는 중';
 }

@@ -1,5 +1,6 @@
 // "게임 방법" 모달(타이틀·대기실, 4페이지) + 게임 중 F1/? 간단 조작 도움말.
 // 직업 페이지는 서버 레지스트리(/api/roles)의 name/description을 그대로 나열한다 — 직업을 추가해도 이 파일은 고칠 필요가 없다.
+import { introDone } from './intro.js';
 import { LIMITS } from '/shared/constants.js';
 import { $, el, show } from './dom.js';
 import { iconSvg } from './icons.js';
@@ -179,5 +180,5 @@ export function init(ctx) {
   // 첫 접속이면 한 번만 자동으로 (초대 링크로 들어온 경우도 포함)
   let seen = false;
   try { seen = localStorage.getItem(SEEN_KEY) === '1'; } catch { /* 무시 */ }
-  if (!seen) setTimeout(() => { if (ctx.state.current !== 'game') openHelp(0); }, 400);
+  if (!seen) introDone.then(() => setTimeout(() => { if (ctx.state.current !== 'game') openHelp(0); }, 400)); // 오프닝이 끝난 뒤
 }

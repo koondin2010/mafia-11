@@ -20,6 +20,9 @@
 //  - rooms[].deco: 표시 전용 꾸밈(충돌·검증과 무관) { floor: 'hex'|'grate'|'tile'|'carpet'|'plate'|'circuit'|'lanes',
 //      edge?: 'hazard'(벽 쪽 경고 줄무늬), wall: ['lamp'|'screen'|'pipe'|'gauge'|'vent'|'sign'|'shelf'|'window'|'rack'|'cross'|'cable', ...] }
 //      색은 방 tint를 옅게 쓰고 나머지는 토큰. 전체 지도·미니맵에는 그리지 않는다
+//      wall에는 생활 소품도 걸 수 있다: clock|poster|extinguisher|board|switch|calendar|coffee|chart|tools|intercom|firstaid|suits|clipboard|vending
+//      items: 바닥 생활 소품 [kind, x, y, w?, h?] (방 기준 타일) — rug|cables|drain|papers|mug|toolbox|tray|chair|seat|stool|ivstand|bin|cone|
+//      bucket|helmet|bottles|cart|pallet|spill|mat|books|boots|hose|tape|scale. 미션 지점·벤트·고체 소품과 겹치면 클라가 알아서 뺀다(client/js/render/mapDecor.js)
 //  - corridors: 복도 직사각형(절대 좌표). 방과 겹치게 그어 연결한다. 폭은 최소 3
 //  - vents: 벤트 { id, room, at: [x, y](방 기준 상대 타일), links: [연결된 벤트 id] }. 연결은 양방향으로 적는다(검증 ⑦).
 //      벤트는 직업 속성 canVent가 true인 직업(마피아·기계공)만 쓴다. 밟고 지나갈 수 있다
@@ -48,7 +51,7 @@ export default {
     /* ── 위 ── */
     {
       id: 'reactor', rect: { x: 12, y: 4, w: 14, h: 13 }, cut: 3, tint: '#B5843E',
-      deco: { floor: 'hex', edge: 'hazard', wall: ['gauge', 'pipe', 'lamp', 'sign'] },
+      deco: { floor: 'hex', edge: 'hazard', wall: ['gauge', 'pipe', 'lamp', 'sign', 'extinguisher', 'clipboard'], items: [['tape', 5, 8, 4], ['cables', 3, 11, 4], ['toolbox', 11, 7], ['bin', 12, 5], ['helmet', 8, 11]] },
       props: [
         { kind: 'reactor', x: 5, y: 4, w: 4, h: 4, solid: true },
         { kind: 'console', x: 2, y: 1, w: 3, h: 1, solid: true },
@@ -60,7 +63,7 @@ export default {
     },
     {
       id: 'power', rect: { x: 29, y: 9, w: 12, h: 11 }, cut: 2, tint: '#9AAE4A',
-      deco: { floor: 'grate', wall: ['gauge', 'vent', 'lamp', 'cable'] },
+      deco: { floor: 'grate', wall: ['gauge', 'vent', 'lamp', 'cable', 'switch', 'tools'], items: [['toolbox', 4, 5], ['cables', 4, 3, 3], ['cone', 2, 6], ['spill', 6, 7]] },
       props: [
         { kind: 'locker', x: 2, y: 0, w: 3, h: 1, solid: true },
         { kind: 'locker', x: 7, y: 0, w: 3, h: 1, solid: true },
@@ -73,7 +76,7 @@ export default {
     },
     {
       id: 'galley', rect: { x: 44, y: 7, w: 14, h: 12 }, cut: 2, tint: '#C2734A',
-      deco: { floor: 'tile', wall: ['shelf', 'lamp', 'screen', 'shelf'] },
+      deco: { floor: 'tile', wall: ['shelf', 'lamp', 'coffee', 'vending', 'shelf', 'clock', 'poster'], items: [['chair', 1, 4], ['chair', 5, 3], ['chair', 1, 7], ['chair', 5, 8], ['chair', 8, 4], ['chair', 12, 3], ['chair', 8, 7], ['chair', 12, 8], ['bin', 12, 10], ['mat', 5, 11, 2, 1], ['spill', 6, 7]] },
       props: [
         { kind: 'console', x: 4, y: 0, w: 6, h: 1, solid: true },
         { kind: 'table', x: 2, y: 3, w: 3, h: 2, solid: true },
@@ -87,7 +90,7 @@ export default {
     },
     {
       id: 'comms', rect: { x: 61, y: 4, w: 10, h: 10 }, cut: 2, tint: '#4A9AC2',
-      deco: { floor: 'circuit', wall: ['screen', 'screen', 'lamp', 'cable'] },
+      deco: { floor: 'circuit', wall: ['screen', 'screen', 'lamp', 'cable', 'intercom', 'chart'], items: [['stool', 7, 2], ['cables', 1, 4, 4], ['books', 2, 7], ['papers', 8, 5]] },
       props: [
         { kind: 'antenna', x: 1, y: 1, w: 3, h: 2, solid: true },
         { kind: 'console', x: 6, y: 1, w: 3, h: 1, solid: true },
@@ -97,7 +100,7 @@ export default {
     },
     {
       id: 'lounge', rect: { x: 72, y: 11, w: 13, h: 9 }, cut: 3, tint: '#6A7FD0',
-      deco: { floor: 'carpet', wall: ['window', 'lamp', 'window', 'shelf'] },
+      deco: { floor: 'carpet', wall: ['window', 'lamp', 'window', 'shelf', 'poster', 'clock'], items: [['rug', 4, 2, 4, 3], ['mug', 8, 6], ['stool', 5, 7], ['books', 10, 7], ['seat', 3, 3]] },
       props: [
         { kind: 'window', x: 3, y: 0, w: 7, h: 1 },
         { kind: 'bench', x: 2, y: 3, w: 1, h: 4, solid: true },
@@ -111,7 +114,7 @@ export default {
     /* ── 가운데 ── */
     {
       id: 'engine', rect: { x: 3, y: 24, w: 13, h: 16 }, cut: 3, tint: '#C25A4A',
-      deco: { floor: 'grate', edge: 'hazard', wall: ['pipe', 'gauge', 'vent', 'pipe'] },
+      deco: { floor: 'grate', edge: 'hazard', wall: ['pipe', 'gauge', 'vent', 'pipe', 'tools', 'extinguisher'], items: [['toolbox', 9, 8], ['tape', 4, 7, 6], ['hose', 9, 13], ['spill', 10, 3], ['cone', 4, 14], ['boots', 11, 9]] },
       props: [
         { kind: 'engine', x: 1, y: 3, w: 3, h: 4, solid: true },
         { kind: 'engine', x: 1, y: 9, w: 3, h: 4, solid: true },
@@ -124,7 +127,7 @@ export default {
     },
     {
       id: 'security', rect: { x: 21, y: 26, w: 12, h: 12 }, cut: 2, tint: '#8A5AC2',
-      deco: { floor: 'plate', wall: ['screen', 'screen', 'lamp', 'sign'] },
+      deco: { floor: 'plate', wall: ['screen', 'screen', 'lamp', 'sign', 'clipboard', 'intercom'], items: [['chair', 3, 1], ['chair', 6, 1], ['chair', 5, 6], ['mug', 7, 5], ['papers', 5, 8], ['bin', 10, 2]] },
       props: [
         { kind: 'screen', x: 2, y: 0, w: 6, h: 1, solid: true },
         { kind: 'table', x: 4, y: 4, w: 3, h: 2, solid: true },
@@ -135,7 +138,7 @@ export default {
     },
     {
       id: 'hub', rect: { x: 40, y: 24, w: 20, h: 16 }, cut: 3, tint: '#C29A4A',
-      deco: { floor: 'plate', wall: ['lamp', 'sign', 'screen', 'window'] },
+      deco: { floor: 'plate', wall: ['lamp', 'sign', 'screen', 'window', 'clock', 'board', 'poster'], items: [['mat', 8, 15, 2, 1], ['bin', 1, 5], ['papers', 2, 9], ['cone', 17, 13], ['seat', 5, 1], ['bin', 18, 5]] },
       pillars: [[4, 3, 1, 1], [15, 12, 2, 1]],
       props: [
         { kind: 'console', x: 4, y: 0, w: 3, h: 1, solid: true },
@@ -148,7 +151,7 @@ export default {
     },
     {
       id: 'bridge', rect: { x: 78, y: 25, w: 16, h: 14 }, cut: 5, tint: '#4AB0C2',
-      deco: { floor: 'carpet', wall: ['window', 'screen', 'window', 'lamp'] },
+      deco: { floor: 'carpet', wall: ['window', 'screen', 'window', 'lamp', 'chart', 'clock'], items: [['rug', 5, 4, 6, 6], ['seat', 12, 6], ['seat', 12, 8], ['books', 9, 10], ['mug', 6, 9]] },
       props: [
         { kind: 'console', x: 13, y: 5, w: 1, h: 4, solid: true },
         { kind: 'window', x: 15, y: 5, w: 1, h: 4 },
@@ -161,7 +164,7 @@ export default {
     /* ── 아래 ── */
     {
       id: 'fuel', rect: { x: 9, y: 45, w: 13, h: 12 }, cut: 3, tint: '#C2B04A',
-      deco: { floor: 'grate', edge: 'hazard', wall: ['pipe', 'gauge', 'sign', 'pipe'] },
+      deco: { floor: 'grate', edge: 'hazard', wall: ['pipe', 'gauge', 'sign', 'pipe', 'extinguisher', 'switch'], items: [['hose', 3, 8], ['cone', 8, 4], ['spill', 7, 5], ['tape', 4, 11, 5], ['bottles', 11, 6]] },
       props: [
         { kind: 'tank', x: 1, y: 4, w: 3, h: 3, solid: true },
         { kind: 'tank', x: 8, y: 7, w: 3, h: 3, solid: true },
@@ -172,7 +175,7 @@ export default {
     },
     {
       id: 'oxygen', rect: { x: 25, y: 44, w: 11, h: 11 }, cut: 2, tint: '#5AC27A',
-      deco: { floor: 'hex', wall: ['shelf', 'vent', 'gauge', 'shelf'] },
+      deco: { floor: 'hex', wall: ['shelf', 'vent', 'gauge', 'shelf', 'clipboard', 'switch'], items: [['bottles', 9, 3], ['bucket', 5, 8], ['hose', 2, 4], ['spill', 6, 6]] },
       props: [
         { kind: 'planter', x: 1, y: 7, w: 3, h: 2, solid: true },
         { kind: 'planter', x: 7, y: 7, w: 3, h: 2, solid: true },
@@ -184,7 +187,7 @@ export default {
     },
     {
       id: 'cargo', rect: { x: 39, y: 45, w: 17, h: 13 }, cut: 2, tint: '#B08A5A',
-      deco: { floor: 'lanes', wall: ['sign', 'lamp', 'vent', 'rack'] },
+      deco: { floor: 'lanes', wall: ['sign', 'lamp', 'vent', 'rack', 'clipboard', 'board', 'extinguisher'], items: [['pallet', 8, 3], ['cart', 10, 5], ['cone', 15, 6], ['papers', 6, 12], ['bin', 1, 11], ['tape', 5, 7, 4]] },
       props: [
         { kind: 'crate', x: 1, y: 2, w: 2, h: 2, solid: true, color: 'orange' },
         { kind: 'crate', x: 3, y: 2, w: 2, h: 2, solid: true, color: 'blue' },
@@ -199,7 +202,7 @@ export default {
     },
     {
       id: 'medbay', rect: { x: 59, y: 44, w: 12, h: 10 }, cut: 2, tint: '#4AC2A8',
-      deco: { floor: 'tile', wall: ['cross', 'screen', 'lamp', 'shelf'] },
+      deco: { floor: 'tile', wall: ['cross', 'screen', 'lamp', 'shelf', 'firstaid', 'clock'], items: [['ivstand', 4, 2], ['ivstand', 7, 2], ['scale', 8, 8], ['bin', 1, 5], ['stool', 4, 5]] },
       props: [
         { kind: 'bed', x: 2, y: 1, w: 2, h: 3, solid: true },
         { kind: 'bed', x: 5, y: 1, w: 2, h: 3, solid: true },
@@ -210,7 +213,7 @@ export default {
     },
     {
       id: 'armory', rect: { x: 74, y: 42, w: 11, h: 10 }, cut: 2, tint: '#C24A6A',
-      deco: { floor: 'plate', wall: ['rack', 'rack', 'lamp', 'sign'] },
+      deco: { floor: 'plate', wall: ['rack', 'rack', 'lamp', 'sign', 'extinguisher', 'board'], items: [['toolbox', 8, 2], ['boots', 1, 3], ['tape', 4, 4, 5], ['helmet', 7, 1]] },
       props: [
         { kind: 'locker', x: 2, y: 0, w: 4, h: 1, solid: true },
         { kind: 'shield', x: 5, y: 5, w: 3, h: 3, solid: true },
@@ -221,7 +224,7 @@ export default {
     },
     {
       id: 'airlock', rect: { x: 64, y: 55, w: 10, h: 7 }, cut: 2, tint: '#8A93A3',
-      deco: { floor: 'grate', edge: 'hazard', wall: ['sign', 'lamp', 'gauge', 'window'] },
+      deco: { floor: 'grate', edge: 'hazard', wall: ['sign', 'suits', 'lamp', 'suits', 'gauge', 'window'], items: [['helmet', 5, 5], ['boots', 7, 5], ['mat', 7, 2, 2, 1], ['bin', 1, 4]] },
       props: [
         { kind: 'locker', x: 2, y: 6, w: 3, h: 1, solid: true },
         { kind: 'door', x: 9, y: 2, w: 1, h: 3 },

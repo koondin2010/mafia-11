@@ -15,6 +15,8 @@ import { sfx } from './sound.js';
 import { setMusic } from './music.js';
 import * as help from './help.js';
 import { initAccount, accountToken, applyAccountResult } from './account.js';
+import { initIntro, introDone } from './intro.js';
+import { initLoading, showLoadingSoon, finishLoading, setLoadingStatus } from './loading.js';
 
 document.title = GAME_NAME;
 
@@ -105,7 +107,7 @@ function route() {
     SCREENS[state.current]?.leave?.(ctx);
     for (const [name, node] of Object.entries(SCREEN_NODES)) show(node, name === next);
     state.current = next;
-    setStarsActive(next === 'title' || next === 'room');
+    setStarsActive(next === 'title' || next === 'room', next);
     SCREENS[next].enter?.(ctx);
   }
   SCREENS[next].render?.(ctx);
@@ -321,8 +323,27 @@ function connText(s) {
   return '서버에 연결하는 중';
 }
 let wakeTick = 0;
+let welcomed = false;
+let lastStatus = 'connecting';
 net.onStatus((s) => {
+  lastStatus = s;
+  title.setServerStatus(s, net.rtt);
   clearInterval(wakeTick);
+  // 첫 연결 전에는 상단 띠 대신 로딩 화면(오프닝이 끝난 뒤)
+  if (!welcomed && s !== 'open' && s !== 'stopped') {
+    if (s === 'waking' && !wakingSince) wakingSince = Date.now();
+    const renderLoading = () => {
+      const sec = wakingSince ? Math.round((Date.now() - wakingSince) / 1000) : 0;
+      if (s === 'waking') setLoadingStatus(sec < 75 ? '잠든 서버를 깨우는 중' : '서버에 연결할 수 없어요', sec < 75 ? `무료 서버는 처음 깨울 때 최대 1분 걸려요 · ${sec}초` : '인터넷 연결을 확인하거나 연결 진단을 열어 보세요');
+      else setLoadingStatus('서버에 연결하는 중', '우주선에 도킹하고 있어요');
+      show($('loading-retry'), s === 'waking' && sec > 10);
+      show($('loading-diag'), s === 'waking' && sec > 20);
+    };
+    renderLoading();
+    if (s === 'waking') wakeTick = setInterval(renderLoading, 1000);
+    introDone.then(() => { if (!welcomed) showLoadingSoon(400); });
+    return;
+  }
   if (s === 'open' || s === 'stopped') {
     // 방에 있었다면 resumed가 올 때까지 바를 유지(WELCOME에서 resume을 보낸다)
     if (s === 'stopped' || !loadSession()) hideConnBanner();
@@ -340,7 +361,13 @@ net.onStatus((s) => {
   if (s === 'lost') game.onConnectionLost?.(ctx);
 });
 $('conn-retry').addEventListener('click', () => net.connectNow());
-net.on(S2C.WELCOME, () => { if (!loadSession()) hideConnBanner(); });
+net.on(S2C.WELCOME, () => {
+  if (!welcomed) { welcomed = true; wakingSince = 0; clearInterval(wakeTick); finishLoading(); }
+  if (!loadSession()) hideConnBanner();
+  title.setServerStatus('open', net.rtt);
+});
+// 서버 상태 줄의 왕복 지연 갱신
+setInterval(() => { if (lastStatus === 'open' && state.current === 'title') title.setServerStatus('open', net.rtt); }, 5000);
 $('btn-version-reload').addEventListener('click', () => location.reload());
 $('btn-version-close').addEventListener('click', () => show($('version-bar'), false));
 
@@ -374,5 +401,7 @@ meeting.init(ctx);
 sideChat.init(ctx);
 help.init(ctx);
 initAccount({ toast });
+initLoading({ onRetry: () => net.connectNow() });
+initIntro();
 route();
 net.connect();
