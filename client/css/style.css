@@ -577,6 +577,7 @@ kbd { font-family: inherit; font-size: 0.9em; font-weight: var(--fw-semi); color
 .mc-item.is-divider { color: var(--text-3); font-size: var(--fs-12); text-align: center; }
 @media (prefers-reduced-motion: reduce) { .blood-drip { animation: none; transform: translateY(6px); } .whistle-pop { animation: none; } }
 .meeting-card { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: auto auto; align-items: center; column-gap: var(--s2); padding: var(--s2); min-height: 56px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--sheen), var(--bg-2); box-shadow: var(--gloss); color: var(--text-1); font: inherit; text-align: left; animation: enter var(--t-base) both; transition: border-color var(--t-fast), background var(--t-fast); }
+.meeting-card.is-settled, .vote-ask.is-settled { animation: none; }
 .meeting-card:disabled { cursor: default; }
 .meeting-card.is-pickable { cursor: pointer; }
 .meeting-card.is-pickable:hover { border-color: var(--line-strong); background: var(--sheen), var(--bg-1); }

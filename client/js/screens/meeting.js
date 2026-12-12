@@ -351,6 +351,9 @@ function renderCards() {
     return el('div', { class: 'vote-chips' }, el('span', { class: 'vote-count num' }, `${n}표`));
   };
   const abilities = m.meAlive && phase !== PHASE.MEETING_RESULT ? meetingAbilities() : [];
+  // 카드 등장 연출은 회의마다 처음 한 번만 — 표·선택이 바뀔 때마다 다시 그리면 격자 전체가 사라졌다 나타나 깜빡였다
+  const enter = !m.cardsShown;
+  m.cardsShown = true;
 
   const cards = m.players.map((p, i) => {
     const isYou = p.id === you;
@@ -364,6 +367,7 @@ function renderCards() {
     const whistled = m.whistle?.killerId === p.id;
     if (whistled) cls.push('is-whistled');
     if (voting && p.alive) cls.push('is-pickable');
+    if (!enter) cls.push('is-settled');
     const badges = el('div', { class: 'mcard-badges' });
     if (m.voted.has(p.id) && !r) badges.append(el('span', { class: 'mcard-voted', 'aria-label': '투표함' }));
     if (p.id === m.callerId) badges.append(el('span', { class: 'mcard-caller', title: '소집자' }));
@@ -383,7 +387,7 @@ function renderCards() {
     }) : [];
     const card = el('button', {
       type: 'button', class: cls.join(' '), disabled: !(voting && p.alive),
-      style: { animationDelay: `${Math.min(i, 12) * 30}ms` },
+      style: enter ? { animationDelay: `${Math.min(i, 12) * 30}ms` } : {},
       'aria-label': `${p.name}${p.alive ? '' : ' (사망)'}`,
       onclick: () => select(p.id),
     },
@@ -401,12 +405,15 @@ function renderCards() {
       btn.append(el('span', { class: 'vote-ask-label' }, label));
       return btn;
     };
-    const ask = voting && m.selected === p.id ? el('div', { class: 'vote-ask', role: 'group', 'aria-label': `${p.name}에게 투표할까요?` },
+    const askFresh = m.askShown !== p.id;
+    if (voting && m.selected === p.id) m.askShown = p.id;
+    const ask = voting && m.selected === p.id ? el('div', { class: askFresh ? 'vote-ask' : 'vote-ask is-settled', role: 'group', 'aria-label': `${p.name}에게 투표할까요?` },
       el('p', { class: 'vote-ask-q' }, el('b', {}, p.name), '에게 투표할까요?'),
       el('div', { class: 'vote-ask-btns' }, askBtn('yes', '투표', 'check', confirmVote), askBtn('no', '취소', 'close', cancelSelect))) : null;
     if (abilityBtns.length || ask) return el('div', { class: 'mcard-wrap' }, card, ask, abilityBtns.length ? el('div', { class: 'mcard-actions' }, abilityBtns) : null);
     return card;
   });
+  if (!voting || !m.selected) m.askShown = null;
   $('meeting-cards').replaceChildren(...cards);
   // 건너뛰기 칩
   const skipBox = $('meeting-skip-chips');
