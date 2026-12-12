@@ -50,6 +50,7 @@
 | dock, join, leave | 대기실 입장·인원 변화 | main.js route, screens/room.js | roomState(공개) | 없음 |
 | slideIn/Out, powerDown/Up | 지도·시트·도움말·체험 다시 보기 | game.js, title.js, help.js, roleReveal.js | 내 조작 | 없음 |
 | stand | 결과 무대에 한 명씩 | screens/victory.js | gameOver(공개) | 없음 |
+| 오프닝 악보(울림·선체·확대·지직·전원 꺼짐·붉은 윤곽·글자 쿵·표시등) | 오프닝 게이트를 누른 뒤 장면 시간표대로 | intro.js → sound.js `playIntroScore` | 첫 실행(탭당 한 번), reduced-motion이면 없음, 건너뛰면 0.15초에 꺼짐 | 없음(고정 연출) |
 | step / mission | 미션 단계/완료 | game.js onMissionResult | **내** 미션 결과만(서버가 본인에게만 보냄) | 없음 (남의 미션 완료 소리 없음) |
 | rolePop | 직업 아이콘 팝업 | hud.js | 내 행동 | 없음 |
 | 배경 음악 | 페이즈 | music.js / main.js syncMusic | 공개 페이즈(PLAYING·토론·결과에만, 투표 중 정지) | 없음 |

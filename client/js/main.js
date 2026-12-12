@@ -388,6 +388,10 @@ setInterval(() => { if (lastStatus === 'open' && state.current === 'title') titl
 $('btn-version-reload').addEventListener('click', () => location.reload());
 $('btn-version-close').addEventListener('click', () => show($('version-bar'), false));
 
+/* ───── 모바일 확대 막기: 두 번 탭은 CSS touch-action, iOS 핀치(제스처)·더블클릭 확대는 여기서 ───── */
+for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
+document.addEventListener('dblclick', (e) => e.preventDefault(), { passive: false });
+
 /* ───── 버튼 클릭음 (자기 소리가 따로 있는 버튼은 data-quiet) ───── */
 document.addEventListener('click', (e) => {
   const b = e.target.closest?.('.btn, .icon-btn, .tab, .seg button, .step, .color-swatch, .toggle input, .menu-tile, .link-btn, .crew-arrow, .room-item, .practice-btn, .practice-role, .mission-list-head, .side-chat-btn');

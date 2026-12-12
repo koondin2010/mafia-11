@@ -13,6 +13,10 @@ const GLYPHS = {
   I: { w: 2.6, outer: [[0, 1.1], [1.1, 0], [2.6, 0], [2.6, 9], [1.6, 10], [0, 10]] },
   1: { w: 4.4, outer: [[0, 3.5], [0, 1.8], [1.8, 0], [4.4, 0], [4.4, 9], [3.4, 10], [1.8, 10], [1.8, 3.5]] },
 };
+/** 등장 연출 시간(ms): 글자 i는 i*STEP(+11은 NUM_DELAY) 뒤부터 DUR 동안 올라오고, 표시등은 LAMP_AT에 켜진다 */
+export const LOGO_PLAY = { STEP: 70, DUR: 480, NUM_DELAY: 90, LAMP_AT: 70 * 7 + 480 + 120 };
+/** 글자 i가 거의 다 올라온(ease-out으로 95%) 시각 ms — 오프닝 글자 소리 자리 */
+export const logoLandMs = (i) => i * LOGO_PLAY.STEP + (i >= 5 ? LOGO_PLAY.NUM_DELAY : 0) + LOGO_PLAY.DUR * 0.62;
 const WORD = [['M', 0], ['A', 0], ['F', 0], ['I', 0], ['A', 0], ['1', 1], ['1', 1]]; // [글자, 숫자 색 여부]
 const GAP = 1.15, SPACE = 2.3, NUM_GAP = 0.95;
 const DEPTH = { x: 0.38, y: 1.25 }; // 두께 방향(오른쪽 아래) — 글자 높이 10 기준
@@ -206,10 +210,10 @@ export function mountLogo(cv, { hidden = false, still = false } = {}) {
     play(onDone) {
       if (still) { reveal = () => 1; lamp = 1; draw(); onDone?.(); return; }
       const t0 = performance.now();
-      const STEP = 70, DUR = 480, LAMP_AT = STEP * 7 + DUR + 120;
+      const { STEP, DUR, NUM_DELAY, LAMP_AT } = LOGO_PLAY;
       const tick = (now) => {
         const ms = now - t0;
-        reveal = (i) => (ms - i * STEP - (i >= 5 ? 90 : 0)) / DUR;
+        reveal = (i) => (ms - i * STEP - (i >= 5 ? NUM_DELAY : 0)) / DUR;
         // 표시등: 꺼져 있다가 한 번 켜짐(한 번뿐, 깜빡임 반복 없음)
         lamp = ms < LAMP_AT ? 0 : Math.min(1, (ms - LAMP_AT) / 160);
         draw();

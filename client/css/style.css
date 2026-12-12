@@ -3,6 +3,7 @@
 * { box-sizing: border-box; }
 html, body {
   margin: 0; height: 100%; overflow: hidden;
+  touch-action: manipulation; /* 두 번 탭 확대 막기 (탭·끌기·스크롤은 그대로) */
   background: var(--bg-0); color: var(--text-1);
   font-family: var(--font); font-size: var(--fs-14); line-height: 1.45;
   -webkit-font-smoothing: antialiased; -webkit-text-size-adjust: 100%;
@@ -926,6 +927,11 @@ html.rotated .intro { position: absolute; }
 .intro-skip { position: absolute; right: calc(var(--s5) + var(--safe-r)); bottom: calc(var(--s4) + var(--safe-b)); color: var(--text-3); font-size: var(--fs-12); letter-spacing: 0.08em; }
 .intro.is-ready .intro-skip { visibility: hidden; }
 .intro.is-still .intro-press { opacity: 1; animation: none; }
+/* 시작 전 게이트(소리를 열 첫 입력): 별 위에 문구 하나만 — 장면이 시작되면 사라진다 */
+.intro-gate { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; margin: 0; pointer-events: none;
+  color: var(--accent-hover); font-size: var(--fs-16); font-weight: var(--fw-semi); letter-spacing: 0.12em; }
+.intro.is-gate .intro-gate { display: flex; animation: press 1.8s ease-in-out infinite; }
+.intro.is-gate .intro-front, .intro.is-gate .intro-skip { visibility: hidden; }
 
 /* 첫 연결 로딩 — 위 로고 · 가운데 복도 장면 · 아래 상태와 팁 */
 .loading { position: fixed; inset: 0; z-index: 80; background: var(--bg-0); display: grid; grid-template-rows: auto minmax(0, 1fr) auto; padding: calc(var(--s5) + var(--safe-t)) calc(var(--s6) + var(--safe-r)) calc(var(--s5) + var(--safe-b)) calc(var(--s6) + var(--safe-l)); gap: var(--s4); transition: opacity 360ms ease-out; animation: fade 300ms ease-out; }

@@ -1,6 +1,8 @@
 // 오프닝 — 처음 열 때(탭 세션마다 한 번) 나오는 짧은 장면. 전부 Canvas로 그린다(에셋 없음).
 //   ① 별 사이로 우주선이 미끄러져 들어온다 → ② 불 켜진 창 하나로 다가간다(승무원 다섯이 서 있다)
 //   → ③ 불이 한 번 깜빡이고 꺼진다 → 실루엣 중 하나만 붉은 테두리 → ④ 로고 + "아무 키나 누르세요"
+// 소리: 브라우저는 첫 입력 전엔 소리를 막는다 → 아직 소리가 안 열렸으면 별만 있는 화면에 "화면을 눌러 시작"을 먼저
+//   보이고(게이트), 그 탭(click·키 = 브라우저가 인정하는 입력)에서 소리를 연 뒤 장면과 소리(sound.js playIntroScore)를 함께 시작한다.
 // 클릭·키·터치로 언제든 넘어간다. reduced-motion이면 마지막 장면을 정지 화면으로 바로 보여 준다.
 // 저사양 모드면 DPR 1. 끝나면 introDone(Promise)이 풀린다 — 첫 접속 도움말 등은 그 뒤에 띄운다.
 import { $, show } from './dom.js';
@@ -8,8 +10,8 @@ import { colors } from './render/palette.js';
 import { drawCharacterPose, colorHex } from './render/character.js';
 import { reducedMotion } from './audio.js';
 import { canvasDpr } from './prefs.js';
-import { sfx } from './sound.js';
-import { mountLogo } from './render/logo.js';
+import { sfx, unlockAudio, audioRunning, playIntroScore } from './sound.js';
+import { mountLogo, LOGO_PLAY, logoLandMs } from './render/logo.js';
 
 const KEY = 'mafia11.intro';
 const VW = 1600, VH = 900; // 가상 무대 크기(화면을 덮도록 맞춘다)
@@ -141,8 +143,8 @@ export function initIntro() {
   const g = cv.getContext('2d');
   const stars = makeStars();
   const still = reducedMotion();
-  const t0 = performance.now();
-  let raf = 0, done = false, ready = false;
+  let t0 = performance.now();
+  let raf = 0, done = false, ready = false, gate = false, score = { stop() {} };
   const logo = mountLogo($('intro-logo'), { hidden: true, still });
 
   const resize = () => {
@@ -150,7 +152,7 @@ export function initIntro() {
     cv.width = Math.round(cv.clientWidth * dpr); cv.height = Math.round(cv.clientHeight * dpr);
   };
   resize();
-  const ro = new ResizeObserver(() => { resize(); if (still) frame(T.press + 1); });
+  const ro = new ResizeObserver(() => { resize(); if (still) frame(T.press + 1); else if (gate) frame(0); });
   ro.observe(cv);
 
   function frame(t) {
@@ -159,6 +161,13 @@ export function initIntro() {
     const fit = Math.max(W / VW, H / VH); // 화면을 덮게
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.fillStyle = C.void; g.fillRect(0, 0, W, H);
+    if (gate) { // 시작 전: 별만 가만히
+      g.setTransform(fit, 0, 0, fit, (W - VW * fit) / 2, (H - VH * fit) / 2);
+      g.fillStyle = C.text1;
+      for (const s of stars) { g.globalAlpha = s.z ? 0.45 : 0.22; g.fillRect(s.x - VW * 0.2, s.y, s.r, s.r); }
+      g.globalAlpha = 1;
+      return;
+    }
     // 카메라: 창으로 다가갔다가(zoomA→zoomB) 로고 때 살짝 물러난다
     const zIn = easeInOut((t - T.zoomA) / (T.zoomB - T.zoomA));
     const zOut = easeInOut((t - T.logo) / 1.2);
@@ -209,16 +218,39 @@ export function initIntro() {
     cancelAnimationFrame(raf);
     ro.disconnect();
     logo.destroy();
+    score.stop();
     try { sessionStorage.setItem(KEY, '1'); } catch { /* 무시 */ }
     sfx('rolePop'); // 첫 입력 = 오디오 잠금 해제 + 짧은 시작음
     root.classList.add('is-out');
     window.removeEventListener('keydown', onKey, true);
     setTimeout(() => { root.remove(); resolveDone(); }, still ? 0 : 420);
   };
-  const onKey = (e) => { if (e.key === 'Tab') return; e.preventDefault(); e.stopPropagation(); finish(); };
-  root.addEventListener('pointerdown', (e) => { e.preventDefault(); finish(); });
+  // 장면 + 소리를 같은 순간에 시작 (소리 시간표는 화면 시간표 T·로고 등장 시각에서 계산)
+  const start = () => {
+    if (done) return;
+    gate = false;
+    root.classList.remove('is-gate');
+    t0 = performance.now();
+    score = playIntroScore({
+      T,
+      letters: Array.from({ length: 7 }, (_, i) => T.logo + logoLandMs(i) / 1000),
+      lampAt: T.logo + LOGO_PLAY.LAMP_AT / 1000,
+    });
+    raf = requestAnimationFrame(loop);
+  };
+  let opening = false;
+  const openGate = () => { if (opening) return; opening = true; unlockAudio().then(start); };
+  const onKey = (e) => {
+    if (e.key === 'Tab') return;
+    e.preventDefault(); e.stopPropagation();
+    if (gate) openGate(); else finish();
+  };
+  // 게이트에서는 click(손을 뗀 뒤 = 소리를 열 수 있는 입력)으로 시작, 장면 중에는 누르는 즉시 넘김
+  root.addEventListener('click', () => { if (gate) openGate(); });
+  root.addEventListener('pointerdown', (e) => { if (gate || opening && raf === 0) return; e.preventDefault(); finish(); });
   window.addEventListener('keydown', onKey, true);
 
   if (still) { root.classList.add('is-logo', 'is-ready', 'is-still'); ready = true; logo.play(); frame(T.press + 1); }
-  else raf = requestAnimationFrame(loop);
+  else if (audioRunning()) start();
+  else { gate = true; root.classList.add('is-gate'); frame(0); }
 }

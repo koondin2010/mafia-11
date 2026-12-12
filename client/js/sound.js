@@ -34,13 +34,31 @@ export function onAudioUnlock(fn) { unlockListeners.add(fn); }
 
 let unlocked = false;
 const fireUnlock = () => { if (unlocked) return; unlocked = true; for (const fn of unlockListeners) fn(); };
+// iOS 사파리는 pointerdown·touchstart를 "사용자 동작"으로 치지 않아 거기서 resume()하면 거부된다
+// → 손을 뗄 때(touchend·pointerup·click)와 키 입력에서 다시 시도한다. 열릴 때까지 매번 시도하고,
+//   탭 전환·전화 등으로 'suspended'·'interrupted'가 되면 다음 입력에서 다시 깨운다.
 function unlock() {
   const a = ctx();
   if (!a) return;
-  if (a.state === 'suspended') a.resume().then(fireUnlock).catch(() => {});
-  else if (a.state === 'running') fireUnlock();
+  if (a.state !== 'running') a.resume().then(() => { if (a.state === 'running') fireUnlock(); }).catch(() => {});
+  else fireUnlock();
 }
-for (const ev of ['pointerdown', 'keydown', 'touchstart']) window.addEventListener(ev, unlock, { capture: true, passive: true });
+for (const ev of ['pointerdown', 'touchstart', 'touchend', 'pointerup', 'click', 'keydown']) window.addEventListener(ev, unlock, { capture: true, passive: true });
+/** 오프닝 시작처럼 "이 입력에서 바로 소리를 열고, 열린 뒤에 시작해야 할 때" → Promise<열렸는지> (최대 0.5초 기다림) */
+export function unlockAudio() {
+  const a = ctx();
+  if (!a) return Promise.resolve(false);
+  if (a.state === 'running') { fireUnlock(); return Promise.resolve(true); }
+  return new Promise((res) => {
+    const to = setTimeout(() => res(a.state === 'running'), 500);
+    a.resume().then(() => { clearTimeout(to); if (a.state === 'running') fireUnlock(); res(a.state === 'running'); })
+      .catch(() => { clearTimeout(to); res(false); });
+  });
+}
+export const audioRunning = () => !!ac && ac.state === 'running';
+
+let out = null; // 잠깐 다른 출력으로 보낼 때(오프닝 악보 — 건너뛰면 한 번에 끈다). 기본은 sfxBus
+const dest = () => out || sfxBus;
 
 /** 톤 하나: 주파수 f0 → f1, 길이 dur(초), 파형, 음량 v, 시작 지연 at */
 function tone(a, { f0, f1 = f0, dur = 0.15, type = 'sine', v = 0.3, at = 0, attack = 0.005 }) {
@@ -53,13 +71,13 @@ function tone(a, { f0, f1 = f0, dur = 0.15, type = 'sine', v = 0.3, at = 0, atta
   gn.gain.setValueAtTime(0.0001, t);
   gn.gain.exponentialRampToValueAtTime(Math.max(0.0002, v * gainMul), t + attack);
   gn.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  o.connect(gn).connect(sfxBus);
+  o.connect(gn).connect(dest());
   o.start(t);
   o.stop(t + dur + 0.02);
 }
 
 let noiseBuf = null;
-function noise(a, { dur = 0.2, v = 0.3, at = 0, freq = 1200, q = 0.8, type = 'bandpass', sweep = null }) {
+function noise(a, { dur = 0.2, v = 0.3, at = 0, freq = 1200, q = 0.8, type = 'bandpass', sweep = null, attack = 0.01 }) {
   if (!noiseBuf) {
     noiseBuf = a.createBuffer(1, a.sampleRate, a.sampleRate);
     const d = noiseBuf.getChannelData(0);
@@ -74,9 +92,9 @@ function noise(a, { dur = 0.2, v = 0.3, at = 0, freq = 1200, q = 0.8, type = 'ba
   if (sweep) f.frequency.exponentialRampToValueAtTime(sweep, t + dur);
   const gn = a.createGain();
   gn.gain.setValueAtTime(0.0001, t);
-  gn.gain.exponentialRampToValueAtTime(Math.max(0.0002, v * gainMul), t + 0.01);
+  gn.gain.exponentialRampToValueAtTime(Math.max(0.0002, v * gainMul), t + attack);
   gn.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  src.connect(f).connect(gn).connect(sfxBus);
+  src.connect(f).connect(gn).connect(dest());
   src.start(t, Math.random() * 0.5);
   src.stop(t + dur + 0.02);
 }
@@ -216,4 +234,93 @@ export function sfx(name, opt) {
   gainMul = Math.max(0, Math.min(1, opt?.volume ?? 1));
   try { fn(a, opt); } catch { /* 오디오 실패는 게임에 영향 없음 */ }
   gainMul = 1;
+}
+
+/* ───── 오프닝 악보 (intro.js) ─────
+ * 화면 시간표와 같은 초에 맞춰 오디오 시계로 한 번에 예약한다(setTimeout 흔들림 없음).
+ * 전부 전용 출력(introBus)을 거쳐서, 건너뛰면 stop()이 0.15초 만에 줄이고 끊는다.
+ * T = intro.js의 시간표, letters = [글자 i가 거의 다 올라오는 초, ...], lampAt = 표시등 켜지는 초 */
+const INTRO = {
+  // 0초: 우주의 낮은 울림(천천히 차오름) + 아주 옅은 바람
+  hum: (a, at) => {
+    tone(a, { f0: 55, dur: 4.6, type: 'sine', v: 0.16, at, attack: 1.2 });
+    tone(a, { f0: 82.4, dur: 4.2, type: 'triangle', v: 0.035, at: at + 0.3, attack: 1.4 });
+    noise(a, { dur: 4.4, v: 0.035, freq: 260, q: 0.5, type: 'lowpass', at, attack: 1.5 });
+  },
+  // 선체가 미끄러져 지나감: 높은 쉭 → 낮게
+  pass: (a, at) => {
+    noise(a, { dur: 1.7, v: 0.11, freq: 2200, sweep: 380, q: 0.9, at, attack: 0.5 });
+    tone(a, { f0: 140, f1: 62, dur: 1.6, type: 'sine', v: 0.06, at: at + 0.1, attack: 0.4 });
+  },
+  // 창으로 다가감: 천천히 올라가는 소리
+  zoom: (a, at, dur) => {
+    tone(a, { f0: 110, f1: 330, dur, type: 'triangle', v: 0.05, at, attack: dur * 0.8 });
+    noise(a, { dur, v: 0.06, freq: 300, sweep: 1600, q: 1.1, at, attack: dur * 0.85 });
+  },
+  // 불이 한 번 깜빡: 지직
+  flicker: (a, at) => {
+    for (const [d, f] of [[0, 3400], [0.035, 2600], [0.07, 4100]]) noise(a, { dur: 0.035, v: 0.16, freq: f, q: 2.5, type: 'bandpass', at: at + d, attack: 0.003 });
+    tone(a, { f0: 120, dur: 0.09, type: 'square', v: 0.05, at, attack: 0.003 });
+  },
+  // 불이 꺼짐: 전원이 툭 내려감
+  dark: (a, at) => {
+    tone(a, { f0: 240, f1: 38, dur: 0.6, type: 'sawtooth', v: 0.07, at, attack: 0.005 });
+    tone(a, { f0: 90, f1: 40, dur: 0.35, type: 'sine', v: 0.22, at, attack: 0.004 });
+    noise(a, { dur: 0.12, v: 0.08, freq: 900, q: 1, at, attack: 0.003 });
+  },
+  // 붉은 윤곽: 낮고 불길한 한 방(반음 부딪힘)
+  rim: (a, at) => {
+    tone(a, { f0: 55, f1: 52, dur: 2.4, type: 'sine', v: 0.26, at, attack: 0.01 });
+    tone(a, { f0: 110, dur: 1.8, type: 'triangle', v: 0.06, at, attack: 0.02 });
+    tone(a, { f0: 116.5, dur: 1.8, type: 'triangle', v: 0.045, at: at + 0.04, attack: 0.05 });
+    noise(a, { dur: 0.5, v: 0.12, freq: 160, q: 0.7, type: 'lowpass', at, attack: 0.005 });
+  },
+  // 로고 글자 하나가 자리에 박힘: 철판 쿵 + 금속 울림 (i가 갈수록 조금씩 낮게, 11은 묵직하게)
+  clank: (a, at, i, num) => {
+    const k = num ? 0.78 : 1 - i * 0.025;
+    tone(a, { f0: 150 * k, f1: 70 * k, dur: 0.16, type: 'sine', v: 0.2, at, attack: 0.003 });
+    tone(a, { f0: 620 * k, dur: 0.18, type: 'triangle', v: 0.05, at, attack: 0.002 });
+    tone(a, { f0: 1517 * k, dur: 0.12, type: 'sine', v: 0.03, at, attack: 0.002 });
+    noise(a, { dur: 0.05, v: 0.1, freq: 2800 * k, q: 1.4, at, attack: 0.002 });
+  },
+  // I 위 표시등이 켜짐: 짧은 계전기 딸깍 + 삐
+  lamp: (a, at) => {
+    noise(a, { dur: 0.02, v: 0.1, freq: 3500, q: 2, at, attack: 0.002 });
+    tone(a, { f0: 1320, dur: 0.14, type: 'sine', v: 0.07, at: at + 0.02, attack: 0.004 });
+    tone(a, { f0: 1980, dur: 0.22, type: 'sine', v: 0.035, at: at + 0.09, attack: 0.004 });
+  },
+};
+
+/** 오프닝 소리를 지금부터 예약 → { stop() }. 소리를 못 내는 상태면 아무것도 안 하는 객체 */
+export function playIntroScore({ T, letters, lampAt }) {
+  const none = { stop() {} };
+  const a = ctx();
+  if (!a || a.state !== 'running' || !canPlay('intro')) return none;
+  const bus = a.createGain();
+  bus.gain.value = 1;
+  bus.connect(sfxBus);
+  out = bus;
+  try {
+    INTRO.hum(a, 0);
+    INTRO.pass(a, 0.05);
+    INTRO.zoom(a, T.zoomA, T.zoomB - T.zoomA);
+    INTRO.flicker(a, T.flicker);
+    INTRO.dark(a, T.dark);
+    INTRO.rim(a, T.rim);
+    letters.forEach((s, i) => INTRO.clank(a, s, i, i >= 5));
+    INTRO.lamp(a, lampAt);
+  } catch { /* 오디오 실패는 무시 */ }
+  out = null;
+  let stopped = false;
+  return {
+    stop() {
+      if (stopped) return;
+      stopped = true;
+      const t = a.currentTime;
+      bus.gain.cancelScheduledValues(t);
+      bus.gain.setValueAtTime(bus.gain.value, t);
+      bus.gain.linearRampToValueAtTime(0, t + 0.15);
+      setTimeout(() => { try { bus.disconnect(); } catch { /* 무시 */ } }, 400);
+    },
+  };
 }
