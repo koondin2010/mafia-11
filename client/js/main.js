@@ -16,6 +16,7 @@ import { setMusic } from './music.js';
 import * as help from './help.js';
 import { initAccount, accountToken, applyAccountResult } from './account.js';
 import { initIntro, introDone } from './intro.js';
+import { mountLogo } from './render/logo.js';
 import { initLoading, showLoadingSoon, finishLoading, setLoadingStatus } from './loading.js';
 
 document.title = GAME_NAME;
@@ -401,6 +402,7 @@ meeting.init(ctx);
 sideChat.init(ctx);
 help.init(ctx);
 initAccount({ toast });
+for (const cv of document.querySelectorAll('canvas[data-logo]')) mountLogo(cv);
 initLoading({ onRetry: () => net.connectNow() });
 initIntro();
 route();

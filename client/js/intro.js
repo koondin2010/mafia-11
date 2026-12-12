@@ -9,6 +9,7 @@ import { drawCharacterPose, colorHex } from './render/character.js';
 import { reducedMotion } from './audio.js';
 import { canvasDpr } from './prefs.js';
 import { sfx } from './sound.js';
+import { mountLogo } from './render/logo.js';
 
 const KEY = 'mafia11.intro';
 const VW = 1600, VH = 900; // 가상 무대 크기(화면을 덮도록 맞춘다)
@@ -142,6 +143,7 @@ export function initIntro() {
   const still = reducedMotion();
   const t0 = performance.now();
   let raf = 0, done = false, ready = false;
+  const logo = mountLogo($('intro-logo'), { hidden: true, still });
 
   const resize = () => {
     const dpr = Math.min(canvasDpr(), 2);
@@ -191,7 +193,7 @@ export function initIntro() {
     // 로고 아래를 받치는 어둠(로고가 읽히게) — 가장자리만
     const dim = clamp01((t - T.logo) / 0.8) * 0.55;
     if (dim > 0) { g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = C.scrim; g.globalAlpha = dim; g.fillRect(0, 0, W, H); g.globalAlpha = 1; }
-    if (!ready && t >= T.logo) { ready = true; root.classList.add('is-logo'); }
+    if (!ready && t >= T.logo) { ready = true; root.classList.add('is-logo'); logo.play(); }
     if (t >= T.press) root.classList.add('is-ready');
   }
 
@@ -206,6 +208,7 @@ export function initIntro() {
     done = true;
     cancelAnimationFrame(raf);
     ro.disconnect();
+    logo.destroy();
     try { sessionStorage.setItem(KEY, '1'); } catch { /* 무시 */ }
     sfx('rolePop'); // 첫 입력 = 오디오 잠금 해제 + 짧은 시작음
     root.classList.add('is-out');
@@ -216,6 +219,6 @@ export function initIntro() {
   root.addEventListener('pointerdown', (e) => { e.preventDefault(); finish(); });
   window.addEventListener('keydown', onKey, true);
 
-  if (still) { root.classList.add('is-logo', 'is-ready', 'is-still'); frame(T.press + 1); }
+  if (still) { root.classList.add('is-logo', 'is-ready', 'is-still'); ready = true; logo.play(); frame(T.press + 1); }
   else raf = requestAnimationFrame(loop);
 }

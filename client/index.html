@@ -22,7 +22,7 @@
     <div id="intro" class="intro hidden" role="dialog" aria-label="MAFIA 11 오프닝">
       <canvas id="intro-canvas" class="intro-canvas" aria-hidden="true"></canvas>
       <div class="intro-front">
-        <h1 class="logo intro-logo"><span class="intro-l">M</span><span class="intro-l">A</span><span class="intro-l">F</span><span class="intro-l">I</span><span class="intro-l">A</span> <span class="logo-num intro-l">1</span><span class="logo-num intro-l">1</span></h1>
+        <h1 class="intro-logo" aria-label="MAFIA 11"><canvas id="intro-logo" class="logo-art logo-art-intro" aria-hidden="true"></canvas></h1>
         <p class="intro-sub">승무원 중 누군가는 승무원이 아니다</p>
         <p class="intro-press"><span class="press-key">아무 키나 누르세요</span><span class="press-touch">화면을 눌러 시작</span></p>
       </div>
@@ -32,7 +32,7 @@
     <!-- 0-1. 첫 연결 로딩 (서버가 잠들어 있을 때) -->
     <div id="loading" class="loading hidden" role="status" aria-live="polite">
       <div class="loading-top">
-        <span class="logo logo-sm">MAFIA <span class="logo-num">11</span></span>
+        <span class="logo-sm" role="img" aria-label="MAFIA 11"><canvas class="logo-art logo-art-sm" data-logo aria-hidden="true"></canvas></span>
         <span class="loading-dots" aria-hidden="true"><i></i><i></i><i></i></span>
       </div>
       <canvas id="loading-canvas" class="loading-canvas" aria-hidden="true"></canvas>
@@ -51,7 +51,7 @@
     <section id="screen-title" class="screen screen-title">
       <div class="title-brand">
         <p class="title-over"><span class="title-over-bar" aria-hidden="true"></span>CREW MANIFEST · 4~15명</p>
-        <h1 class="logo logo-title">MAFIA <span class="logo-num">11</span></h1>
+        <h1 class="logo-title" aria-label="MAFIA 11"><canvas class="logo-art logo-art-title" data-logo aria-hidden="true"></canvas></h1>
         <p class="title-desc">우주선에 숨어든 침입자를 찾아내는 실시간 마피아 게임</p>
         <p class="title-meta" id="title-theme"></p>
         <nav class="title-menu" aria-label="메뉴">
@@ -130,7 +130,7 @@
     <!-- 2. 대기실 -->
     <section id="screen-room" class="screen screen-room hidden">
       <header class="room-header">
-        <span class="logo logo-sm">MAFIA <span class="logo-num">11</span></span>
+        <span class="logo-sm" role="img" aria-label="MAFIA 11"><canvas class="logo-art logo-art-sm" data-logo aria-hidden="true"></canvas></span>
         <div class="room-code-wrap">
           <span class="field-label">방 코드</span>
           <span id="room-code" class="room-code"></span>

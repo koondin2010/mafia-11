@@ -4,6 +4,7 @@ import { C2S, SABOTAGE } from '/shared/constants.js';
 import { $, el, show } from './dom.js';
 import { iconSvg } from './icons.js';
 import { sfx } from './sound.js';
+import { withAlpha } from './render/palette.js';
 
 const CRISIS_ICON = { power: 'bolt', oxygen: 'oxygen' };
 
@@ -93,6 +94,12 @@ export function drawDoors(g, map, closed, ts, C, now = performance.now()) {
         if (u1 <= u0) continue;
         g.fillStyle = C.mapDoor;
         if (horiz) g.fillRect(u0, ty * ts, u1 - u0, ts); else g.fillRect(tx * ts, u0, ts, u1 - u0);
+        // 3/4 시점: 문짝의 남쪽 정면(가로 문은 전체, 세로 문은 맨 아래 칸) — 어둡게 + 윗모서리 선
+        const front = horiz ? [u0, ty * ts + ts * 0.6, u1 - u0, ts * 0.4] : ty === Math.max(...ys) && u1 >= a1 - 0.5 ? [tx * ts, ty * ts + ts * 0.6, ts, ts * 0.4] : null;
+        if (front) {
+          g.fillStyle = withAlpha(C.void, 0.32); g.fillRect(...front);
+          g.fillStyle = C.mapDoorEdge; g.fillRect(front[0], front[1], front[2], 1.5);
+        }
       }
       if (done) {
         const x = tx * ts, y = ty * ts;

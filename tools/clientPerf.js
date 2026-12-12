@@ -17,6 +17,7 @@ const cases = (process.argv[2] ?? 'low4,normal4,low1,normal1').split(',');
 for (const cs of cases) {
   const lowSpec = cs.startsWith('low'); const rate = Number(cs.replace(/\D+/, ''));
   const page = await browser.newPage({ viewport: { width: 1366, height: 768 }, deviceScaleFactor: 1 });
+  await page.addInitScript(() => { try { sessionStorage.setItem('mafia11.intro', '1'); localStorage.setItem('mafia11.helpSeen', '1'); } catch { /* 무시 */ } }); // 오프닝·첫 도움말 건너뛰기
   await page.addInitScript((ls) => { localStorage.setItem('mafia11.helpSeen', '1'); localStorage.setItem('mafia11.prefs', JSON.stringify({ lowSpec: ls, muted: true })); }, lowSpec);
   await page.goto(`http://localhost:${PORT}/`);
   await page.fill('#name-input', '측정');

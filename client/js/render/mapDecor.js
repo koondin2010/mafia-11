@@ -266,6 +266,7 @@ export function drawFloorItem(g, it, ts, C) {
       g.fillStyle = C.mapProp; rrect(g, x + 7, y + 7, w - 14, h - 14, 3); g.fill();
       g.fillStyle = withAlpha(tint, it.kind === 'seat' ? 0.75 : 0.4); rrect(g, x + 9, y + 9, w - 18, h - 18, 2); g.fill();
       g.strokeStyle = C.mapPropEdge; g.stroke();
+      g.fillStyle = C.mapPropFront; g.fillRect(x + 8, y + h - 8, w - 16, 3); // 3/4: 방석 앞면
       g.fillStyle = C.mapPropEdge;
       if (back === 0) g.fillRect(x + 6, y + 4, w - 12, 4); else if (back === 1) g.fillRect(x + 6, y + h - 8, w - 12, 4);
       else if (back === 2) g.fillRect(x + 4, y + 6, 4, h - 12); else g.fillRect(x + w - 8, y + 6, 4, h - 12);
@@ -285,17 +286,24 @@ export function drawFloorItem(g, it, ts, C) {
       break;
     }
     case 'bin': { // 휴지통
+      // 3/4: 세운 통 — 몸통 + 위 타원(입구)
       contact(g, x + 8, y + h - 6, w - 16, C);
-      circle(g, cx, cy, ts * 0.28); g.fillStyle = C.mapPropDark; g.fill(); g.strokeStyle = C.mapPropEdge; g.stroke();
-      circle(g, cx, cy, ts * 0.18); g.fillStyle = C.mapInk; g.fill();
-      g.fillStyle = C.mapPaper; g.fillRect(cx - 3, cy - 2, 5, 4);
+      const rx = ts * 0.26, top = cy - 6, bot = cy + 8;
+      g.fillStyle = C.mapPropDark; g.fillRect(cx - rx, top, rx * 2, bot - top);
+      g.beginPath(); g.ellipse(cx, bot, rx, rx * 0.4, 0, 0, Math.PI); g.fill();
+      g.fillStyle = withAlpha(C.mapPaper, 0.1); g.fillRect(cx - rx + 2, top, 3, bot - top);
+      g.strokeStyle = C.mapPropEdge; g.lineWidth = 1.5; g.beginPath(); g.ellipse(cx, top, rx, rx * 0.4, 0, 0, TAU); g.stroke();
+      g.fillStyle = C.mapInk; g.beginPath(); g.ellipse(cx, top, rx - 1.5, rx * 0.4 - 1.5, 0, 0, TAU); g.fill();
+      g.fillStyle = C.mapPaper; g.fillRect(cx - 3, top - 2, 5, 3);
       break;
     }
     case 'cone': { // 안전 고깔(위에서 본 모습: 사각 받침 + 동심원 줄무늬)
-      g.fillStyle = C.mapPropDark; g.fillRect(cx - 10, cy - 10, 20, 20);
-      circle(g, cx, cy, 8); g.fillStyle = C.mapCrate; g.fill();
-      circle(g, cx, cy, 5); g.fillStyle = C.mapPaper; g.fill();
-      circle(g, cx, cy, 2.6); g.fillStyle = C.mapCrate; g.fill();
+      // 3/4: 옆에서 본 고깔 — 사각 받침 + 주황 원뿔 + 흰 띠
+      contact(g, cx - 10, cy + 9, 20, C);
+      g.fillStyle = C.mapPropDark; g.fillRect(cx - 11, cy + 4, 22, 6);
+      g.fillStyle = C.mapCrate; g.beginPath(); g.moveTo(cx - 8, cy + 5); g.lineTo(cx - 1.5, cy - 12); g.lineTo(cx + 1.5, cy - 12); g.lineTo(cx + 8, cy + 5); g.closePath(); g.fill();
+      g.fillStyle = C.mapPaper; g.beginPath(); g.moveTo(cx - 5.4, cy - 2); g.lineTo(cx - 3.6, cy - 6.5); g.lineTo(cx + 3.6, cy - 6.5); g.lineTo(cx + 5.4, cy - 2); g.closePath(); g.fill();
+      g.fillStyle = withAlpha(C.void, 0.2); g.beginPath(); g.moveTo(cx + 1.5, cy - 12); g.lineTo(cx + 8, cy + 5); g.lineTo(cx + 3, cy + 5); g.closePath(); g.fill();
       break;
     }
     case 'bucket': { // 양동이 + 대걸레
@@ -313,9 +321,14 @@ export function drawFloorItem(g, it, ts, C) {
       break;
     }
     case 'bottles': { // 산소통 두 개(초록 몸통 + 밸브)
-      for (const [ox, oy] of [[-5, -2], [5, 2]]) {
-        circle(g, cx + ox, cy + oy, 6); g.fillStyle = C.mapCrateGreen; g.fill(); g.strokeStyle = C.mapCrateGreenEdge; g.stroke();
-        circle(g, cx + ox, cy + oy, 2.2); g.fillStyle = C.mapPropEdge; g.fill();
+      // 3/4: 세워 둔 산소통 두 개(둥근 어깨 + 밸브)
+      contact(g, x + 6, y + h - 6, w - 12, C);
+      for (const ox of [-6, 6]) {
+        const bx = cx + ox - 5, top = cy - 9 + (ox > 0 ? 2 : 0);
+        g.fillStyle = C.mapCrateGreen; rrect(g, bx, top, 10, cy + 10 - top, 4); g.fill();
+        g.strokeStyle = C.mapCrateGreenEdge; g.lineWidth = 1.2; g.stroke();
+        g.fillStyle = withAlpha(C.mapPaper, 0.18); g.fillRect(bx + 2, top + 3, 2, cy + 6 - top);
+        g.fillStyle = C.mapPropEdge; g.fillRect(cx + ox - 1.5, top - 3, 3, 3);
       }
       break;
     }
@@ -384,10 +397,11 @@ export function drawFloorItem(g, it, ts, C) {
 /* ───────── 소품 위 잡동사니 (테이블·침대·콘솔을 덜 밋밋하게) ───────── */
 
 /** 테이블 윗면 — 방 tint·해시로 컵·식판·서류·패드 중 몇 개 */
-export function drawTableClutter(g, p, ts, C, seed) {
+export function drawTableClutter(g, p, ts, C, seed, top = null) {
   const x = p.x * ts, y = p.y * ts, w = p.w * ts;
+  const ty = top ? top.ty : y, th = top ? top.th : p.h * ts; // 3/4 시점: 상판(윗면) 안에만 올린다
   const spots = [];
-  for (let i = 0; i < p.w; i++) for (let j = 0; j < p.h; j++) spots.push([x + i * ts + ts / 2, y + j * ts + ts / 2]);
+  for (let i = 0; i < p.w; i++) for (let j = 0; j < p.h; j++) spots.push([x + i * ts + ts / 2, ty + ((j + 0.5) * th) / p.h]);
   spots.forEach(([sx, sy], i) => {
     const k = (seed >> (i * 2)) % 5;
     if (k === 0) { // 컵
@@ -406,5 +420,36 @@ export function drawTableClutter(g, p, ts, C, seed) {
       g.fillStyle = withAlpha(p.tint ?? '#6E7680', 0.8); g.fillRect(sx - 4.5, sy - 3, 9, 6);
     }
   });
-  g.fillStyle = C.mapDecoLight; g.fillRect(x + 6, y + 5, w - 12, 1.5); // 윗면 반사 한 줄
+  g.fillStyle = C.mapDecoLight; g.fillRect(x + 6, ty + 4, w - 12, 1.5); // 윗면 반사 한 줄
+}
+
+/**
+ * 바닥에 새기는 방 이름 자리 — 소품·미션 지점·벤트·바닥 소품과 겹치지 않는 첫 칸(위 줄부터, 왼쪽부터).
+ * widthTiles(name) = 글자 폭(타일). 반환 { [roomId]: {x, y} } (글자 왼쪽 위, 타일)
+ */
+export function placeRoomLabels(map, widthTiles) {
+  const busy = new Set();
+  const mark = (x, y, w = 1, h = 1) => { for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) busy.add(`${x + i},${y + j}`); };
+  for (const p of map.props ?? []) mark(p.x, p.y, p.w, p.h);
+  for (const s of map.stations ?? []) mark(Math.floor(s.x), Math.floor(s.y));
+  for (const o of map.objects ?? []) if (o.x != null) mark(Math.floor(o.x), Math.floor(o.y));
+  for (const v of map.vents ?? []) mark(Math.floor(v.x), Math.floor(v.y));
+  for (const it of map._floorItems ?? []) if (!it.flat) mark(it.x, it.y, it.w, it.h);
+  const codeAt = (x, y) => (x >= 0 && y >= 0 && x < map.width && y < map.height ? map.tileCodes[y * map.width + x] : TILE_CODE.VOID);
+  const out = {};
+  for (const r of map.rooms) {
+    const wt = widthTiles(r.name);
+    const x0 = r.x + Math.max(1.4, (r.cut ?? 0) + 0.6);
+    const fallback = { x: x0, y: r.y + 1 };
+    let found = null;
+    for (let y = r.y + 1; y <= r.y + r.h - 2 && !found; y++) {
+      for (let x = x0; x + wt <= r.x + r.w - 1 && !found; x += 1) {
+        let ok = true;
+        for (let tx = Math.floor(x); tx < Math.ceil(x + wt) && ok; tx++) if (codeAt(tx, y) !== TILE_CODE.ROOM || busy.has(`${tx},${y}`)) ok = false;
+        if (ok) found = { x, y };
+      }
+    }
+    out[r.id] = found ?? fallback;
+  }
+  return out;
 }

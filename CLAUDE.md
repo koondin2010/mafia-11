@@ -135,7 +135,7 @@ mafia-11/
 │     ├─ hud.js         방 이름·안내문·메뉴·토글
 │     ├─ sound.js       효과음(WebAudio 합성, 파일 없음) sfx(name) — 음소거 설정을 따른다
 │     ├─ music.js       배경 음악(WebAudio 실시간 연주) setMusic({active, mode})
-│     ├─ render/        mapDecor.js(벽 생활 소품·바닥 소품·테이블 위 잡동사니), character.js, playerRender.js, mapRender.js(청크), camera.js, fog.js, minimap.js, stars.js, palette.js, ventAnim.js(벤트 뚜껑·웅크리기)
+│     ├─ render/        logo.js(MAFIA 11 철판 글자 로고), mapDecor.js(벽 생활 소품·바닥 소품·테이블 위 잡동사니·방 이름 자리), character.js, playerRender.js, mapRender.js(청크), camera.js, fog.js, minimap.js, stars.js, palette.js, ventAnim.js(벤트 뚜껑·웅크리기)
 │     └─ screens/       title.js, room.js, roleReveal.js, game.js, meeting.js(게임 화면 위 회의 오버레이), victory.js(결과: 승리한 사람 줄 세우기 + 도전과제)
 ├─ shared/              서버·클라 공용 ES 모듈
 │  ├─ constants.js      메시지 타입, 페이즈·전환표, 설정 스키마(기본/최소/최대), 색상, 에러 코드, 제한값, WORLD(타일·속도·틱)
@@ -319,13 +319,22 @@ PLAYING ──report / emergency──▶ MEETING_DISCUSS ──discussTime(0이
 - **맵 생활 소품**(표시 전용, 청크 캐시): `deco.wall`에 `clock|poster|extinguisher|board|switch|calendar|coffee|chart|tools|intercom|firstaid|suits|clipboard|vending` 추가, `deco.items: [[kind, x, y, w?, h?], ...]`(방 기준 타일) — 바닥 소품(rug·cables·chair/seat·stool·ivstand·bin·cone·bucket·helmet·boots·cart·pallet·spill·mat·books·hose·tape·scale 등). 미션 지점·오브젝트·벤트·고체 소품·문 위에는 자동으로 안 놓는다(`placeFloorItems`). 평평한 것(rug·tape·mat·spill·cables)은 소품 아래도 됨. 테이블 위 잡동사니, 콘솔 화면 글줄, 침대 베개·담요 등 소품도 다듬음. 방 이름은 소품 위에 그린다. 시야: 위쪽 벽면은 맞은 타일 안에서만 살짝 보이게(`fog.js`, 벽 소품이 보이도록).
 - 토큰 `--map-paper`·`--map-ink`.
 
+### 10.1 — 로고 그림 · 3/4 시점 맵
+- **로고** (`client/js/render/logo.js`): 글꼴이 아니라 직접 설계한 글자 도형(모서리 깎인 블록, 단위 높이 10)을 Canvas로 — 바깥 테두리 → 아래·오른쪽으로 뽑힌 두께(앞을 향한 변만, 면 방향별 명암) → 앞면 금속 세로 명암·광택 띠·이음새·리벳·긁힘·베벨, "11"은 앰버 금속, "I" 윗머리에 빨간 표시등 하나. `<canvas data-logo>`는 `main.js`가 `mountLogo`로 붙이고(CSS 높이에 맞춰 폭·DPR, ResizeObserver), 오프닝은 `mountLogo(…,{hidden})` → `play()`(글자가 하나씩 올라오고 마지막에 표시등이 한 번 켜짐, reduced-motion이면 즉시). 색은 `--logo-*` 토큰. 첫 화면·오프닝·로딩·대기실 머리 전부 같은 그림.
+- **3/4 시점 맵**(물리·충돌·시야 판정은 그대로, 그림만): 카메라가 남쪽 위에서 내려다본다.
+  - 벽: 바로 아래가 바닥인 벽 타일 = **벽 정면**(위 밝게 → 아래 어둡게, 윗모서리 선·이음새·걸레받이·끝 모서리). 위 타일도 벽이면 정면이 그 타일 아래까지 올라가 1.45타일, 얇은 벽은 0.72타일(`FACE_TALL/SHORT`). 나머지 벽은 윗면(`--map-wall-top`). 벽 장식은 정면에 걸린다. 바닥에는 벽 정면 아래 접지 그림자·옆벽 쪽 옅은 그림자, 바닥 판마다 베벨.
+  - 소품·스테이션: **발자국(충돌 타일) 안에서** 위쪽 = 윗면, 아래 d = 정면(`box3`), 둥근 것은 원통(`cylinder`, 탱크·드럼통·긴급 테이블). 그림이 발자국 밖으로 나가지 않는다(보이는 크기 = 막히는 영역). 발자국 아래 3px 접지 그림자만. 둥근 소품은 낮은 받침판 위. 바닥 생활 소품(의자·휴지통·고깔·산소통 …)과 닫힌 문도 정면을 갖는다.
+  - 시야 안개(`fog.js`): 레이는 벽 앞에서 멈추고, **바로 앞 바닥 칸이 보이는 벽 정면은 통째로** 밝힌다(톱니 잘림 방지, 벽 너머는 여전히 가림).
+  - 방 이름은 소품·미션 지점·벤트·바닥 소품과 겹치지 않는 첫 칸에 새긴다(`placeRoomLabels`).
+  - 토큰 `--map-wall-top(-edge)`·`--map-wall-face(-hi/-lo)`·`--map-wall-base`·`--map-wall-seam`·`--map-prop-top`·`--map-prop-front`.
+
 ## 4. 맵 편집 / 추가
 - 맵 데이터는 **타일 단위**, 물리는 px(1타일 = `WORLD.TILE` 32px). 타일 코드: `0` 우주(빈칸) `1` 벽 `2` 방 바닥 `3` 복도 `4` 소품. 이동은 2·3만 가능, 시야는 0·1만 막는다(소품 너머는 보임).
 - 방 고치기: `server/map/shipLayout.js`에서 `rooms[].rect/cut/pillars/props/stations`, `corridors`를 고친다(파일 머리 주석 참고) → `npm run validate-map`.
 - 검증 항목: ① 모든 방이 허브에서 도달 가능 ② 미션 지점·스폰이 통과 가능한 바닥 ③ 허브와 긴급 버튼이 맵 중앙 ④ 통로 폭 3 이상 ⑤ theme.js 장소 15곳 ⑥ 미션 단계마다 스테이션 1개(자기 방 안, 방마다 ≥1, 2.5타일 간격) ⑦ 벤트 연결 양방향·미션 지점과 2타일 이상. 하나라도 실패하면 서버가 부팅하지 않는다.
 - 새 맵: 같은 형태의 레이아웃 파일을 만들고 `server/map/index.js`의 `LAYOUTS`에 한 줄 추가. 클라는 `/api/map/:id`로 받는다.
 - 장소·미션 **이름**은 `shared/theme.js`, **위치**는 레이아웃 파일의 `stations`(stationId → 좌표).
-- **스폰**: 게임 시작·회의 후에는 긴급 버튼을 중심으로 인원수만큼 같은 각도로 원형 배치(반경 4.5타일, 막혔으면 0.5씩 넓힘, `movement.spawnPoints`). 고체 소품은 전체 충돌 영역을 어두운 받침(`drawSolidBase`)으로 그려 "안 보이는 벽"이 없게 한다.
+- **스폰**: 게임 시작·회의 후에는 긴급 버튼을 중심으로 인원수만큼 같은 각도로 원형 배치(반경 4.5타일, 막혔으면 0.5씩 넓힘, `movement.spawnPoints`). 고체 소품은 충돌 영역(발자국) 전체를 3/4 시점 상자로 그리고, 둥근 소품은 발자국 전체 받침판(`drawSolidBase`) 위에 올려 "안 보이는 벽"이 없게 한다(10.1).
 - 맵은 100×64, 전체가 우주선 모양이다: `hull` 다각형(꼭짓점 32개) 안의 빈 공간은 선체 철판(벽)이 되고, 바깥은 우주다. 선체 밖에 바닥이 있으면 검증 실패. 방 15개는 크기·모서리·위치가 비대칭이고, 방마다 색 있는 소품(화분, 상자 파랑/초록/주황, 드럼통, 탱크)이 있다. 소품은 통로 폭 ④를 막지 않게 놓는다.
 - 현재 허브→가장 먼 방(연료 저장고) 약 11.4초(기본 속도 4.2타일/s).
 - **방 꾸밈**(표시 전용, 충돌·검증 무관): 레이아웃 `rooms[].deco = { floor, edge?, wall: [...] }`. floor = `hex|grate|tile|carpet|plate|circuit|lanes`(바닥 재질), edge = `'hazard'`(경고 줄무늬 테두리, 없으면 걸레받이), wall = 위쪽 벽에 번갈아 거는 장식(`lamp|screen|pipe|gauge|vent|sign|shelf|window|rack|cross|cable`). 방 바닥은 `tint`를 옅게(7%) 깐다. 청크 캐시 렌더(`mapRender.drawRoomDecor`)라 프레임 비용 없음. 미니맵·전체 지도는 그대로.
@@ -432,6 +441,7 @@ citizen: { filler: 'citizen', special: [{ roleId: 'police', minPlayers: 6 }] },
 - [x] **8.2 — 승리 조건 정리**: 마피아 = 아옵 없음 + 시민 ≤ 마피아, 시민 = 마피아·아옵 모두 없음 또는 미션 완료, 아옵 = 혼자 생존(마피아와 1:1이면 계속)
 - [x] **9단계 — 결과 화면·계정**: 결과 = 승리한 사람 줄 세우기(유령은 유령) + "(팀) 승리", 선택 구글 로그인(JWKS 직접 검증·계정 토큰), 통계(총 플레이·진영별 승리), 레벨·경험치, 도전과제 4개(위에서 내려오는 카드)·칭호 장착(대기실·프로필에만)
 - [x] **10단계 — 시각 업그레이드**: 오프닝 연출·로딩 화면·첫 화면 메뉴(도감·설정·새 소식·서버 상태·캐릭터 미리보기·주사위 닉네임)·대기실(빈 자리·준비 막대·큰 캐릭터)·카운트다운/직업 공개 연출, 맵 방마다 벽 생활 소품·바닥 소품
+- [x] **10.1 — 로고·3/4 시점 맵**: MAFIA 11 철판 글자 로고(Canvas 직접 설계·두께·리벳·표시등, 오프닝 등장 연출), 벽 정면·윗면·접지 그림자·바닥 베벨, 소품·스테이션·바닥 소품·문 3/4 입체(발자국 안), 벽면 안개 처리, 방 이름 자동 배치, clientPerf 오프닝 건너뛰기
 - [x] **8.1 — 아옵 판정·능력 버튼**: 배 속 사람을 소화 전까지 산 사람으로 집계(마피아는 소화시키거나 아옵을 잡고 나온 사람까지), 능력 버튼 = KILL 글자 / 권총·금색 권총 + 작은 KILL / 아이콘, 횟수 xN, 스파이 킬 이름 골드건, 휘슬 화살 다시 그림·팝업 문구 줄임
 
 ### 문서

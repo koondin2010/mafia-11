@@ -5,6 +5,17 @@ import { colors } from './palette.js';
 import { worldToScreen } from './camera.js';
 
 const WALL_BLEED = 6; // 벽 면이 살짝 보이도록 레이 끝을 벽 안쪽으로
+const FACE_TALL = 1.45, FACE_SHORT = 0.72; // mapRender와 같은 벽 정면 높이(타일)
+
+/** 점이 가시 폴리곤 안인가 (짝홀 규칙) */
+function inPoly(pts, n, x, y) {
+  let c = false;
+  for (let i = 0, j = n - 1; i < n; j = i++) {
+    const yi = pts[i * 2 + 1], yj = pts[j * 2 + 1];
+    if ((yi > y) !== (yj > y) && x < ((pts[j * 2] - pts[i * 2]) * (y - yi)) / (yj - yi) + pts[i * 2]) c = !c;
+  }
+  return c;
+}
 
 /** (x,y)에서 angle 방향으로 opaque 타일에 닿는 거리(최대 maxDist) — 타일 DDA */
 function castRay(grid, x, y, ax, ay, maxDist) {
@@ -14,13 +25,11 @@ function castRay(grid, x, y, ax, ay, maxDist) {
   const tDX = ax !== 0 ? Math.abs(ts / ax) : Infinity, tDY = ay !== 0 ? Math.abs(ts / ay) : Infinity;
   let tMX = ax !== 0 ? (stepX > 0 ? (tx + 1) * ts - x : x - tx * ts) / Math.abs(ax) : Infinity;
   let tMY = ay !== 0 ? (stepY > 0 ? (ty + 1) * ts - y : y - ty * ts) / Math.abs(ay) : Infinity;
-  let t = 0, yStep = false;
+  let t = 0;
   while (t < maxDist) {
-    if (tMX < tMY) { t = tMX; tMX += tDX; tx += stepX; yStep = false; } else { t = tMY; tMY += tDY; ty += stepY; yStep = true; }
+    if (tMX < tMY) { t = tMX; tMX += tDX; tx += stepX; } else { t = tMY; tMY += tDY; ty += stepY; }
     if (tx < 0 || ty < 0 || tx >= grid.width || ty >= grid.height || grid.opaque[ty * grid.width + tx]) {
-      // 위쪽 벽은 정면(벽면 장식이 걸린 면)이 보이도록 타일 하나만큼 더 비춘다
-      // (부딪힌 그 벽 타일 안에서만 — 옆으로 비스듬한 레이가 선체 쪽으로 새지 않게 다음 경계까지만)
-      const bleed = yStep && stepY < 0 && ay < -0.5 ? Math.max(WALL_BLEED, Math.min(tMX, tMY) - t - 1) : WALL_BLEED;
+      const bleed = WALL_BLEED;
       return Math.min(maxDist, t + bleed);
     }
   }
@@ -67,6 +76,21 @@ export function createFog() {
       }
       g.closePath();
       g.fill();
+      // 3/4 시점 벽 정면: 바로 앞 바닥 칸이 보이면 그 벽면 전체를 보이게(같은 가장자리 페이드).
+      // 레이는 벽 앞에서 멈추므로 이게 없으면 벽면이 톱니 모양으로 잘린다. 벽 너머(정보)는 여전히 가려진다.
+      const ts = grid.ts, W = grid.width, op = grid.opaque;
+      const r = Math.ceil(radiusPx / ts) + 1;
+      const cx0 = Math.max(0, Math.floor(px / ts) - r), cx1 = Math.min(W - 1, Math.floor(px / ts) + r);
+      const cy0 = Math.max(1, Math.floor(py / ts) - r), cy1 = Math.min(grid.height - 2, Math.floor(py / ts) + r);
+      for (let ty = cy0; ty <= cy1; ty++) {
+        for (let tx = cx0; tx <= cx1; tx++) {
+          if (!op[ty * W + tx] || op[(ty + 1) * W + tx]) continue;
+          if (!inPoly(pts, rayCount, (tx + 0.5) * ts, (ty + 1.5) * ts)) continue;
+          const fh = (op[(ty - 1) * W + tx] ? FACE_TALL : FACE_SHORT) * ts;
+          const a = worldToScreen(cam, tx * ts, (ty + 1) * ts - fh), b = worldToScreen(cam, (tx + 1) * ts, (ty + 1) * ts);
+          g.fillRect(a.x * scale - 0.5, a.y * scale, (b.x - a.x) * scale + 1, (b.y - a.y) * scale + 0.5);
+        }
+      }
       g.globalCompositeOperation = 'source-over';
       out.drawImage(cv, 0, 0, w, h, 0, 0, cam.viewW * dpr, cam.viewH * dpr);
     },

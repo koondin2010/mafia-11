@@ -4,7 +4,7 @@ const KEYS = [
   'map-floor-a', 'map-floor-b', 'map-hall-a', 'map-hall-b', 'map-wall', 'map-wall-edge', 'map-guide', 'map-prop', 'map-prop-edge',
   'map-prop-dark', 'map-crate', 'map-crate-edge', 'map-glass', 'map-plant',
   'map-hull', 'map-hull-seam', 'map-hull-edge', 'map-crate-blue', 'map-crate-blue-edge', 'map-crate-green', 'map-crate-green-edge',
-  'map-plant-light', 'map-pot', 'map-barrel', 'map-barrel-band', 'map-liquid', 'map-label', 'map-star', 'map-paper', 'map-ink', 'splat', 'splat-dark', 'map-vent', 'map-vent-edge', 'map-lamp', 'map-screen', 'map-deco-dark', 'map-deco-light', 'map-hazard', 'map-cross', 'map-door', 'map-door-edge', 'alarm', 'alarm-soft', 'gold', 'mark', 'wire-1', 'wire-2', 'wire-3', 'wire-4', 'fog', 'vignette', 'font', 'lover', 'belly',
+  'map-plant-light', 'map-pot', 'map-barrel', 'map-barrel-band', 'map-liquid', 'map-label', 'map-star', 'map-paper', 'map-ink', 'map-wall-top', 'map-wall-top-edge', 'map-wall-face-hi', 'map-wall-face', 'map-wall-face-lo', 'map-wall-base', 'map-wall-seam', 'map-prop-top', 'map-prop-front', 'logo-face-hi', 'logo-face', 'logo-face-lo', 'logo-shine', 'logo-seam', 'logo-shade', 'logo-side', 'logo-side-mid', 'logo-side-dark', 'logo-num-hi', 'logo-num', 'logo-num-lo', 'logo-num-shine', 'logo-num-side', 'logo-num-side-dark', 'logo-outline', 'splat', 'splat-dark', 'map-vent', 'map-vent-edge', 'map-lamp', 'map-screen', 'map-deco-dark', 'map-deco-light', 'map-hazard', 'map-cross', 'map-door', 'map-door-edge', 'alarm', 'alarm-soft', 'gold', 'mark', 'wire-1', 'wire-2', 'wire-3', 'wire-4', 'fog', 'vignette', 'font', 'lover', 'belly',
 ];
 let cache = null;
 
