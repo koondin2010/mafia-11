@@ -223,7 +223,7 @@ html.rotated #app {
 .hud { position: absolute; inset: 0; pointer-events: none; }
 .hud > div { position: absolute; display: flex; gap: var(--s2); }
 .hud button, .hud .joystick-zone { pointer-events: auto; }
-.hud-tl { top: calc(var(--s3) + var(--safe-t)); left: calc(var(--s3) + var(--safe-l)); flex-direction: column; align-items: flex-start; }
+.hud-tl { top: calc(var(--s3) + var(--safe-t)); left: calc(var(--s3) + var(--safe-l)); flex-direction: column; align-items: flex-start; z-index: 2; } /* 조이스틱 영역보다 위: 미션 목록·체험 버튼을 터치로 누를 수 있게 */
 .hud-tc { top: calc(var(--s3) + var(--safe-t)); left: 50%; transform: translateX(-50%); flex-direction: column; align-items: center; }
 .hud-tr { top: calc(var(--s3) + var(--safe-t)); right: calc(var(--s3) + var(--safe-r)); flex-direction: column; align-items: flex-end; }
 .hud-bl { bottom: calc(var(--s3) + var(--safe-b)); left: calc(var(--s3) + var(--safe-l)); }
@@ -1099,4 +1099,36 @@ html.rotated .loading { position: absolute; }
   .player-item .kick-btn { position: static; margin-left: auto; }
   .player-list { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); }
   .my-crew { display: none; }
+}
+
+/* ── 체험 모드 (작고 눈에 덜 띄게) ── */
+.practice-link { align-self: flex-end; margin-top: calc(var(--s2) * -1); }
+.practice-bar { display: flex; flex-direction: column; gap: var(--s1); pointer-events: auto; font-size: var(--fs-12); }
+.practice-row { display: flex; align-items: center; gap: var(--s1); opacity: 0.72; transition: opacity var(--t-fast); }
+.practice-bar:hover .practice-row, .practice-bar:focus-within .practice-row { opacity: 1; }
+.practice-tag { padding: 0 var(--s2); line-height: 22px; border: 1px solid var(--line); border-radius: var(--radius-sm); color: var(--text-3); background: var(--hud-bar); }
+.practice-btn { height: 24px; padding: 0 var(--s2); border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--sheen), var(--hud-bar); box-shadow: var(--gloss); color: var(--text-2); font: inherit; font-size: var(--fs-12); cursor: pointer; }
+.practice-btn:hover { color: var(--text-1); border-color: var(--accent-line); }
+.practice-btn[aria-expanded="true"] { color: var(--accent-hover); border-color: var(--accent-line); background: var(--sheen), linear-gradient(var(--accent-fill), var(--accent-fill)), var(--hud-bar); }
+.practice-roles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s1); width: min(360px, calc(var(--vw1) * 44)); max-height: min(280px, calc(var(--vh1) * 52)); overflow-y: auto; padding: var(--s2); background: var(--bg-1); border: 1px solid var(--line-strong); border-radius: var(--radius); box-shadow: var(--gloss), var(--float-shadow); animation: vote-ask-in 160ms ease-out both; }
+.practice-roles-head { grid-column: 1 / -1; color: var(--text-3); font-size: var(--fs-12); margin-top: var(--s1); }
+.practice-roles-head:first-child { margin-top: 0; }
+.practice-role { display: flex; align-items: center; gap: var(--s1); min-height: 32px; padding: 0 var(--s2); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--sheen), var(--bg-2); color: var(--role-c, var(--text-1)); font: inherit; font-size: var(--fs-12); font-weight: var(--fw-semi); text-align: left; cursor: pointer; }
+.practice-role .icon { width: 16px; height: 16px; flex: none; }
+.practice-role:hover { border-color: currentColor; }
+.practice-role.is-current { border-color: currentColor; box-shadow: var(--gloss); }
+
+/* 직업 공개를 게임 위에서 다시(체험 모드: 직업 바꾸기 · 봇 리셋) */
+.screen-reveal.is-overlay { z-index: 15; background: transparent; animation: none; transition: background-color 700ms ease-out; }
+.screen-reveal.is-overlay.mode-role { background: var(--scrim); }
+.screen-reveal.is-overlay.mode-reset { background: var(--bg-0); }
+.screen-reveal.is-overlay.is-bright { background-color: transparent; }
+.screen-reveal.is-overlay .reveal-inner { animation: practice-slide 420ms cubic-bezier(.2,.8,.2,1) both; }
+.screen-reveal.is-overlay.is-out .reveal-inner { animation: practice-slide-out 360ms ease-in both; }
+.screen-reveal.is-overlay .reveal-edge { transition-duration: 600ms; }
+@keyframes practice-slide { from { opacity: 0; transform: translateX(calc(var(--vw1) * 14)); } to { opacity: 1; transform: none; } }
+@keyframes practice-slide-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateX(calc(var(--vw1) * -10)); } }
+@media (prefers-reduced-motion: reduce) {
+  .screen-reveal.is-overlay .reveal-inner, .screen-reveal.is-overlay.is-out .reveal-inner { animation: none; }
+  .screen-reveal.is-overlay.is-out .reveal-inner { opacity: 0; }
 }

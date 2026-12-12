@@ -32,6 +32,9 @@ export const C2S = Object.freeze({
   PING: 'ping', // { c } — 왕복 지연 측정 (서버가 pong {c}로 그대로 돌려준다)
   KICK: 'kick', // { playerId } — 대기실에서 방장이 강퇴
   SET_LOCK: 'setLock', // { locked } — 방장이 방 잠금(신규 입장 불가)
+  CREATE_PRACTICE: 'createPractice', // { name, token? } — 체험 모드: 혼자 + 가만히 있는 봇, 대기실 없이 바로 시작
+  PRACTICE_ROLE: 'practiceRole', // { roleId } — 체험 모드: 내 직업 바꾸기 (PLAYING)
+  PRACTICE_RESET: 'practiceReset', // {} — 체험 모드: 봇 전부 되살리기 (PLAYING)
 });
 
 /** 서버 → 클라이언트 */

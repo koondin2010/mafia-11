@@ -50,7 +50,7 @@ export class Game extends EventEmitter {
    * @param {object} [opts.map]         런타임 맵 (기본: 우주선)
    * @param {number} [opts.timeScale]   개발용 시간 배속(MAFIA_TIME_SCALE): 페이즈 타이머·쿨타임을 나눈다
    */
-  constructor({ players, settings, clock = {}, rand, log = console, map, timeScale = 1 }) {
+  constructor({ players, settings, clock = {}, rand, log = console, map, timeScale = 1, practice = null, fixedRoles = null }) {
     super();
     this.settings = Object.freeze({ ...settings });
     this.clock = { now: clock.now ?? Date.now };
@@ -68,12 +68,16 @@ export class Game extends EventEmitter {
     this.log = log;
     this.timeScale = timeScale > 0 ? timeScale : 1;
     this.pendingActions = []; // afterAction으로 예약된 일 (한 동작이 끝난 뒤 실행)
+    // 체험 모드(server/practice.js): 승패 판정 없음 + 라운드마다 봇 자리 배치. fixedRoles = 정해진 직업 배정(Map id→roleId)
+    this.practice = practice ? practice(this.map, this.grid) : null;
+    this.fixedRoles = fixedRoles;
 
     /** @type {Map<string, {id,name,color,roleId,alive,connected,state:object}>} */
     this.players = new Map(
       players.map((p) => {
         const pl = {
-          id: p.id, name: p.name, color: p.color, roleId: null, alive: true, ghost: false, connected: true, state: {},
+          id: p.id, name: p.name, color: p.color, roleId: null, alive: true, ghost: false, connected: !p.bot, state: {},
+          bot: !!p.bot, // 체험 모드 봇: 연결 끊긴 사람처럼 멈춰 있다(입력 없음·킬 대상·회의 기권), 미션 없음
           cooldowns: {}, // { abilityId: readyAt(ms) } — 서버만 안다
           missions: [], missionSession: null, missionStarts: [], // 미션 (systems/missions.js)
           abilityUses: {}, // { abilityId: 사용 횟수 } — 능력 uses 제한
@@ -197,7 +201,7 @@ export class Game extends EventEmitter {
   /** 페이즈별 진입 처리. 반환값은 클라에 보낼 공개 데이터(직업 정보 금지). */
   enterHandlers = {
     [PHASE.ROLE_REVEAL]() {
-      const assignment = assignRoles(this.playerList(), this.settings, { rand: this.rand });
+      const assignment = this.fixedRoles ?? assignRoles(this.playerList(), this.settings, { rand: this.rand });
       for (const [pid, roleId] of assignment) this.players.get(pid).roleId = roleId;
       assignLovers(this); // 특수: 연인 한 쌍(설정 loversPairs)
       this.callHookAll('onAssigned');
@@ -228,6 +232,7 @@ export class Game extends EventEmitter {
       this.shotFx = [];
       this.round += 1;
       placeAtSpawns(this); // 라운드 시작마다 허브 긴급 버튼 둘레에 원형 배치
+      this.practice?.place(this); // 체험 모드: 봇은 제자리, 나는 반대편 봇과 마주 보게
       this.callHookAll('onRoundStart', { round: this.round });
       this.startTicker();
       return { round: this.round, emergencyReadyAt: this.emergency.readyAt };
@@ -373,6 +378,7 @@ export class Game extends EventEmitter {
   }
 
   endGame(winner, reason) {
+    if (this.practice && reason !== 'debug') return false; // 체험 모드는 끝나지 않는다(산소 시간 초과 등)
     return this.transition(PHASE.GAME_OVER, { winner, reason });
   }
 

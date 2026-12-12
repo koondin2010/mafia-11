@@ -11,6 +11,7 @@ import * as roleReveal from './screens/roleReveal.js';
 import * as game from './screens/game.js';
 import * as meeting from './screens/meeting.js';
 import * as sideChat from './sideChat.js';
+import * as practice from './practice.js';
 import { sfx } from './sound.js';
 import { setMusic } from './music.js';
 import * as help from './help.js';
@@ -112,6 +113,7 @@ function route() {
     SCREENS[next].enter?.(ctx);
   }
   SCREENS[next].render?.(ctx);
+  practice.sync(ctx);
   syncMusic();
 }
 
@@ -220,8 +222,14 @@ net.on(S2C.ROLE_REVEAL, (m) => {
   state.role = m.role;
   state.teammates = m.teammates;
   state.lover = m.lover ?? null; // 연인: 내 짝 { id, name, color } — 분홍으로 표시
-  sideChat.reset();
   sfx('reveal');
+  // 체험 모드: 게임 화면은 그대로, 위에서 직업 공개만 다시 (role = 직업 바꿈, reset = 봇 되살림)
+  if (m.replay && state.current === 'game') {
+    roleReveal.playOverlay(ctx, m.replay === 'reset' ? 'reset' : 'role');
+    game.render?.(ctx);
+    return;
+  }
+  sideChat.reset();
 });
 
 net.on(S2C.PHASE_CHANGE, (m) => {
@@ -294,6 +302,7 @@ net.on(S2C.ACCOUNT_RESULT, (m) => {
 });
 
 net.on(S2C.LEFT_ROOM, () => {
+  roleReveal.closeOverlay();
   saveSession(null);
   state.room = null;
   state.phase = null;
@@ -400,6 +409,7 @@ initStars($('stars'));
 for (const s of Object.values(SCREENS)) s.init?.(ctx);
 meeting.init(ctx);
 sideChat.init(ctx);
+practice.init(ctx);
 help.init(ctx);
 initAccount({ toast });
 for (const cv of document.querySelectorAll('canvas[data-logo]')) mountLogo(cv);

@@ -80,7 +80,7 @@ export function spawnPoints(map, grid, n) {
   return pts;
 }
 
-function circleFree(grid, x, y, r) {
+export function circleFree(grid, x, y, r) {
   const ts = grid.ts;
   for (let ty = Math.floor((y - r) / ts); ty <= Math.floor((y + r) / ts); ty++) {
     for (let tx = Math.floor((x - r) / ts); tx <= Math.floor((x + r) / ts); tx++) {

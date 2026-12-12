@@ -100,6 +100,7 @@
           </label>
         </div>
         <button id="btn-create" type="button" class="btn btn-primary">방 만들기</button>
+        <button id="btn-practice" type="button" class="link-btn practice-link" title="봇과 함께 혼자 바로 시작 — 직업을 바꿔 가며 연습">혼자 체험하기</button>
         <div class="field">
           <span class="field-label">방 코드</span>
           <div class="code-row">
@@ -228,6 +229,15 @@
             </button>
             <ul id="mission-list-items" class="mission-list-items"></ul>
             <p id="mission-list-ghost" class="mission-list-note hidden">유령 상태에서도 미션을 계속할 수 있어요</p>
+          </div>
+          <div id="practice-bar" class="practice-bar hidden">
+            <div class="practice-row">
+              <span class="practice-tag">체험</span>
+              <button type="button" id="btn-practice-role" class="practice-btn" aria-expanded="false" aria-controls="practice-roles">직업</button>
+              <button type="button" id="btn-practice-reset" class="practice-btn" aria-label="봇 되살리기">봇 리셋</button>
+              <button type="button" id="btn-practice-leave" class="practice-btn" aria-label="체험 끝내기">나가기</button>
+            </div>
+            <div id="practice-roles" class="practice-roles hidden" role="group" aria-label="직업 고르기"></div>
           </div>
         </div>
         <div class="hud-tc">

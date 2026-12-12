@@ -6,7 +6,7 @@
 // 메시지의 "모양"은 net.js가 이미 검증했고, 여기서는 값의 범위·권한·페이즈를 검증한다.
 import { randomInt, randomBytes } from 'node:crypto';
 import {
-  C2S, S2C, PHASE, ERR, ERR_MSG, LIMITS, COLOR_IDS, DEFAULT_SETTINGS, MEETING_CAUSE, DEBUG_ACTION, TIMING, RESUME_FAIL_MSG,
+  C2S, S2C, PHASE, ERR, ERR_MSG, LIMITS, COLOR_IDS, DEFAULT_SETTINGS, MEETING_CAUSE, DEBUG_ACTION, TIMING, RESUME_FAIL_MSG, DEFAULT_MAP_ID,
 } from '../shared/constants.js';
 import { publicList } from './systems/missions.js';
 import { sanitizeSettings } from './settings.js';
@@ -17,6 +17,9 @@ import { WIN_REASON_LABEL } from './systems/winCheck.js';
 import { discussSkipNeeded } from './systems/meeting.js';
 import { markVisibleTo } from './systems/marks.js';
 import { loverInfoFor } from './systems/lovers.js';
+import { getMap } from './map/index.js';
+import { makeGrid } from '../shared/physics.js';
+import { makePractice, practiceBotCount, practiceStartRole, changePracticeRole, resetPracticeBots, practiceSettings, PRACTICE_BOT_NAMES } from './practice.js';
 
 const MEETING_PHASES = new Set([PHASE.MEETING_DISCUSS, PHASE.MEETING_VOTE, PHASE.MEETING_RESULT]);
 
@@ -70,6 +73,7 @@ class Room {
     this.lastActive = 0; // 유휴 방 정리용
     this.graceTimers = new Map(); // playerId → 재접속 유예 타이머
     this.errors = 0; // 처리 중 예외 누적 (계속 터지면 방 정리)
+    this.practice = false; // 체험 모드 방(server/practice.js): 목록에 없음·입장 불가·봇·승패 없음
   }
 
   get phase() {
@@ -152,6 +156,9 @@ export class Lobby {
       [C2S.PING]: this.ping,
       [C2S.KICK]: this.kick,
       [C2S.SET_LOCK]: this.setLock,
+      [C2S.CREATE_PRACTICE]: this.createPractice,
+      [C2S.PRACTICE_ROLE]: this.practiceRole,
+      [C2S.PRACTICE_RESET]: this.practiceReset,
     };
   }
 
@@ -410,6 +417,7 @@ export class Lobby {
       hostId: room.hostId,
       phase: room.phase,
       locked: room.locked,
+      ...(room.practice ? { practice: true } : {}),
       settings: room.settings,
       players: [...room.players.values()].map((p) => {
         const gp = game?.getPlayer(p.id) ?? null;
@@ -458,7 +466,7 @@ export class Lobby {
   listOpenRooms() {
     const out = [];
     for (const room of this.rooms.values()) {
-      if (!room.players.size) continue;
+      if (!room.players.size || room.practice) continue; // 체험 방은 목록에 없다
       const host = room.players.get(room.hostId);
       out.push({
         code: room.code,
@@ -489,6 +497,81 @@ export class Lobby {
     return room;
   }
 
+  /**
+   * 체험 모드: 혼자 방을 만들고 봇을 세운 뒤 대기실 없이 바로 시작(ROLE_REVEAL → PLAYING). 처음 직업은 시민.
+   * 봇은 연결 끊긴 자리와 같다(offlineClient) — 유예 타이머가 없어 사라지지 않는다.
+   */
+  createPractice(client, msg) {
+    if (this.roomOf(client)) return this.error(client, ERR.ALREADY_IN_ROOM);
+    const name = validateName(msg.name);
+    if (!name) return this.error(client, ERR.INVALID_NAME);
+    if (this.rooms.size >= this.maxRooms) return this.error(client, ERR.SERVER_FULL);
+    const room = new Room(this.generateCode());
+    room.practice = true;
+    room.locked = true;
+    room.settings = practiceSettings(room.settings);
+    room.lastActive = this.now();
+    this.rooms.set(room.code, room);
+    this.addPlayer(room, client, name, msg.token, msg.account, { quiet: true });
+    const map = getMap(DEFAULT_MAP_ID);
+    const n = practiceBotCount(map, makeGrid(map));
+    for (let i = 0; i < n; i++) {
+      const id = `bot-${room.code}-${i + 1}`;
+      room.players.set(id, {
+        id, client: offlineClient(id), name: PRACTICE_BOT_NAMES[i] ?? `더미 ${i + 1}`, color: room.firstFreeColor(),
+        ready: true, device: null, offline: false, bot: true, lastChatAt: -Infinity, accountId: null,
+      });
+    }
+    const startRole = practiceStartRole();
+    room.ghostChat = [];
+    const game = new Game({
+      players: [...room.players.values()].map(({ id, name: nm, color, bot }) => ({ id, name: nm, color, bot })),
+      settings: room.settings,
+      clock: this.clock,
+      rand: this.rand,
+      log: this.log,
+      timeScale: this.timeScale,
+      practice: makePractice,
+      fixedRoles: new Map([...room.players.keys()].map((id) => [id, startRole])),
+    });
+    room.game = game;
+    this.bindGame(room, game);
+    game.start();
+    this.log.info?.('[lobby] 체험 방 생성', { room: room.code, bots: n });
+    return room;
+  }
+
+  /** 체험 모드 방의 PLAYING 중인 게임 (아니면 null + 에러) */
+  practiceGame(client) {
+    const room = this.roomOf(client);
+    if (!room?.practice || !room.game) return this.error(client, ERR.WRONG_PHASE) && null;
+    if (room.phase !== PHASE.PLAYING) return this.error(client, ERR.WRONG_PHASE) && null;
+    return room;
+  }
+
+  /** 체험 모드: 내 직업 바꾸기 → 직업 공개를 다시(replay:'role') */
+  practiceRole(client, msg) {
+    const room = this.practiceGame(client);
+    if (!room) return false;
+    const r = changePracticeRole(room.game, client.id, msg.roleId);
+    if (!r.ok) return this.error(client, ERR.ACTION_DENIED);
+    const me = room.game.getPlayer(client.id);
+    client.send({ ...this.roleRevealFor(room.game, me), replay: 'role' });
+    this.sendRoomState(room);
+    return true;
+  }
+
+  /** 체험 모드: 봇 되살리기 → 직업 공개 연출만 다시(replay:'reset') */
+  practiceReset(client) {
+    const room = this.practiceGame(client);
+    if (!room) return false;
+    resetPracticeBots(room.game);
+    const me = room.game.getPlayer(client.id);
+    client.send({ ...this.roleRevealFor(room.game, me), replay: 'reset' });
+    this.sendRoomState(room);
+    return true;
+  }
+
   joinRoom(client, msg) {
     if (this.roomOf(client)) return this.error(client, ERR.ALREADY_IN_ROOM);
     const name = validateName(msg.name);
@@ -497,7 +580,7 @@ export class Lobby {
     if (!new RegExp(`^[A-Z]{${LIMITS.ROOM_CODE_LENGTH}}$`).test(code)) return this.error(client, ERR.INVALID_CODE);
     if (this.joinBlocked(client)) return this.error(client, ERR.RATE_LIMITED);
     const room = this.rooms.get(code);
-    if (!room) { this.noteJoinFail(client); return this.error(client, ERR.ROOM_NOT_FOUND); }
+    if (!room || room.practice) { this.noteJoinFail(client); return this.error(client, ERR.ROOM_NOT_FOUND); }
     if (typeof msg.token === 'string' && room.kickedDevices.has(msg.token)) return this.error(client, ERR.KICKED_BEFORE);
     if (room.phase !== PHASE.LOBBY) return this.error(client, ERR.GAME_IN_PROGRESS);
     if (room.locked) return this.error(client, ERR.ROOM_LOCKED);
@@ -520,7 +603,7 @@ export class Lobby {
     else f.n += 1;
   }
 
-  addPlayer(room, client, rawName, token, accountToken) {
+  addPlayer(room, client, rawName, token, accountToken, { quiet = false } = {}) {
     const name = dedupeName(rawName, new Set([...room.players.values()].map((p) => p.name)));
     room.players.set(client.id, {
       id: client.id,
@@ -537,6 +620,7 @@ export class Lobby {
     this.sessions.get(client.id).roomCode = room.code;
     client.send({ t: S2C.SESSION, token: this.issueToken(room, client.id), roomCode: room.code });
     client.send({ t: S2C.CHAT_MSG, messages: room.chat, history: true });
+    if (quiet) return; // 체험 모드: 대기실 화면을 거치지 않는다(바로 직업 공개)
     this.systemChat(room, `${name}님이 탑승했습니다.`);
     this.sendRoomState(room);
   }
@@ -563,7 +647,7 @@ export class Lobby {
     this.killTokensOf(playerId, reason === 'kicked' ? 'kicked' : 'expired');
     room.game?.removePlayer(playerId);
 
-    if (room.players.size === 0) {
+    if (room.players.size === 0 || (room.practice && ![...room.players.values()].some((x) => !x.bot))) {
       this.deleteRoom(room);
       return true;
     }
@@ -778,7 +862,7 @@ export class Lobby {
    * 이긴 사람 = winnerIds가 있으면 그 사람들(중립·연인), 없으면 승리 팀 직업. 디버그 종료는 기록하지 않는다.
    */
   recordAccounts(room, game, data) {
-    if (!this.accounts || !data?.winner || data.reason === 'debug' || game.accountsRecorded) return;
+    if (!this.accounts || room.practice || !data?.winner || data.reason === 'debug' || game.accountsRecorded) return;
     game.accountsRecorded = true;
     for (const gp of game.playerList()) {
       const rp = room.players.get(gp.id);
@@ -984,6 +1068,7 @@ export class Lobby {
   backToLobby(client) {
     const room = this.requireRoom(client);
     if (!room) return false;
+    if (room.practice) return this.leaveRoom(client); // 체험 모드: 대기실 없음 → 방을 닫고 첫 화면으로
     if (!room.game) return this.error(client, ERR.WRONG_PHASE);
     if (room.phase !== PHASE.GAME_OVER && room.hostId !== client.id) return this.error(client, ERR.NOT_HOST, '게임 중에는 방장만 대기실로 돌아갈 수 있어요.');
     room.game.transition(PHASE.LOBBY);

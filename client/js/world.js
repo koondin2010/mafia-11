@@ -136,7 +136,7 @@ export function applySnapshot(world, snap, now, moveSpeed) {
   if (world.clockOffset === null || sample < world.clockOffset) world.clockOffset = sample;
   else world.clockOffset += (sample - world.clockOffset) * 0.02;
 
-  if (snap.self.alive === false && world.alive) world.history.length = 0; // 사망 순간: 예측 버리고 서버 위치로
+  if ((snap.self.alive === false) === world.alive) world.history.length = 0; // 사망·되살아남(체험 모드) 순간: 예측 버리고 서버 위치로
   world.alive = snap.self.alive !== false;
   world.bodies = snap.bodies ?? [];
   for (const b of world.bodies) {

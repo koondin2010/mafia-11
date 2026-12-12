@@ -26,6 +26,7 @@ import * as meeting from './meeting.js';
 import { renderVictory } from './victory.js';
 import * as sideChat from '../sideChat.js';
 import { sfx } from '../sound.js';
+import { setAmbience } from '../ambience.js';
 import { effects, reducedMotion } from '../audio.js';
 
 const RAYS_NORMAL = 96;
@@ -679,7 +680,9 @@ function frame(t) {
   nearTarget = findNearTarget();
   if (nearTarget && nearTarget.kind !== prevKind && nearTarget.kind !== 'ventExit') sfx('prompt'); // 상호작용 가능 알림
   // 발소리 (살아 있고 걸을 때만, 유령은 소리 없음)
-  if (playing && canAct() && !world.vent && world.moving && now - lastFoot > 290) { lastFoot = now; sfx('foot'); }
+  // 다른 사람의 움직임으로는 절대 울리지 않는다(내 예측 이동 world.moving만). 방은 바닥, 복도는 철망
+  if (playing && canAct() && !world.vent && world.moving && now - lastFoot > 290) { lastFoot = now; sfx(room ? 'foot' : 'footMetal'); }
+  setAmbience({ active: playing && !meeting.isOpen(), roomId: world.eatenBy ? null : room?.id ?? null }); // 방마다 옅은 배경 잡음
   hud.setPrompt(cam, nearTarget);
   nearBody = findNearBody();
   const rep = $('act-report');
@@ -910,6 +913,7 @@ export async function enter() {
 
 export function leave() {
   running = false;
+  setAmbience({ active: false, roomId: null });
   cancelAnimationFrame(raf);
   input?.setEnabled(false);
   for (const id of ['map-overlay', 'menu-overlay', 'phase-overlay', 'death-fx', 'vent-arrows', 'hud-sabotage', 'alarm-edge', 'center-msg']) show($(id), false);
@@ -929,7 +933,8 @@ export function render(c) {
   const host = state.room?.hostId === state.you;
   const over = state.phase === PHASE.GAME_OVER;
   $('btn-back').disabled = !(host || over);
-  $('back-hint').textContent = host || over ? (host && !over ? '방 전체가 대기실로 돌아갑니다' : '') : '게임 중에는 방장만 대기실 복귀를 결정할 수 있어요';
+  $('back-hint').textContent = state.room?.practice ? '체험을 끝내고 첫 화면으로 돌아갑니다'
+    : host || over ? (host && !over ? '방 전체가 대기실로 돌아갑니다' : '') : '게임 중에는 방장만 대기실 복귀를 결정할 수 있어요';
   show($('debug-panel'), state.dev);
   // 회의가 끝나 PLAYING으로 돌아오면 서버가 스폰 위치로 옮긴다 → 예측 기록 초기화
   if (world && state.phaseInfo?.prev === PHASE.MEETING_RESULT && state.phase === PHASE.PLAYING) { world.history.length = 0; }

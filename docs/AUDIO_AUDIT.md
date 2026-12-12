@@ -38,7 +38,8 @@
 | vent | 남의 벤트 출입 | game.js frame (ventFx) | 서버가 시야 안 출입만 `ventFx`로 보냄 | 없음 (시야 안) |
 | ventIn / ventMove / ventOut | 내 벤트 동작 | game.js | 내 행동 | 없음 |
 | prompt | 상호작용 가능(미션 지점·버튼·감염 가능 시체) | game.js | 내 위치 기준, 내가 볼 수 있는 대상 | 없음 |
-| foot | 내 발소리 | game.js | 내 이동 | 없음 (남의 발소리는 없음) |
+| foot · footMetal | 내 발소리(방 바닥 / 복도 철망) | game.js | 내 이동 | 없음 (남의 발소리는 없음) |
+| (배경) 방 잡음 | 방마다 아주 옅은 바닥 소리 · 전력실 지직 · 통신실 신호음 · 의무실 삐 | ambience.js | 내가 있는 방 | 없음 (내 위치만) |
 | press | 긴급 버튼/신고 버튼 | game.js | 내 행동 | 없음 |
 | modalOpen / modalClose | 미션 창 | missionModal.js | 내 행동 | 없음 |
 | gulp | 아옵 삼키기 | screens/game.js | 삼킨 아옵·삼켜진 사람 | 없음 |

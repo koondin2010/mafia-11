@@ -9,7 +9,7 @@
 npm install
 npm start            # http://localhost:3000  (PORT 환경변수로 변경)
 npm run dev          # 파일 변경 시 자동 재시작
-npm test             # node:test — winCheck, roles, emergency, lobby, game, theme, movement, vision, map, kill, missions, meeting, roles2, roles3, roles4, sabotage, colors, reconnect, roleContract, http, accounts
+npm test             # node:test — winCheck, roles, emergency, lobby, game, theme, movement, vision, map, kill, missions, meeting, roles2, roles3, roles4, sabotage, colors, reconnect, roleContract, http, accounts, practice
 npm run check        # ESLint(no-unused-vars·no-undef) + test + validate-map + cheat-test — 배포 전 한 번에
 npm run cheat-test   # 실제 서버에 조작된 클라처럼 공격 34가지 → docs/SECURITY_CHECK.md 갱신
 npm run loadtest     # 방 10 × 봇 10, 60초 → docs/PERF.md 부하 표 갱신
@@ -74,7 +74,8 @@ mafia-11/
 │  ├─ accounts.js     계정(선택): 구글 ID 토큰 검증(JWKS RS256, node:crypto) · 계정 토큰(sha256만 저장) · JSON 파일 저장소 · /api/config·/api/auth/*·/api/me* · 판 기록(경험치·도전과제)
 │  ├─ log.js            JSON 한 줄 로그(log.info/warn/error) + metrics(틱 시간·메시지·바이트) — 채팅 내용은 기록하지 않는다
 │  ├─ net.js            JSON 파싱, 메시지 스키마(모양) 검증, 연결당 레이트리밋, Origin·IP당 연결 상한(verifyClient), 하트비트(sweepDead)
-│  ├─ lobby.js          방 생성/입장/퇴장, 설정, 준비, 색상, 채팅, 시작/복귀, 디버그 (값·권한·페이즈 검증) + 세션 토큰·재접속(resume/fullState)·유예·강퇴·잠금·방 정리·통계
+│  ├─ lobby.js          방 생성/입장/퇴장, 설정, 준비, 색상, 채팅, 시작/복귀, 디버그 (값·권한·페이즈 검증) + 세션 토큰·재접속(resume/fullState)·유예·강퇴·잠금·방 정리·통계 + 체험 방(createPractice)
+│  ├─ practice.js       체험 모드: 봇 자리(스폰 반대편 + 방마다)·시작 직업(구성표 filler)·직업 바꾸기·봇 되살리기·체험 방 설정
 │  ├─ game.js           Game 클래스: 페이즈 상태머신(전환표 기반), 이벤트 발행, 회의 소집
 │  ├─ phaseTimer.js     페이즈 타이머 헬퍼(시작/연장/즉시만료/취소, 시계 주입 가능)
 │  ├─ settings.js       방 설정 검증/보정, 마피아 수 계산
@@ -134,6 +135,8 @@ mafia-11/
 │     ├─ sideChat.js    게임 중 채팅 판(유령 ghost · 배 속 belly) + 안 읽은 수 배지
 │     ├─ hud.js         방 이름·안내문·메뉴·토글
 │     ├─ sound.js       효과음(WebAudio 합성, 파일 없음) sfx(name) — 음소거 설정을 따른다
+│     ├─ ambience.js    방마다 아주 옅은 배경 잡음(전력실 지직·엔진 웅웅·원자로 맥동·산소 쉭 …) setAmbience({active, roomId})
+│     ├─ practice.js    체험 모드 HUD: [체험] [직업](목록 → practiceRole) [봇 리셋] [나가기]
 │     ├─ music.js       배경 음악(WebAudio 실시간 연주) setMusic({active, mode})
 │     ├─ render/        logo.js(MAFIA 11 철판 글자 로고), mapDecor.js(벽 생활 소품·바닥 소품·테이블 위 잡동사니·방 이름 자리), character.js, playerRender.js, mapRender.js(청크), camera.js, fog.js, minimap.js, stars.js, palette.js, ventAnim.js(벤트 뚜껑·웅크리기)
 │     └─ screens/       title.js, room.js, roleReveal.js, game.js, meeting.js(게임 화면 위 회의 오버레이), victory.js(결과: 승리한 사람 줄 세우기 + 도전과제)
@@ -150,8 +153,8 @@ mafia-11/
 ```
 
 ### 메시지 흐름
-- C→S: `resume{token}, ping{c}, kick{playerId}, setLock{locked}, createRoom, joinRoom, leaveRoom, setSettings, setReady, setColor, chat, startGame, backToLobby, debug, input{seq,dx,dy}, useAbility{id,targetId?}, missionStart{missionId}, missionSubmit{answer}, missionCancel{}, report{}, emergency{}, vote{target}, skipDiscuss{on}, vent{action,ventId?}, sabotage{kind:'power'|'oxygen'|'doors', doorId?}`
-- S→C: `welcome{dev,serverNow,serverVersion}, session{token,roomCode}, resumed{fullState}, resumeFailed{reason:expired|roomGone|kicked,msg}, replaced, kicked, roomClosed, pong{c,serverNow}, roomState, settings, chatMsg, roleReveal, phaseChange, leftRoom, error{code,msg}, snap, abilityDenied{id,reason}(요청자만), youDied{}(본인만), gameOver{winner,reason,reasonText,players[{id,name,color,role,alive}]}, missionAssigned{list}·missionListUpdate{list}·missionPuzzle{missionId,stepIndex,type,puzzle}·missionResult{ok,reason?,closed?,stage?,missionId?,stepIndex?,missionDone?}`(전부 본인만), `meetingStart · voteStatus · discussSkip{ids,needed} · meetingResult · reportDenied · emergencyDenied · ventDenied · abilityResult · sabotageDenied{kind,reason,remainingMs?}`
+- C→S: `resume{token}, ping{c}, kick{playerId}, setLock{locked}, createPractice{name}, practiceRole{roleId}, practiceReset{}, createRoom, joinRoom, leaveRoom, setSettings, setReady, setColor, chat, startGame, backToLobby, debug, input{seq,dx,dy}, useAbility{id,targetId?}, missionStart{missionId}, missionSubmit{answer}, missionCancel{}, report{}, emergency{}, vote{target}, skipDiscuss{on}, vent{action,ventId?}, sabotage{kind:'power'|'oxygen'|'doors', doorId?}`
+- S→C (체험 모드: `roomState.practice`, `roleReveal.replay: 'role'|'reset'`): `welcome{dev,serverNow,serverVersion}, session{token,roomCode}, resumed{fullState}, resumeFailed{reason:expired|roomGone|kicked,msg}, replaced, kicked, roomClosed, pong{c,serverNow}, roomState, settings, chatMsg, roleReveal, phaseChange, leftRoom, error{code,msg}, snap, abilityDenied{id,reason}(요청자만), youDied{}(본인만), gameOver{winner,reason,reasonText,players[{id,name,color,role,alive}]}, missionAssigned{list}·missionListUpdate{list}·missionPuzzle{missionId,stepIndex,type,puzzle}·missionResult{ok,reason?,closed?,stage?,missionId?,stepIndex?,missionDone?}`(전부 본인만), `meetingStart · voteStatus · discussSkip{ids,needed} · meetingResult · reportDenied · emergencyDenied · ventDenied · abilityResult · sabotageDenied{kind,reason,remainingMs?}`
 - HTTP(계정, 9단계): `/api/config` · `/api/auth/google|dev|logout` · `/api/me` · `/api/me/title`. S→C `accountResult`(로그인한 본인만, GAME_OVER).
 - HTTP: `GET /healthz`(`{ok,version}`) · `GET /stats`(STATS_TOKEN이 맞을 때만, 아니면 404) · `GET /diag` · `GET /api/roles`(공개 직업 정보) · `GET /api/map/:id` → 직렬화된 맵(타일·방 룩업 문자열, 방, 오브젝트, `stations`). 스폰 좌표는 보내지 않는다. `GET /api/rooms` → 열린 방 목록.
 - 검증은 두 층이다. `net.js`가 모양(타입·필수 필드·크기)을 보고, `lobby.js`가 값의 범위·권한(방장)·페이즈를 본다.
@@ -328,6 +331,18 @@ PLAYING ──report / emergency──▶ MEETING_DISCUSS ──discussTime(0이
   - 방 이름은 소품·미션 지점·벤트·바닥 소품과 겹치지 않는 첫 칸에 새긴다(`placeRoomLabels`).
   - 토큰 `--map-wall-top(-edge)`·`--map-wall-face(-hi/-lo)`·`--map-wall-base`·`--map-wall-seam`·`--map-prop-top`·`--map-prop-front`.
 
+### 10.2 — 체험 모드 · 방 잡음 · 내 발소리
+- **체험 모드** (혼자 바로 해 보기 — 버전마다 사람을 모으지 않고 확인용): 첫 화면 [방 만들기] 아래 작은 글씨 링크 "혼자 체험하기"(닉네임이 비어 있으면 '체험') → `createPractice` → **대기실 없이** 곧바로 카운트다운(ROLE_REVEAL) → PLAYING, 처음엔 시민(구성표 `DISTRIBUTION_TABLE.citizen.filler`).
+  - 서버(`server/practice.js` + `lobby.createPractice`): 방 `practice: true`(+잠김) — `listOpenRooms`에 없고 `joinRoom`은 "방 없음". 특수 직업·연인 0. 봇(`더미 1~7`)은 `room.players`에 `bot:true` + `offlineClient`(유예 타이머 없음), Game 플레이어 `bot:true, connected:false` — **연결 끊긴 사람과 똑같이** 멈춰 있고 킬·신고 대상, 회의에선 기권, 미션 없음(`assignMissions`가 건너뜀). Game 옵션 `practice`(봇 자리 배치기)·`fixedRoles`(정해진 배정). 라운드 시작마다 `placeAtSpawns` 다음 `game.practice.place`: 나는 스폰 원 위쪽, 반대편 봇 1명은 정확히 맞은편, 나머지는 식당·의무실·엔진실·전력실·함교·화물칸 가운데 빈 칸(소품·미션 지점·벤트와 1.8타일 이상).
+  - 승패 없음: `checkGameEnd`는 `game.practice`면 null, `endGame`은 `'debug'`만(산소 시간 초과도 위기만 끝남). 시체 신고·긴급 회의·투표·추방은 실제와 같다(혼자라 건너뛰기 1/1·투표 한 번이면 결과).
+  - `practiceRole{roleId}`(PLAYING, 등록된 직업만): 미션 세션 취소·배 속 해제·벤트 밖·직업 상태/횟수/해금 초기화, 능력 쿨타임 0(바로 써 보게), `onAssigned`, 미션 다시 배정(진짜/가짜는 직업 속성), **죽어 있었으면 되살려 스폰 자리로**. → 본인에게 `roleReveal{…, replay:'role'}` + roomState.
+  - `practiceReset{}`(PLAYING): 봇 전부 되살림(배 속·감염·표식 해제) + 시체 정리 + 제자리, **나는 그대로**(위치·직업·생사). → `roleReveal{…, replay:'reset'}`.
+  - 나가기·[대기실로 돌아가기]·사람이 다 나가거나 유예 만료 = 방 정리(봇만 남으면 지움). 계정 기록 없음.
+  - 클라(`client/js/practice.js`): 게임 화면 왼쪽 위 미션 목록 아래 작은 줄(흐리게, 올리면 또렷) [체험] [직업] [봇 리셋] [나가기]. [직업] → 아래로 팀별 직업 목록(`/api/roles`, 아이콘 + 팀 색, 지금 직업 표시). `replay`가 오면 게임 화면은 그대로 두고 직업 공개 카드를 게임 위에 다시(`roleReveal.playOverlay`): 직업 바꿈 = 옅은 막 위로 카드가 옆에서 쓱 들어왔다 빠짐(2.6초), 봇 리셋 = 화면이 어두운 채 카드만 → 빠지면서 다시 밝아짐. 카운트다운 문구는 "체험 모드 · 더미 N명과 함께 시민으로 시작해요". 시스템 코드는 직업 ID로 분기하지 않는다(방 플래그만).
+  - `.hud-tl`은 조이스틱 영역보다 위(z-index 2) — 폰에서 미션 목록·체험 버튼을 누를 수 있게.
+- **방 잡음** (`client/js/ambience.js`, 표시·판정과 무관한 분위기): 내가 있는 방(`roomAt`)마다 아주 작은 바닥 소리를 교차 페이드(0.9초) — 전력실 낮은 험 + 3.5~9초마다 "지직"(불규칙한 전기 튐 4~9번 + 떨어지는 짧은 윙), 엔진실 웅웅 흔들림, 원자로 맥동, 산소 생성실 쉭, 통신실 가끔 신호음, 의무실 가끔 모니터 삐, 식당 냉장고 험, 연료·화물 낮은 울림, 그 밖·복도는 환기 바람. PLAYING이고 회의가 아닐 때만, 음소거·마스터·효과음 볼륨·탭 숨김을 따른다. 내 위치로만 정하므로 정보 누설 없음.
+- **내 발소리**: 살아 있고 걸을 때만 290ms마다 — 방은 `foot`(낮은 쿵 + 신발 끌림, 걸음마다 높이·세기 조금씩 다름), 복도는 `footMetal`(+ 철망 울림). 내 예측 이동(`world.moving`)으로만 울리고 다른 사람 움직임으로는 절대 울리지 않는다. 유령은 소리 없음.
+
 ## 4. 맵 편집 / 추가
 - 맵 데이터는 **타일 단위**, 물리는 px(1타일 = `WORLD.TILE` 32px). 타일 코드: `0` 우주(빈칸) `1` 벽 `2` 방 바닥 `3` 복도 `4` 소품. 이동은 2·3만 가능, 시야는 0·1만 막는다(소품 너머는 보임).
 - 방 고치기: `server/map/shipLayout.js`에서 `rooms[].rect/cut/pillars/props/stations`, `corridors`를 고친다(파일 머리 주석 참고) → `npm run validate-map`.
@@ -442,6 +457,7 @@ citizen: { filler: 'citizen', special: [{ roleId: 'police', minPlayers: 6 }] },
 - [x] **9단계 — 결과 화면·계정**: 결과 = 승리한 사람 줄 세우기(유령은 유령) + "(팀) 승리", 선택 구글 로그인(JWKS 직접 검증·계정 토큰), 통계(총 플레이·진영별 승리), 레벨·경험치, 도전과제 4개(위에서 내려오는 카드)·칭호 장착(대기실·프로필에만)
 - [x] **10단계 — 시각 업그레이드**: 오프닝 연출·로딩 화면·첫 화면 메뉴(도감·설정·새 소식·서버 상태·캐릭터 미리보기·주사위 닉네임)·대기실(빈 자리·준비 막대·큰 캐릭터)·카운트다운/직업 공개 연출, 맵 방마다 벽 생활 소품·바닥 소품
 - [x] **10.1 — 로고·3/4 시점 맵**: MAFIA 11 철판 글자 로고(Canvas 직접 설계·두께·리벳·표시등, 오프닝 등장 연출), 벽 정면·윗면·접지 그림자·바닥 베벨, 소품·스테이션·바닥 소품·문 3/4 입체(발자국 안), 벽면 안개 처리, 방 이름 자동 배치, clientPerf 오프닝 건너뛰기
+- [x] **10.2 — 체험 모드·방 잡음·발소리**: 첫 화면 "혼자 체험하기" → 대기실 없이 카운트다운 → 시민, 가만히 있는 더미 봇(반대편 + 방 6곳, 킬·신고·회의 가능), 승패 없음, 직업 바꾸기(게임 위 직업 공개 슬라이드)·봇 리셋(어두워졌다 밝아짐), 방마다 옅은 잡음(전력실 지직 등), 내 발소리(방/복도 재질), 폰에서 왼쪽 위 HUD 터치 수정
 - [x] **8.1 — 아옵 판정·능력 버튼**: 배 속 사람을 소화 전까지 산 사람으로 집계(마피아는 소화시키거나 아옵을 잡고 나온 사람까지), 능력 버튼 = KILL 글자 / 권총·금색 권총 + 작은 KILL / 아이콘, 횟수 xN, 스파이 킬 이름 골드건, 휘슬 화살 다시 그림·팝업 문구 줄임
 
 ### 문서

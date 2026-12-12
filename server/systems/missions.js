@@ -60,7 +60,7 @@ export function assignMissions(game) {
     p.missions = [];
     p.missionSession = null;
     p.missionStarts = [];
-    if (!kind) continue;
+    if (!kind || p.bot) continue; // 체험 모드 봇은 미션 없음
     const extra = game.getRoleOf(p)?.extraMissions ?? 0; // 직업 속성: 미션을 더 받는다(스파이)
     for (const missionId of pickMissions(count + extra, rand)) {
       p.missions.push({ missionId, stepIndex: 0, doneSteps: 0, fake: kind === 'fake' });

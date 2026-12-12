@@ -68,6 +68,7 @@ function showCard(ctx) {
 }
 
 export function enter(ctx) {
+  closeOverlay();
   clearTimers();
   show($('reveal-card'), false);
   $('reveal-edge').className = 'reveal-edge';
@@ -78,7 +79,8 @@ export function enter(ctx) {
   // 승무원 실루엣 줄 + "승무원 N명 · 마피아 M명"
   const players = ctx.state.room?.players ?? [];
   const mafia = resolveMafiaCount(players.length, ctx.state.settings?.mafiaCount ?? 0);
-  $('count-sub').textContent = `승무원 ${players.length}명 중 마피아 ${mafia}명`;
+  $('count-sub').textContent = ctx.state.room?.practice ? `체험 모드 · 더미 ${players.length - 1}명과 함께 시민으로 시작해요`
+    : `승무원 ${players.length}명 중 마피아 ${mafia}명`;
   const size = Math.round(Math.min(44, Math.max(28, window.innerHeight / 18)));
   $('count-lineup').replaceChildren(...players.map((p, i) => { const c = characterCanvas(p.color, size); c.style.animationDelay = `${i * 70}ms`; return c; }));
   const countdownMs = ctx.state.phaseInfo?.data?.countdownMs ?? TIMING.ROLE_REVEAL_COUNTDOWN_MS;
@@ -93,4 +95,38 @@ export function enter(ctx) {
 
 export function leave() {
   clearTimers();
+}
+
+/* ───── 체험 모드: 게임 화면 위에서 직업 공개만 다시 ─────
+ * 'role'  : 맵이 보이는 채로(옅은 막) 직업 카드가 옆에서 쓱 들어왔다가 빠진다
+ * 'reset' : 화면이 어두워진 채 카드만 → 빠지면서 화면이 다시 밝아진다(그사이 봇이 되살아나 있다) */
+let overlayTimers = [];
+export function playOverlay(ctx, mode) {
+  overlayTimers.forEach(clearTimeout);
+  overlayTimers = [];
+  cancelAnimationFrame(heroRaf);
+  const node = $('screen-reveal');
+  node.classList.remove('is-out', 'is-bright', 'mode-role', 'mode-reset');
+  node.classList.add('is-overlay', `mode-${mode}`);
+  $('reveal-edge').className = 'reveal-edge';
+  show($('reveal-count'), false);
+  const inner = node.querySelector('.reveal-inner');
+  inner.style.animation = 'none'; void inner.offsetWidth; inner.style.animation = ''; // 연달아 눌러도 처음부터
+  show(node, true);
+  showCard(ctx);
+  const still = reducedMotion();
+  const hold = mode === 'reset' ? 2200 : 2600;
+  overlayTimers.push(setTimeout(() => { node.classList.add('is-out'); if (mode === 'reset') node.classList.add('is-bright'); }, hold));
+  overlayTimers.push(setTimeout(() => closeOverlay(), hold + (still ? 0 : mode === 'reset' ? 720 : 380)));
+}
+
+export function closeOverlay() {
+  overlayTimers.forEach(clearTimeout);
+  overlayTimers = [];
+  const node = $('screen-reveal');
+  if (!node.classList.contains('is-overlay')) return;
+  cancelAnimationFrame(heroRaf);
+  heroRaf = 0;
+  node.classList.remove('is-overlay', 'is-out', 'is-bright', 'mode-role', 'mode-reset');
+  show(node, false);
 }

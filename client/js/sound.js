@@ -147,7 +147,19 @@ const SOUNDS = {
   ability: (a) => { noise(a, { dur: 0.12, v: 0.2, freq: 3500, sweep: 800, q: 1 }); },
   press: (a) => { tone(a, { f0: 180, dur: 0.08, type: 'square', v: 0.12 }); noise(a, { dur: 0.05, v: 0.12, freq: 2500 }); },
   prompt: (a) => tone(a, { f0: 1200, dur: 0.05, type: 'sine', v: 0.04 }),
-  foot: (a) => noise(a, { dur: 0.05, v: 0.05 + Math.random() * 0.02, freq: 240 + Math.random() * 120, q: 1.2, type: 'lowpass' }),
+  // 내 발소리(나에게만): 바닥에 닿는 낮은 쿵 + 신발 끌림. 걸음마다 높이·세기가 조금씩 다르다
+  foot: (a) => {
+    const k = 0.85 + Math.random() * 0.3;
+    tone(a, { f0: 105 * k, f1: 52, dur: 0.075, type: 'sine', v: 0.1 * k });
+    noise(a, { dur: 0.06, v: 0.07 + Math.random() * 0.03, freq: 380 + Math.random() * 160, q: 0.9, type: 'lowpass' });
+  },
+  // 복도(철망 바닥): 쿵 + 금속 철망이 살짝 울리는 소리
+  footMetal: (a) => {
+    const k = 0.85 + Math.random() * 0.3;
+    tone(a, { f0: 120 * k, f1: 60, dur: 0.07, type: 'sine', v: 0.09 * k });
+    noise(a, { dur: 0.05, v: 0.06, freq: 520, q: 0.9, type: 'lowpass' });
+    noise(a, { dur: 0.09, v: 0.022 + Math.random() * 0.012, freq: 2300 + Math.random() * 700, q: 5, type: 'bandpass', at: 0.004 });
+  },
   send: (a) => tone(a, { f0: 600, f1: 900, dur: 0.06, type: 'sine', v: 0.08 }),
   ready: (a) => { tone(a, { f0: 660, dur: 0.07, type: 'triangle', v: 0.12 }); tone(a, { f0: 990, dur: 0.1, type: 'triangle', v: 0.12, at: 0.08 }); },
   reveal: (a) => { tone(a, { f0: 110, f1: 55, dur: 1.2, type: 'sine', v: 0.3 }); noise(a, { dur: 0.9, v: 0.12, freq: 200, sweep: 3000, q: 0.8 }); },

@@ -79,6 +79,14 @@ export function init(ctx) {
     if (name) ctx.send(C2S.CREATE_ROOM, { name, token: ctx.token(), account: ctx.account() });
   });
 
+  // 체험 모드: 대기실 없이 바로 시작(혼자 + 가만히 있는 봇). 닉네임이 비어 있어도 된다
+  $('btn-practice').addEventListener('click', () => {
+    const raw = $('name-input').value.trim();
+    const name = len(raw) >= LIMITS.NAME_MIN && len(raw) <= LIMITS.NAME_MAX ? raw : '체험';
+    setError('name', '');
+    ctx.send(C2S.CREATE_PRACTICE, { name, token: ctx.token(), account: ctx.account() });
+  });
+
   setupCodeBoxes();
   $('btn-join').addEventListener('click', () => {
     const name = readName();
