@@ -105,6 +105,7 @@
   --wire-4: #5E9A5A;
   --wire-5: #A47BC9;
   --wire-6: #E8E4D8;
+  --wire-copper: #C98B4F; /* 벗겨진 전선 끝(구리 가닥) */
   --map-crate: #C98A3E; /* 상자: 주황 · 파랑 · 초록 */
   --map-crate-edge: #E3A85E;
   --map-crate-blue: #4A7FB5;

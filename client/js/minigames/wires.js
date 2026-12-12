@@ -1,4 +1,5 @@
-// wires — 왼쪽(순서 고정) 단자를 같은 색·기호의 오른쪽(섞인 순서) 단자로 끌어서 잇는다.
+// wires — 양쪽 벽에서 끊어져 나온 전선(피복 + 벗겨진 구리 끝)을 같은 색끼리 끌어서 잇는다. 왼쪽은 순서 고정, 오른쪽은 섞임.
+// 색약 대비로 전선이 나오는 단자 머리에 작은 기호를 새긴다(잇는 대상은 전선 끝).
 // 맞으면 선이 남고, 틀리면 선이 사라진다. 다 이으면 { pairs: [[왼쪽, 오른쪽], ...] }.
 // 끌기 대신 탭-탭(왼쪽 누르고 → 오른쪽 누르기)도 된다. ★ 좌표는 orientation.js(toLocalPoint/localRect)를 거친다.
 import { toLocalPoint, localRect } from '../orientation.js';
@@ -16,13 +17,26 @@ const SYMBOLS = [
 ];
 const wireColor = (i) => `var(--wire-${(i % SYMBOLS.length) + 1})`;
 
+// 끊어진 전선 하나(왼쪽 기준, 오른쪽은 CSS로 좌우 반전): 단자 머리(기호) → 피복 전선(살짝 처짐) → 잘린 피복 테 → 구리 가닥
+// 전선 끝(피복이 끝나는 곳)은 폭의 STRIP 비율만큼 안쪽 — 이은 선이 구리 가닥을 덮어 맞물려 보이게
+const STUB_W = 72, STUB_H = 44, STRIP = 18 / STUB_W;
+const stubSvg = (colorIdx) => `<svg viewBox="0 0 ${STUB_W} ${STUB_H}" aria-hidden="true">
+  <rect class="mg-stub-head" x="1" y="11" width="16" height="22" rx="3"/>
+  <g class="mg-stub-sym" transform="translate(4 17) scale(0.42)">${SYMBOLS[colorIdx % SYMBOLS.length]}</g>
+  <path class="mg-stub-shadow" d="M17 22 C30 22 40 25 54 23"/>
+  <path class="mg-stub-cable" d="M17 22 C30 22 40 25 54 23"/>
+  <path class="mg-stub-shine" d="M18 20.2 C30 20.2 40 23.2 53 21.2"/>
+  <rect class="mg-stub-cut" x="52" y="18" width="3.5" height="10" rx="1"/>
+  <g class="mg-stub-copper"><path d="M55 21.4 L70 19"/><path d="M55 23 L71 23.4"/><path d="M55 24.6 L69 27.2"/><path d="M55 22.2 L66 21"/></g>
+</svg>`;
+
 function port(colorIdx, side) {
   const b = document.createElement('button');
   b.type = 'button';
   b.className = `mg-port mg-port-${side}`;
   b.style.setProperty('--wire', wireColor(colorIdx));
-  b.setAttribute('aria-label', `${side === 'l' ? '왼쪽' : '오른쪽'} 단자 ${colorIdx + 1}`);
-  b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round">${SYMBOLS[colorIdx % SYMBOLS.length]}</svg>`;
+  b.setAttribute('aria-label', `${side === 'l' ? '왼쪽' : '오른쪽'} 전선 ${colorIdx + 1}`);
+  b.innerHTML = stubSvg(colorIdx);
   return b;
 }
 
@@ -44,17 +58,28 @@ function wireBoard(container, n, right, onDone) {
     let drag = null; // { i, pointerId, x, y, moved }
     let selected = null; // 탭-탭 모드에서 고른 왼쪽 단자
     let sent = false;
+    // 전선 끝 = 피복이 끝나는 자리(구리 가닥 시작). 이은 선이 거기서 시작해 구리를 덮는다
     const center = (elx, side) => {
       const b = localRect(board), r = localRect(elx);
-      return { x: (side === 'l' ? r.x + r.w : r.x) - b.x, y: r.y + r.h / 2 - b.y };
+      const inset = r.w * STRIP;
+      return { x: (side === 'l' ? r.x + r.w - inset : r.x + inset) - b.x, y: r.y + r.h / 2 - b.y };
     };
+    // 이은 전선: 어두운 테두리 + 색 피복 + 윗면 광택, 거리에 따라 살짝 처진다
     const line = (a, c, color, cls = '') => {
-      const l = document.createElementNS(NS, 'line');
-      l.setAttribute('x1', a.x); l.setAttribute('y1', a.y); l.setAttribute('x2', c.x); l.setAttribute('y2', c.y);
-      l.setAttribute('class', `mg-wire ${cls}`);
-      l.style.stroke = color;
-      svg.append(l);
-      return l;
+      const g = document.createElementNS(NS, 'g');
+      g.setAttribute('class', `mg-wire ${cls}`);
+      g.style.setProperty('--wire', color);
+      const sag = Math.min(14, Math.hypot(c.x - a.x, c.y - a.y) * 0.08);
+      const dx = (c.x - a.x) * 0.35;
+      const d = `M${a.x} ${a.y} C${a.x + dx} ${a.y + sag} ${c.x - dx} ${c.y + sag} ${c.x} ${c.y}`;
+      for (const k of ['edge', 'core', 'shine']) {
+        const p = document.createElementNS(NS, 'path');
+        p.setAttribute('d', d);
+        p.setAttribute('class', `mg-wire-${k}`);
+        g.append(p);
+      }
+      svg.append(g);
+      return g;
     };
     const redraw = () => {
       const b = localRect(board);

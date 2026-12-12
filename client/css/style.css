@@ -389,28 +389,40 @@ kbd { font-family: inherit; font-size: 0.9em; font-weight: var(--fw-semi); color
 .mg-hold-btn:disabled { opacity: 0.6; }
 
 /* wires */
-.mg-wires { position: relative; display: grid; grid-template-columns: auto 1fr auto; width: min(100%, max(260px, calc(var(--u) * 52))); touch-action: none; user-select: none; -webkit-user-select: none; }
+.mg-wires { position: relative; display: grid; grid-template-columns: auto 1fr auto; width: min(100%, max(296px, calc(var(--u) * 52 + 36px))); touch-action: none; user-select: none; -webkit-user-select: none; }
 .mg-wires-col { display: flex; flex-direction: column; gap: var(--s2); z-index: 1; }
 .mg-wires-col:first-child { grid-column: 1; }
 .mg-wires-col:last-child { grid-column: 3; }
 .mg-wires-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.mg-wire { stroke-width: 6; stroke-linecap: round; }
+.mg-wire { fill: none; stroke-linecap: round; }
+.mg-wire-edge { stroke: var(--bg-0); stroke-width: 10; stroke-linecap: butt; }
+.mg-wire-core { stroke: var(--wire); stroke-width: 7; }
+.mg-wire-shine { stroke: var(--text-1); stroke-width: 1.5; opacity: 0.28; transform: translateY(-1.8px); }
 .mg-wire.is-drag { opacity: 0.85; }
-.mg-wire.is-wrong { stroke-dasharray: 4 6; opacity: 0.7; }
-.mg-port { --wire: var(--text-2); width: 48px; height: 44px; display: grid; place-items: center; padding: 0; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--sheen), var(--bg-0); color: var(--wire); cursor: pointer; touch-action: none; }
-.mg-port svg { width: 22px; height: 22px; }
-.mg-port-l { border-right: 1px solid var(--wire); padding-right: 3px; box-shadow: inset -3px 0 0 color-mix(in srgb, var(--wire) 55%, transparent), var(--gloss); }
-.mg-port-r { border-left: 1px solid var(--wire); padding-left: 3px; box-shadow: inset 3px 0 0 color-mix(in srgb, var(--wire) 55%, transparent), var(--gloss); }
-.mg-port.is-selected { border-color: var(--wire); background: var(--sheen), linear-gradient(color-mix(in srgb, var(--wire) 16%, transparent), color-mix(in srgb, var(--wire) 16%, transparent)), var(--bg-2); }
-.mg-port.is-done { background: var(--bg-2); opacity: 0.75; }
+.mg-wire.is-wrong .mg-wire-core { stroke-dasharray: 5 7; }
+.mg-wire.is-wrong { opacity: 0.7; }
+/* 끊어진 전선 한 가닥 = 버튼. 상자 없이 전선만 보이고, 고르면 바닥이 옅게 밝아진다 */
+.mg-port { --wire: var(--text-2); width: 72px; height: 44px; display: block; padding: 0; border: 1px solid transparent; border-radius: var(--radius); background: transparent; cursor: pointer; touch-action: none; }
+.mg-port svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.mg-port-r svg { transform: scaleX(-1); }
+.mg-stub-head { fill: var(--bg-2); stroke: var(--line-strong); stroke-width: 1; }
+.mg-stub-sym { fill: var(--wire); stroke: var(--wire); stroke-width: 1.5; stroke-linejoin: round; }
+.mg-stub-shadow { fill: none; stroke: var(--bg-0); stroke-width: 10; stroke-linecap: round; }
+.mg-stub-cable { fill: none; stroke: var(--wire); stroke-width: 7; stroke-linecap: butt; }
+.mg-stub-shine { fill: none; stroke: var(--text-1); stroke-width: 1.5; stroke-linecap: round; opacity: 0.28; }
+.mg-stub-cut { fill: color-mix(in srgb, var(--wire) 60%, var(--bg-0)); }
+.mg-stub-copper path { fill: none; stroke: var(--wire-copper); stroke-width: 1.6; stroke-linecap: round; }
+.mg-port.is-selected { border-color: color-mix(in srgb, var(--wire) 55%, transparent); background: linear-gradient(color-mix(in srgb, var(--wire) 14%, transparent), color-mix(in srgb, var(--wire) 14%, transparent)); }
+.mg-port.is-done .mg-stub-copper { opacity: 0; }
+.mg-port.is-done .mg-stub-head { stroke: var(--ok-line); }
 .mg-port.is-wrong { border-color: var(--mafia-line); }
 
 /* code */
 @keyframes shake { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
 /* 배선판 여러 개(전력 복구): 나란히 */
 .mg-wires-row { display: flex; gap: var(--s4); justify-content: center; width: 100%; }
-.mg-wires-row.is-multi .mg-wires { width: min(50%, max(200px, calc(var(--u) * 36))); padding: var(--s2); border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--sheen), var(--bg-0); box-shadow: var(--gloss); }
-.mg-wires-row.is-multi .mg-port { width: 40px; height: 38px; }
+.mg-wires-row.is-multi .mg-wires { width: min(50%, max(228px, calc(var(--u) * 36 + 28px))); padding: var(--s2); border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--sheen), var(--bg-0); box-shadow: var(--gloss); }
+.mg-wires-row.is-multi .mg-port { width: 58px; height: 38px; }
 .mg-wires-row.is-multi .mg-wires-col { gap: var(--s1); }
 .mg-wires.is-complete { opacity: 0.7; }
 
@@ -624,9 +636,11 @@ kbd { font-family: inherit; font-size: 0.9em; font-weight: var(--fw-semi); color
 .mc-item.is-old { opacity: 0.6; }
 .meeting-hint { flex: 1; color: var(--text-2); font-size: var(--fs-14); }
 .meeting-result { position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s3); background: radial-gradient(1px 1px at 12% 22%, var(--map-star), transparent), radial-gradient(1px 1px at 68% 14%, var(--map-star), transparent), radial-gradient(1.5px 1.5px at 84% 64%, var(--map-star), transparent), radial-gradient(1px 1px at 32% 78%, var(--map-star), transparent), radial-gradient(1px 1px at 48% 40%, var(--map-star), transparent), radial-gradient(1.5px 1.5px at 22% 56%, var(--map-star), transparent), radial-gradient(1px 1px at 92% 30%, var(--map-star), transparent), var(--void); overflow: hidden; animation: fade 420ms ease-out; }
-.eject-stage { position: relative; width: 100%; height: calc(var(--u) * 22); min-height: 96px; }
-.eject-body { position: absolute; top: 50%; left: 0; animation: eject-fly 3.2s cubic-bezier(.3,.1,.5,1) forwards; }
-@keyframes eject-fly { from { transform: translate(-90px, -50%) rotate(0deg); } to { transform: translate(calc(100vw + 90px), -50%) rotate(720deg); } }
+.eject-stage { position: relative; width: 100%; height: calc(var(--u) * 22); min-height: 96px; overflow: hidden; }
+/* 추방: 왼쪽 밖에서 들어와 같은 속도로 오른쪽 밖까지 쭉 — 멈추지 않고 무대 밖으로 사라진다.
+   거리는 화면(vw)이 아니라 무대 폭(%) 기준 — 강제 회전 화면에서 vw가 세로 폭이라 중간에 멈추던 문제 */
+.eject-body { position: absolute; top: 50%; left: -100px; transform: translateY(-50%); animation: eject-fly 3.4s linear forwards; }
+@keyframes eject-fly { from { left: -100px; transform: translateY(-50%) rotate(0deg); } to { left: calc(100% + 100px); transform: translateY(-50%) rotate(900deg); } }
 .eject-title { font-size: var(--fs-28); font-weight: var(--fw-bold); text-align: center; padding: 0 var(--s4); min-height: 1.45em; }
 .eject-sub { font-size: var(--fs-20); font-weight: var(--fw-regular); color: var(--text-2); text-align: center; padding: 0 var(--s4); min-height: 1.45em; }
 /* 타자 연출: 아직 안 친 글자는 자리만 차지한다(가운데 정렬이 흔들리지 않게) */
