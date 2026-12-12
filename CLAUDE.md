@@ -32,6 +32,7 @@ docker build -t mafia11 . && docker run -p 3000:3000 mafia11   # Node 22 alpine 
 # 환경변수: .env.example (PORT, NODE_ENV, ALLOWED_ORIGINS, STATS_TOKEN, MAX_ROOMS, MAX_CONN_PER_IP, MAFIA_TIME_SCALE, TRUST_PROXY, GOOGLE_CLIENT_ID, DATA_DIR, MAFIA_DEV_LOGIN)
 MAFIA_DEV_LOGIN=1 npm start   # 개발 전용: 첫 화면에 "개발용 로그인"(구글 없이 이름으로) — 통계·결과 화면 확인용
 ```
+- **대화 언어:** 최종 답변뿐 아니라 작업 중간에 쓰는 진행 메모(도구 실행 사이의 한두 줄)도 전부 한국어로 쓴다.
 - **작업 방식(사용자 승인):** 작업이 끝나고 `npm test`·`npm run validate-map`·화면 확인을 통과하면 `main`에 합쳐 push까지 한다(Render가 main을 자동 배포). 테스트가 실패하거나 찜찜한 점이 있으면 합치지 말고 먼저 보고한다.
 - 기술 스택(변경 금지): Node.js + Express + `ws` / 순수 HTML·CSS·JS(ES modules) + Canvas. 프레임워크·번들러·빌드 단계와 에셋 파일은 쓰지 않는다.
 - 단일 프로세스, DB 없이 메모리에만 저장한다(게임 상태). 예외: 선택 기능인 계정 기록(전적·레벨·도전과제)만 `DATA_DIR/accounts.json` 파일 하나에 쓴다(9단계). 정적 파일은 서버가 서빙한다(`/` → `client/`, `/shared` → `shared/`). WebSocket 경로는 `/ws`.
