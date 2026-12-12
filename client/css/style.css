@@ -395,8 +395,8 @@ kbd { font-family: inherit; font-size: 0.9em; font-weight: var(--fw-semi); color
 .mg-wires-col:last-child { grid-column: 3; }
 .mg-wires-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .mg-wire { fill: none; stroke-linecap: round; }
-.mg-wire-edge { stroke: var(--bg-0); stroke-width: 10; stroke-linecap: butt; }
-.mg-wire-core { stroke: var(--wire); stroke-width: 7; }
+.mg-wire-edge { stroke: var(--bg-0); stroke-width: 11; stroke-linecap: butt; }
+.mg-wire-core { stroke: var(--wire); stroke-width: 8; }
 .mg-wire-shine { stroke: var(--text-1); stroke-width: 1.5; opacity: 0.28; transform: translateY(-1.8px); }
 .mg-wire.is-drag { opacity: 0.85; }
 .mg-wire.is-wrong .mg-wire-core { stroke-dasharray: 5 7; }
@@ -406,9 +406,8 @@ kbd { font-family: inherit; font-size: 0.9em; font-weight: var(--fw-semi); color
 .mg-port svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .mg-port-r svg { transform: scaleX(-1); }
 .mg-stub-head { fill: var(--bg-2); stroke: var(--line-strong); stroke-width: 1; }
-.mg-stub-sym { fill: var(--wire); stroke: var(--wire); stroke-width: 1.5; stroke-linejoin: round; }
-.mg-stub-shadow { fill: none; stroke: var(--bg-0); stroke-width: 10; stroke-linecap: round; }
-.mg-stub-cable { fill: none; stroke: var(--wire); stroke-width: 7; stroke-linecap: butt; }
+.mg-stub-shadow { fill: none; stroke: var(--bg-0); stroke-width: 11; stroke-linecap: butt; }
+.mg-stub-cable { fill: none; stroke: var(--wire); stroke-width: 8; stroke-linecap: butt; }
 .mg-stub-shine { fill: none; stroke: var(--text-1); stroke-width: 1.5; stroke-linecap: round; opacity: 0.28; }
 .mg-stub-cut { fill: color-mix(in srgb, var(--wire) 60%, var(--bg-0)); }
 .mg-stub-copper path { fill: none; stroke: var(--wire-copper); stroke-width: 1.6; stroke-linecap: round; }

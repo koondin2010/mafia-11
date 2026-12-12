@@ -56,8 +56,10 @@ export function setRoleBadge(role) {
 
 function toggleRolePop(open) {
   const pop = $('role-pop');
-  const next = open ?? pop.classList.contains('hidden');
+  const was = !pop.classList.contains('hidden');
+  const next = open ?? !was;
   show(pop, next);
+  if (was && !next) sfx('unselect');
   $('hud-role').setAttribute('aria-expanded', String(next));
   if (next) { $('hud-role').classList.add('is-seen'); sfx('rolePop'); }
 }

@@ -172,6 +172,32 @@ const SOUNDS = {
   },
   infect: (a) => { [0, 0.07, 0.15].forEach((at, i) => tone(a, { f0: 180 + i * 60, f1: 90, dur: 0.12, type: 'sine', v: 0.14, at })); noise(a, { dur: 0.3, v: 0.12, freq: 500, sweep: 250, q: 3, type: 'lowpass' }); },
   plague: (a) => { tone(a, { f0: 220, f1: 110, dur: 0.8, type: 'sawtooth', v: 0.08 }); tone(a, { f0: 233, f1: 104, dur: 0.8, type: 'sawtooth', v: 0.08 }); noise(a, { dur: 0.6, v: 0.1, freq: 400, q: 2, type: 'lowpass' }); },
+  // ── 게임 시작 ~ 인게임 들어가기 사이 전환 ──
+  // 출발: 선체 전원이 올라가는 낮은 스웰 + 공기 흐름
+  launch: (a) => { tone(a, { f0: 55, f1: 110, dur: 1.1, type: 'sawtooth', v: 0.07, attack: 0.25 }); tone(a, { f0: 110, f1: 220, dur: 0.9, type: 'triangle', v: 0.1, attack: 0.2, at: 0.1 }); noise(a, { dur: 1.0, v: 0.08, freq: 300, sweep: 1800, q: 0.7, type: 'lowpass' }); },
+  // 실루엣이 하나씩 켜질 때 — 순서(opt.i)에 따라 조금씩 높아지는 작은 점등음
+  lineup: (a, o) => tone(a, { f0: 420 + (o?.i ?? 0) * 38, dur: 0.05, type: 'sine', v: 0.06 }),
+  // 카운트다운 숫자: 계기판 삑(마지막은 한 음 높게)
+  count: (a, o) => { const last = o?.last; tone(a, { f0: last ? 988 : 660, dur: last ? 0.16 : 0.1, type: 'square', v: 0.06 }); tone(a, { f0: last ? 494 : 330, dur: 0.12, type: 'triangle', v: 0.08 }); },
+  // 직업 카드가 열릴 때 팀별 짧은 화음(본인 화면에서만 — 이미 받은 정보)
+  stingCrew: (a) => [392, 494, 587, 784].forEach((f, i) => tone(a, { f0: f, dur: 0.5, type: 'triangle', v: 0.1, at: i * 0.05, attack: 0.01 })),
+  stingMafia: (a) => { [98, 117, 139].forEach((f, i) => tone(a, { f0: f, dur: 1.0, type: 'sawtooth', v: 0.07, at: i * 0.06, attack: 0.03 })); tone(a, { f0: 49, dur: 1.2, type: 'sine', v: 0.22 }); },
+  stingNeutral: (a) => [440, 554, 622, 784].forEach((f, i) => tone(a, { f0: f, f1: f * 0.98, dur: 0.45, type: 'sine', v: 0.1, at: i * 0.09 })),
+  mate: (a) => tone(a, { f0: 640, f1: 720, dur: 0.07, type: 'triangle', v: 0.08 }),
+  // 게임 화면으로 들어갈 때: 에어록 쉭 + 철컥
+  enterGame: (a) => { noise(a, { dur: 0.55, v: 0.18, freq: 4000, sweep: 600, q: 0.8 }); tone(a, { f0: 160, f1: 70, dur: 0.16, type: 'square', v: 0.1, at: 0.42 }); noise(a, { dur: 0.06, v: 0.14, freq: 2200, q: 2, at: 0.42 }); },
+  // 방(대기실)에 들어감: 짧은 도킹 철컥
+  dock: (a) => { tone(a, { f0: 240, f1: 120, dur: 0.12, type: 'square', v: 0.08 }); noise(a, { dur: 0.08, v: 0.12, freq: 2600, q: 2, at: 0.02 }); tone(a, { f0: 520, f1: 780, dur: 0.1, type: 'triangle', v: 0.08, at: 0.12 }); },
+  join: (a) => { tone(a, { f0: 520, dur: 0.06, type: 'triangle', v: 0.09 }); tone(a, { f0: 780, dur: 0.08, type: 'triangle', v: 0.09, at: 0.06 }); },
+  leave: (a) => { tone(a, { f0: 700, dur: 0.06, type: 'triangle', v: 0.08 }); tone(a, { f0: 470, dur: 0.09, type: 'triangle', v: 0.08, at: 0.06 }); },
+  // 판이 옆으로 쓱 들어오고/빠짐 (체험 직업 바꾸기·지도·시트)
+  slideIn: (a) => noise(a, { dur: 0.28, v: 0.12, freq: 700, sweep: 3200, q: 0.9 }),
+  slideOut: (a) => noise(a, { dur: 0.24, v: 0.1, freq: 3000, sweep: 600, q: 0.9 }),
+  // 체험 봇 리셋: 불이 꺼졌다가 다시 켜짐
+  powerDown: (a) => { tone(a, { f0: 220, f1: 40, dur: 0.6, type: 'sawtooth', v: 0.07 }); noise(a, { dur: 0.5, v: 0.08, freq: 1200, sweep: 150, q: 1, type: 'lowpass' }); },
+  powerUp: (a) => { tone(a, { f0: 60, f1: 240, dur: 0.5, type: 'sawtooth', v: 0.06 }); [0.32, 0.4].forEach((at) => noise(a, { dur: 0.04, v: 0.12, freq: 3000, q: 3, at })); tone(a, { f0: 880, dur: 0.12, type: 'sine', v: 0.06, at: 0.46 }); },
+  // 결과 무대에 한 명씩 올라설 때
+  stand: (a, o) => tone(a, { f0: 330 + (o?.i ?? 0) * 45, f1: 400 + (o?.i ?? 0) * 45, dur: 0.08, type: 'triangle', v: 0.08 }),
   rolePop: (a) => tone(a, { f0: 880, f1: 1320, dur: 0.08, type: 'triangle', v: 0.1 }),
   win: (a) => [523, 659, 784, 1047, 1319].forEach((f, i) => tone(a, { f0: f, dur: 0.35, type: 'triangle', v: 0.16, at: i * 0.11 })),
   lose: (a) => [392, 349, 311, 262].forEach((f, i) => tone(a, { f0: f, dur: 0.45, type: 'triangle', v: 0.16, at: i * 0.18 })),
@@ -179,7 +205,7 @@ const SOUNDS = {
 
 /**
  * 효과음 재생. 음소거·볼륨 0·같은 소리 60ms 이내·동시 재생 8개 초과면 건너뛴다(audio.js canPlay).
- * @param {{ volume?: number }} [opt] volume 0~1 (기본 1)
+ * @param {{ volume?: number, i?: number, last?: boolean }} [opt] volume 0~1 (기본 1) · i/last = 소리별 변형(순서·마지막)
  */
 export function sfx(name, opt) {
   const fn = SOUNDS[name];
@@ -188,6 +214,6 @@ export function sfx(name, opt) {
   if (!a || a.state !== 'running') return;
   if (!canPlay(name)) return;
   gainMul = Math.max(0, Math.min(1, opt?.volume ?? 1));
-  try { fn(a); } catch { /* 오디오 실패는 게임에 영향 없음 */ }
+  try { fn(a, opt); } catch { /* 오디오 실패는 게임에 영향 없음 */ }
   gainMul = 1;
 }

@@ -5,6 +5,7 @@ import { LIMITS } from '/shared/constants.js';
 import { $, el, show } from './dom.js';
 import { iconSvg } from './icons.js';
 import { teamColor } from './hud.js';
+import { sfx } from './sound.js';
 
 const SEEN_KEY = 'mafia11.helpSeen';
 const TEAM_NAME = { mafia: '마피아팀', citizen: '시민팀', neutral: '중립' };
@@ -127,11 +128,13 @@ function renderPage() {
 export function openHelp(start = 0) {
   page = start;
   renderPage();
+  if ($('help-overlay').classList.contains('hidden')) sfx('slideIn');
   show($('help-overlay'), true);
   try { localStorage.setItem(SEEN_KEY, '1'); } catch { /* 무시 */ }
 }
 
 function closeHelp() {
+  if (!$('help-overlay').classList.contains('hidden')) sfx('slideOut');
   show($('help-overlay'), false);
 }
 

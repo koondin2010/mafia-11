@@ -441,6 +441,7 @@ function toggleMap() {
   const open = ov.classList.contains('hidden');
   setMapMode(open && ctx.state.phase === PHASE.PLAYING && !!ctx.state.role?.canSabotage);
   show(ov, open);
+  sfx(open ? 'slideIn' : 'slideOut');
   fullMap?.invalidate();
   if (open) setMapAlert(false);
 }

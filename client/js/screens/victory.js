@@ -4,6 +4,7 @@ import { $, el, show } from '../dom.js';
 import { iconSvg } from '../icons.js';
 import { colorHex, drawCharacterPose } from '../render/character.js';
 import { reducedMotion } from '../audio.js';
+import { sfx } from '../sound.js';
 
 const WINNER_TEXT = { mafia: '마피아 승리', citizen: '시민 승리', neutral: '중립 승리', lovers: '연인 승리' };
 const WINNER_COLOR = { mafia: 'var(--mafia)', citizen: 'var(--crew)', neutral: 'var(--neutral)', lovers: 'var(--lover)' };
@@ -70,6 +71,8 @@ function buildStage(winners, you) {
   floor.style.width = `${Math.min(stage.clientWidth - 8, span + size * 1.2)}px`;
   stage.setAttribute('aria-label', `승리: ${winners.map((p) => p.name).join(', ')}`);
   drawFigs(0);
+  // 한 명씩 무대에 올라서는 입장(90ms 간격)에 맞춰 작은 발판음 — 승패 음악 뒤에 얹힌다
+  winners.forEach((_, i) => standTimers.push(setTimeout(() => sfx('stand', { i: Math.min(i, 10) }), 260 + i * 90)));
   if (!reducedMotion() && figs.some((f) => f.pose === 'ghost')) {
     const loop = (t) => { drawFigs(t / 1000); raf = requestAnimationFrame(loop); };
     raf = requestAnimationFrame(loop);
@@ -84,9 +87,12 @@ function drawFigs(time) {
   }
 }
 
+let standTimers = [];
 function stop() {
   cancelAnimationFrame(raf);
   raf = 0;
+  standTimers.forEach(clearTimeout);
+  standTimers = [];
 }
 
 /* ───── 로그인한 사람: 경험치 · 도전과제 ───── */

@@ -148,11 +148,16 @@ export function onSettings(ctx, msg) {
 
 /* ───── 참가자 / 색상 / 준비 ───── */
 
+let lastRoster = null;
 function renderPlayers(ctx) {
   const { state } = ctx;
   const { room } = state;
   const host = isHost(state);
   $('player-count').textContent = `${room.players.length} / ${room.settings.maxPlayers}`;
+  // 누가 들어오거나 나가면 짧은 소리 (방에 처음 들어온 순간은 도킹 소리가 대신)
+  const ids = room.players.map((p) => p.id).join(',');
+  if (lastRoster && lastRoster.code === room.code && lastRoster.ids !== ids) sfx(room.players.length > lastRoster.n ? 'join' : room.players.length < lastRoster.n ? 'leave' : 'click');
+  lastRoster = { code: room.code, ids, n: room.players.length };
   const ch = Math.round(Math.min(60, Math.max(30, window.innerHeight / 14)));
   const now = performance.now() / 1000;
   const bob = (cv, i) => { cv.classList.add('bob'); cv.style.animationDelay = `${-((now + i * 0.41) % 2.4).toFixed(2)}s`; return cv; };

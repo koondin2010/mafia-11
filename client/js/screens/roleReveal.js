@@ -6,6 +6,7 @@ import { characterCanvas, drawCharacterPose, colorHex } from '../render/characte
 import { colors } from '../render/palette.js';
 import { canvasDpr } from '../prefs.js';
 import { reducedMotion } from '../audio.js';
+import { sfx } from '../sound.js';
 import { teamColor } from '../hud.js';
 import { iconSvg } from '../icons.js';
 
@@ -44,8 +45,11 @@ function startHero(colorId, team) {
   heroRaf = requestAnimationFrame(frame);
 }
 
-function showCard(ctx) {
+const STING = { mafia: 'stingMafia', neutral: 'stingNeutral' };
+
+function showCard(ctx, { quiet = false } = {}) {
   const { role, teammates } = ctx.state;
+  if (!quiet) { sfx('reveal'); if (role) sfx(STING[role.team] ?? 'stingCrew'); }
   show($('reveal-count'), false);
   show($('reveal-card'), true);
   const me = ctx.state.room?.players.find((p) => p.id === ctx.state.you);
@@ -64,6 +68,8 @@ function showCard(ctx) {
   if (loverCard) loverCard.querySelector('.mate-lover').insertAdjacentHTML('afterbegin', iconSvg('heart'));
   $('reveal-mates').replaceChildren(...teammates.filter((m) => m.id !== lover?.id).map((m) =>
     el('div', { class: 'mate-card' }, characterCanvas(m.color, 32), el('span', {}, m.name), el('small', { class: 'hint' }, '동료'))), ...(loverCard ? [loverCard] : []));
+  // 동료·연인 카드가 붙을 때 하나씩 작은 소리 (화음 뒤에)
+  if (!quiet) $('reveal-mates').childNodes.forEach((_, i) => timers.push(setTimeout(() => sfx('mate'), 520 + i * 120)));
   if (lover) $('reveal-desc').textContent = `${role.description} 그리고 ${lover.name}님과 연인이에요 — 한 명이 죽으면 함께 죽고, 둘 다 마지막 3명 안에 들면 연인 승리.`;
 }
 
@@ -75,7 +81,8 @@ export function enter(ctx) {
   const cd = $('reveal-countdown');
   cd.textContent = '';
   show($('reveal-count'), true);
-  if (ctx.state.phaseInfo?.resumed) { showCard(ctx); return; } // 재접속: 카운트다운 없이 바로 카드
+  if (ctx.state.phaseInfo?.resumed) { showCard(ctx, { quiet: true }); return; } // 재접속: 카운트다운 없이 바로 카드
+  sfx('launch'); // 게임 시작: 선체 전원이 올라가는 소리
   // 승무원 실루엣 줄 + "승무원 N명 · 마피아 M명"
   const players = ctx.state.room?.players ?? [];
   const mafia = resolveMafiaCount(players.length, ctx.state.settings?.mafiaCount ?? 0);
@@ -83,11 +90,13 @@ export function enter(ctx) {
     : `승무원 ${players.length}명 중 마피아 ${mafia}명`;
   const size = Math.round(Math.min(44, Math.max(28, window.innerHeight / 18)));
   $('count-lineup').replaceChildren(...players.map((p, i) => { const c = characterCanvas(p.color, size); c.style.animationDelay = `${i * 70}ms`; return c; }));
+  players.forEach((_, i) => timers.push(setTimeout(() => sfx('lineup', { i }), 120 + i * 70))); // 실루엣이 켜지는 순서대로
   const countdownMs = ctx.state.phaseInfo?.data?.countdownMs ?? TIMING.ROLE_REVEAL_COUNTDOWN_MS;
   const steps = Math.round(countdownMs / 1000);
   const arc = $('count-arc');
   for (let i = 0; i < steps; i++) timers.push(setTimeout(() => {
     cd.textContent = String(steps - i);
+    sfx('count', { last: i === steps - 1 });
     cd.classList.remove('is-tick'); arc.classList.remove('is-tick'); void cd.offsetWidth; cd.classList.add('is-tick'); arc.classList.add('is-tick');
   }, i * 1000));
   timers.push(setTimeout(() => showCard(ctx), countdownMs));
@@ -113,10 +122,13 @@ export function playOverlay(ctx, mode) {
   const inner = node.querySelector('.reveal-inner');
   inner.style.animation = 'none'; void inner.offsetWidth; inner.style.animation = ''; // 연달아 눌러도 처음부터
   show(node, true);
-  showCard(ctx);
+  showCard(ctx, { quiet: true });
+  // 직업 바꿈 = 카드가 쓱 들어오며 팀 화음 / 봇 리셋 = 불이 꺼지는 소리
+  if (mode === 'reset') sfx('powerDown');
+  else { sfx('slideIn'); if (ctx.state.role) sfx(STING[ctx.state.role.team] ?? 'stingCrew'); }
   const still = reducedMotion();
   const hold = mode === 'reset' ? 2200 : 2600;
-  overlayTimers.push(setTimeout(() => { node.classList.add('is-out'); if (mode === 'reset') node.classList.add('is-bright'); }, hold));
+  overlayTimers.push(setTimeout(() => { node.classList.add('is-out'); if (mode === 'reset') { node.classList.add('is-bright'); sfx('powerUp'); } else sfx('slideOut'); }, hold));
   overlayTimers.push(setTimeout(() => closeOverlay(), hold + (still ? 0 : mode === 'reset' ? 720 : 380)));
 }
 

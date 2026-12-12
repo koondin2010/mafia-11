@@ -246,8 +246,9 @@ function openSheet(title, body) {
   $('title-sheet-head').textContent = title;
   $('title-sheet-body').replaceChildren(body);
   show($('title-sheet'), true);
+  sfx('slideIn');
 }
-function closeSheet() { show($('title-sheet'), false); }
+function closeSheet() { if (!$('title-sheet').classList.contains('hidden')) sfx('slideOut'); show($('title-sheet'), false); }
 
 function settingsBody() {
   const slider = (label, key) => {

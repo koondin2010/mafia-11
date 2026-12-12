@@ -1,32 +1,23 @@
 // wires — 양쪽 벽에서 끊어져 나온 전선(피복 + 벗겨진 구리 끝)을 같은 색끼리 끌어서 잇는다. 왼쪽은 순서 고정, 오른쪽은 섞임.
-// 색약 대비로 전선이 나오는 단자 머리에 작은 기호를 새긴다(잇는 대상은 전선 끝).
+// 구분은 전선 색으로만 한다(기호 없음 — 실제 배선처럼).
 // 맞으면 선이 남고, 틀리면 선이 사라진다. 다 이으면 { pairs: [[왼쪽, 오른쪽], ...] }.
 // 끌기 대신 탭-탭(왼쪽 누르고 → 오른쪽 누르기)도 된다. ★ 좌표는 orientation.js(toLocalPoint/localRect)를 거친다.
 import { toLocalPoint, localRect } from '../orientation.js';
 import { sfx } from '../sound.js';
 
 const NS = 'http://www.w3.org/2000/svg';
-// 색약 대비: 색마다 기호가 다르다 (24×24 기준)
-const SYMBOLS = [
-  '<circle cx="12" cy="12" r="6"/>',
-  '<path d="M12 5.5l7 12.5H5z"/>',
-  '<rect x="6" y="6" width="12" height="12"/>',
-  '<path d="M12 4.5l7.5 7.5-7.5 7.5L4.5 12z"/>',
-  '<path d="M12 5v14M5 12h14" stroke-width="3.2"/>',
-  '<path d="M12 4l2.4 5.2 5.6.6-4.2 3.8 1.2 5.5L12 16.3 7 19.1l1.2-5.5L4 9.8l5.6-.6z"/>',
-];
-const wireColor = (i) => `var(--wire-${(i % SYMBOLS.length) + 1})`;
+const WIRE_COUNT = 6; // --wire-1 ~ --wire-6
+const wireColor = (i) => `var(--wire-${(i % WIRE_COUNT) + 1})`;
 
-// 끊어진 전선 하나(왼쪽 기준, 오른쪽은 CSS로 좌우 반전): 단자 머리(기호) → 피복 전선(살짝 처짐) → 잘린 피복 테 → 구리 가닥
+// 끊어진 전선 하나(왼쪽 기준, 오른쪽은 CSS로 좌우 반전): 단자 머리 → 피복 전선(살짝 처짐) → 잘린 피복 테 → 구리 가닥
 // 전선 끝(피복이 끝나는 곳)은 폭의 STRIP 비율만큼 안쪽 — 이은 선이 구리 가닥을 덮어 맞물려 보이게
 const STUB_W = 72, STUB_H = 44, STRIP = 18 / STUB_W;
-const stubSvg = (colorIdx) => `<svg viewBox="0 0 ${STUB_W} ${STUB_H}" aria-hidden="true">
+const stubSvg = () => `<svg viewBox="0 0 ${STUB_W} ${STUB_H}" aria-hidden="true">
   <rect class="mg-stub-head" x="1" y="11" width="16" height="22" rx="3"/>
-  <g class="mg-stub-sym" transform="translate(4 17) scale(0.42)">${SYMBOLS[colorIdx % SYMBOLS.length]}</g>
   <path class="mg-stub-shadow" d="M17 22 C30 22 40 25 54 23"/>
   <path class="mg-stub-cable" d="M17 22 C30 22 40 25 54 23"/>
   <path class="mg-stub-shine" d="M18 20.2 C30 20.2 40 23.2 53 21.2"/>
-  <rect class="mg-stub-cut" x="52" y="18" width="3.5" height="10" rx="1"/>
+  <rect class="mg-stub-cut" x="52" y="17.5" width="3.5" height="11" rx="1"/>
   <g class="mg-stub-copper"><path d="M55 21.4 L70 19"/><path d="M55 23 L71 23.4"/><path d="M55 24.6 L69 27.2"/><path d="M55 22.2 L66 21"/></g>
 </svg>`;
 
@@ -36,7 +27,7 @@ function port(colorIdx, side) {
   b.className = `mg-port mg-port-${side}`;
   b.style.setProperty('--wire', wireColor(colorIdx));
   b.setAttribute('aria-label', `${side === 'l' ? '왼쪽' : '오른쪽'} 전선 ${colorIdx + 1}`);
-  b.innerHTML = stubSvg(colorIdx);
+  b.innerHTML = stubSvg();
   return b;
 }
 

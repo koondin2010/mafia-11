@@ -106,6 +106,11 @@ function screenFor() {
 function route() {
   const next = screenFor();
   if (next !== state.current) {
+    // 화면 전환 소리: 직업 공개 → 게임 = 에어록, 첫 화면 → 대기실 = 도킹 (재접속 복구는 조용히)
+    if (!state.phaseInfo?.resumed) {
+      if (state.current === 'roleReveal' && next === 'game') sfx('enterGame');
+      else if (state.current === 'title' && next === 'room') sfx('dock');
+    }
     SCREENS[state.current]?.leave?.(ctx);
     for (const [name, node] of Object.entries(SCREEN_NODES)) show(node, name === next);
     state.current = next;
@@ -223,7 +228,7 @@ net.on(S2C.ROLE_REVEAL, (m) => {
   state.role = m.role;
   state.teammates = m.teammates;
   state.lover = m.lover ?? null; // 연인: 내 짝 { id, name, color } — 분홍으로 표시
-  sfx('reveal');
+  // 소리는 화면이 낸다: 카운트다운(launch·count) → 카드(reveal + 팀 화음), 체험 다시 보기는 playOverlay
   // 체험 모드: 게임 화면은 그대로, 위에서 직업 공개만 다시 (role = 직업 바꿈, reset = 봇 되살림)
   if (m.replay && state.current === 'game') {
     roleReveal.playOverlay(ctx, m.replay === 'reset' ? 'reset' : 'role');
@@ -385,7 +390,7 @@ $('btn-version-close').addEventListener('click', () => show($('version-bar'), fa
 
 /* ───── 버튼 클릭음 (자기 소리가 따로 있는 버튼은 data-quiet) ───── */
 document.addEventListener('click', (e) => {
-  const b = e.target.closest?.('.btn, .icon-btn, .tab, .seg button, .step, .color-swatch, .toggle input');
+  const b = e.target.closest?.('.btn, .icon-btn, .tab, .seg button, .step, .color-swatch, .toggle input, .menu-tile, .link-btn, .crew-arrow, .room-item, .practice-btn, .practice-role, .mission-list-head, .side-chat-btn');
   if (!b || b.disabled || b.closest('[data-quiet]')) return;
   sfx('click');
 }, true);

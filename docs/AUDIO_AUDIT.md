@@ -45,6 +45,11 @@
 | gulp | 아옵 삼키기 | screens/game.js | 삼킨 아옵·삼켜진 사람 | 없음 |
 | whistle | 휘슬블로어 범인 알림 | screens/meeting.js | 고른 한 명 | 없음 |
 | holdTick, wireGrab/Ok/Bad, switchOn/Off, filterPull | 미니게임 | minigames/*.js | 내 미니게임 | 없음 |
+| launch, lineup, count, enterGame | 게임 시작 전환(카운트다운 → 게임 화면) | screens/roleReveal.js, main.js route | 모두 같은 공개 페이즈·인원 수 | 없음 |
+| reveal, stingCrew/Mafia/Neutral, mate | 내 직업 카드·동료 카드 | screens/roleReveal.js | 본인 직업·동료(이미 받은 roleReveal) | 없음 — 본인 화면에서만 |
+| dock, join, leave | 대기실 입장·인원 변화 | main.js route, screens/room.js | roomState(공개) | 없음 |
+| slideIn/Out, powerDown/Up | 지도·시트·도움말·체험 다시 보기 | game.js, title.js, help.js, roleReveal.js | 내 조작 | 없음 |
+| stand | 결과 무대에 한 명씩 | screens/victory.js | gameOver(공개) | 없음 |
 | step / mission | 미션 단계/완료 | game.js onMissionResult | **내** 미션 결과만(서버가 본인에게만 보냄) | 없음 (남의 미션 완료 소리 없음) |
 | rolePop | 직업 아이콘 팝업 | hud.js | 내 행동 | 없음 |
 | 배경 음악 | 페이즈 | music.js / main.js syncMusic | 공개 페이즈(PLAYING·토론·결과에만, 투표 중 정지) | 없음 |
