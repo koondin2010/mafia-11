@@ -68,7 +68,7 @@ export class Game extends EventEmitter {
     this.log = log;
     this.timeScale = timeScale > 0 ? timeScale : 1;
     this.pendingActions = []; // afterAction으로 예약된 일 (한 동작이 끝난 뒤 실행)
-    // 체험 모드(server/practice.js): 승패 판정 없음 + 라운드마다 봇 자리 배치. fixedRoles = 정해진 직업 배정(Map id→roleId)
+    // 체험 모드(server/practice.js): 라운드마다 봇 자리 배치(승패 판정은 실제와 같다). fixedRoles = 정해진 직업 배정(Map id→roleId)
     this.practice = practice ? practice(this.map, this.grid) : null;
     this.fixedRoles = fixedRoles;
 
@@ -366,19 +366,24 @@ export class Game extends EventEmitter {
     // → 아옵이 누군가를 삼켜도 마피아가 바로 동수 승리하지 않고, 마피아는 소화(회의)시키거나 아옵을 잡고 나온 사람까지 잡아야 한다.
     const alive = list.filter((p) => p.alive);
     const lovers = list.filter((p) => p.loverId);
-    return checkWin({
+    const totalByCamp = countTotalByCamp(list, getRole);
+    // 체험 모드에서 나와 봇이 모두 시민이면 맞설 상대가 처음부터 없다 → "마피아 없음 = 시민 승리"는 쓰지 않고 미션 승리만 남긴다
+    const noOpponents = this.practice && !(totalByCamp.mafia > 0) && !list.some((p) => getRole(p.roleId)?.soloKiller);
+    const win = checkWin({
       aliveByCamp: countAliveByCamp(alive, getRole),
       aliveCount: alive.length,
       soloAlive: alive.filter((p) => isActive(p) && getRole(p.roleId)?.soloKiller).map((p) => ({ id: p.id, name: getRole(p.roleId).name })),
       loverIds: lovers.length === 2 && lovers.every((p) => p.alive) ? lovers.map((p) => p.id) : null,
-      totalByCamp: countTotalByCamp(list, getRole),
+      totalByCamp,
       missionProgress: this.missionProgress(),
       settings: this.settings,
     });
+    if (!noOpponents) return win;
+    const mp = this.missionProgress();
+    return mp && mp.total > 0 && mp.done >= mp.total ? { winner: 'citizen', reason: 'missionsComplete' } : { winner: null, reason: null };
   }
 
   endGame(winner, reason) {
-    if (this.practice && reason !== 'debug') return false; // 체험 모드는 끝나지 않는다(산소 시간 초과 등)
     return this.transition(PHASE.GAME_OVER, { winner, reason });
   }
 

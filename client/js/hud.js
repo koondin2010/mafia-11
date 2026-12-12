@@ -131,7 +131,7 @@ export function initHud({ onMapToggle, onLowSpec, onBack, onDebug }) {
   syncMute();
   mute.addEventListener('click', () => { setPref('muted', !getPref('muted')); syncMute(); });
 
-  $('btn-back').addEventListener('click', onBack);
-  $('btn-back-2').addEventListener('click', onBack);
+  $('btn-back').addEventListener('click', () => onBack('menu'));
+  $('btn-back-2').addEventListener('click', () => onBack('over'));
   for (const b of document.querySelectorAll('[data-debug]')) b.addEventListener('click', () => { show(menu, false); onDebug(b.dataset.debug); });
 }

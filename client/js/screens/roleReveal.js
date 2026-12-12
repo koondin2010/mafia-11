@@ -1,7 +1,6 @@
 // 직업 공개: 카운트다운(숫자 링 + 승무원 실루엣 줄 + "마피아 N명") → 내 캐릭터(팀 색 테두리) + 직업 글 → 가장자리가 팀 색으로 물듦.
 // 마피아는 동료를 가로 카드로 표시. 서버가 PLAYING으로 넘기면 게임 화면으로 전환된다.
 import { TIMING, resolveMafiaCount } from '/shared/constants.js';
-import { SHIP, LOCATIONS } from '/shared/theme.js';
 import { $, el, show } from '../dom.js';
 import { characterCanvas, drawCharacterPose, colorHex } from '../render/character.js';
 import { colors } from '../render/palette.js';
@@ -24,8 +23,10 @@ function startHero(colorId, team) {
     const t = (now - t0) / 1000;
     const dpr = canvasDpr();
     const w = cv.clientWidth, h = cv.clientHeight;
-    if (!w) return;
-    if (cv.width !== Math.round(w * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+    if (!w || !h) { heroRaf = requestAnimationFrame(frame); return; } // 아직 배치 전 — 다음 프레임에
+    // 폭·높이를 둘 다 본다: 폭만 보면 기본 캔버스(300×150)와 폭이 우연히 같을 때 높이가 150으로 남아 늘어져 보인다
+    const pw = Math.round(w * dpr), ph = Math.round(h * dpr);
+    if (cv.width !== pw || cv.height !== ph) { cv.width = pw; cv.height = ph; }
     const g = cv.getContext('2d');
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, w, h);
@@ -64,7 +65,6 @@ function showCard(ctx) {
   $('reveal-mates').replaceChildren(...teammates.filter((m) => m.id !== lover?.id).map((m) =>
     el('div', { class: 'mate-card' }, characterCanvas(m.color, 32), el('span', {}, m.name), el('small', { class: 'hint' }, '동료'))), ...(loverCard ? [loverCard] : []));
   if (lover) $('reveal-desc').textContent = `${role.description} 그리고 ${lover.name}님과 연인이에요 — 한 명이 죽으면 함께 죽고, 둘 다 마지막 3명 안에 들면 연인 승리.`;
-  $('reveal-theme').textContent = `${SHIP.fullName} · 장소 ${LOCATIONS.length}곳`;
 }
 
 export function enter(ctx) {
@@ -79,7 +79,7 @@ export function enter(ctx) {
   // 승무원 실루엣 줄 + "승무원 N명 · 마피아 M명"
   const players = ctx.state.room?.players ?? [];
   const mafia = resolveMafiaCount(players.length, ctx.state.settings?.mafiaCount ?? 0);
-  $('count-sub').textContent = ctx.state.room?.practice ? `체험 모드 · 더미 ${players.length - 1}명과 함께 시민으로 시작해요`
+  $('count-sub').textContent = ctx.state.room?.practice ? `체험 모드 · 더미 ${players.length - 1}명`
     : `승무원 ${players.length}명 중 마피아 ${mafia}명`;
   const size = Math.round(Math.min(44, Math.max(28, window.innerHeight / 18)));
   $('count-lineup').replaceChildren(...players.map((p, i) => { const c = characterCanvas(p.color, size); c.style.animationDelay = `${i * 70}ms`; return c; }));

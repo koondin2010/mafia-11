@@ -52,13 +52,11 @@
       <div class="title-brand">
         <p class="title-over"><span class="title-over-bar" aria-hidden="true"></span>CREW MANIFEST · 4~15명</p>
         <h1 class="logo-title" aria-label="MAFIA 11"><canvas class="logo-art logo-art-title" data-logo aria-hidden="true"></canvas></h1>
-        <p class="title-desc">우주선에 숨어든 침입자를 찾아내는 실시간 마피아 게임</p>
-        <p class="title-meta" id="title-theme"></p>
         <nav class="title-menu" aria-label="메뉴">
-          <button type="button" class="menu-tile" data-action="help"><span data-icon="help"></span><b>게임 방법</b><small>처음이라면</small></button>
-          <button type="button" class="menu-tile" id="btn-roles"><span data-icon="roleCitizen"></span><b>직업 도감</b><small id="roles-count">직업 소개</small></button>
-          <button type="button" class="menu-tile" id="btn-title-settings"><span data-icon="settings"></span><b>설정</b><small>소리 · 화질</small></button>
-          <button type="button" class="menu-tile" id="btn-news"><span data-icon="star"></span><b>새 소식</b><small id="news-latest"></small></button>
+          <button type="button" class="menu-tile" data-action="help"><span data-icon="help"></span><b>게임 방법</b></button>
+          <button type="button" class="menu-tile" id="btn-roles"><span data-icon="roleCitizen"></span><b>직업 도감</b></button>
+          <button type="button" class="menu-tile" id="btn-title-settings"><span data-icon="settings"></span><b>설정</b></button>
+          <button type="button" class="menu-tile" id="btn-news"><span data-icon="star"></span><b>새 소식</b></button>
         </nav>
         <div id="account-box" class="account-box hidden">
           <div id="account-in" class="account-in hidden">
@@ -73,7 +71,7 @@
           <div id="account-out" class="account-out hidden">
             <div id="gsi-btn" class="gsi-btn hidden"></div>
             <button id="btn-dev-login" type="button" class="btn btn-secondary btn-sm hidden" data-icon="user">개발용 로그인</button>
-            <span id="account-hint" class="account-hint">로그인하면 전적이 기록돼요 (선택)</span>
+            <span id="account-hint" class="account-hint"></span>
           </div>
         </div>
         <p class="title-status"><span id="title-status-dot" class="status-dot"></span><span id="title-status">서버에 연결하는 중</span></p>
@@ -96,7 +94,6 @@
               <button type="button" id="btn-dice" class="icon-btn dice-btn" aria-label="무작위 닉네임" title="무작위 닉네임" data-icon="dice"></button>
             </span>
             <span class="field-error" id="name-error"></span>
-            <small class="hint crew-hint">원하는 색은 대기실에 들어가면 비어 있을 때 자동으로 골라요</small>
           </label>
         </div>
         <button id="btn-create" type="button" class="btn btn-primary">방 만들기</button>
@@ -140,7 +137,6 @@
           <button id="btn-lock" class="btn btn-secondary btn-sm hidden" type="button" aria-pressed="false"><span class="lock-icon"></span><span class="lock-text">방 잠금</span></button>
           <span id="lock-badge" class="lock-badge hidden"><span data-icon="lock"></span>잠김</span>
         </div>
-        <span id="room-theme" class="room-meta"></span>
         <div class="header-tools">
           <button class="icon-btn" data-action="help" aria-label="게임 방법" data-icon="help"></button>
           <button class="icon-btn" data-action="fullscreen" aria-label="전체화면" data-icon="fullscreen"></button>
@@ -210,7 +206,6 @@
             <p id="reveal-role" class="reveal-role"></p>
             <p id="reveal-desc" class="reveal-desc"></p>
             <div id="reveal-mates" class="reveal-mates"></div>
-            <p id="reveal-theme" class="reveal-meta"></p>
           </div>
         </div>
       </div>
@@ -228,7 +223,6 @@
               <span>미션</span><span id="mission-list-count" class="num"></span><span class="mission-list-caret" aria-hidden="true"></span>
             </button>
             <ul id="mission-list-items" class="mission-list-items"></ul>
-            <p id="mission-list-ghost" class="mission-list-note hidden">유령 상태에서도 미션을 계속할 수 있어요</p>
           </div>
           <div id="practice-bar" class="practice-bar hidden">
             <div class="practice-row">
@@ -263,7 +257,7 @@
           <div id="role-pop" class="role-pop hidden" role="status"><b id="role-pop-name"></b><span id="role-pop-desc"></span></div>
           <button id="btn-side-chat" class="side-chat-btn hidden" type="button" aria-label="유령 채팅" aria-expanded="false" data-icon="chat"><span id="side-chat-badge" class="side-chat-badge num hidden"></span></button>
           <section id="side-chat" class="side-chat hidden" aria-label="유령 채팅">
-            <header class="side-chat-head"><b id="side-chat-title">유령 채팅</b><small id="side-chat-note" class="side-chat-note">유령끼리만 보여요</small><button class="icon-btn" id="btn-side-chat-close" aria-label="채팅 닫기" data-icon="close"></button></header>
+            <header class="side-chat-head"><b id="side-chat-title">유령 채팅</b><button class="icon-btn" id="btn-side-chat-close" aria-label="채팅 닫기" data-icon="close"></button></header>
             <ul id="side-chat-list" class="side-chat-list meeting-chat-list" aria-live="polite"></ul>
             <form id="side-chat-form" class="side-chat-form meeting-chat-form" autocomplete="off">
               <input id="side-chat-input" class="input" maxlength="100" placeholder="메시지" aria-label="채팅 입력" />
@@ -293,7 +287,6 @@
         <div class="map-frame">
           <div class="map-head">
             <h2 id="map-title">우주선 지도</h2>
-            <span class="hint" id="map-hint">내 위치만 표시됩니다</span>
             <button class="icon-btn" id="btn-map-close" aria-label="지도 닫기" data-icon="close"></button>
           </div>
           <div class="fullmap-wrap">
@@ -310,10 +303,10 @@
             <h2>설정</h2>
             <button class="icon-btn" id="btn-menu-close" aria-label="닫기" data-icon="close"></button>
           </div>
-          <label class="toggle"><input type="checkbox" id="pref-lowspec" /><span>저사양 모드</span><small>화질을 낮춰 더 부드럽게 돌아가요</small></label>
+          <label class="toggle"><input type="checkbox" id="pref-lowspec" /><span>저사양 모드</span><small>화질 낮춤</small></label>
           <label class="toggle"><input type="checkbox" id="pref-minimap" /><span>미니맵 표시</span></label>
           <label class="toggle"><input type="checkbox" id="pref-rotate" /><span>세로 화면에서 가로로 보기</span></label>
-          <label class="toggle"><input type="checkbox" id="pref-music" /><span>배경 음악</span><small>투표 중엔 잠시 멈춰요</small></label>
+          <label class="toggle"><input type="checkbox" id="pref-music" /><span>배경 음악</span></label>
           <div class="volume-rows">
             <label class="volume-row"><span>전체 볼륨</span><input type="range" id="vol-master" min="0" max="100" step="5" aria-label="전체 볼륨" /><span class="num" id="vol-master-v"></span></label>
             <label class="volume-row"><span>효과음</span><input type="range" id="vol-sfx" min="0" max="100" step="5" aria-label="효과음 볼륨" /><span class="num" id="vol-sfx-v"></span></label>
@@ -346,7 +339,6 @@
             <p id="mission-desc" class="mission-desc"></p>
             <p id="mission-step" class="mission-step num"></p>
             <p id="mission-status" class="mission-status" aria-live="polite"></p>
-            <p class="hint mission-esc">닫기: Esc</p>
           </div>
           <div id="mission-body" class="mission-body"></div>
           <button class="icon-btn mission-close" id="btn-mission-close" aria-label="미션 닫기 (Esc)" data-icon="close" data-quiet></button>
@@ -356,7 +348,6 @@
       <!-- 유령 화면 틴트 · 사망 연출 -->
       <div id="death-fx" class="death-fx hidden" aria-live="assertive">
         <p class="death-title">사망했습니다</p>
-        <p class="death-sub">이제 산 사람들에게는 보이지 않아요</p>
       </div>
 
       <!-- 벤트 안: 연결된 벤트 방향 화살표 (화면 좌표) -->
@@ -497,18 +488,6 @@
     </div>
 
     <div id="toast" class="toast hidden" role="status"></div>
-  </div>
-
-  <!-- 세로 안내 (회전되지 않는 바깥 레이어) -->
-  <div id="rotate-overlay" class="rotate-overlay hidden">
-    <svg class="rotate-icon" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-      <rect x="22" y="8" width="20" height="36" rx="3" />
-      <path d="M29 39h6" />
-      <rect x="10" y="38" width="36" height="18" rx="3" opacity="0.45" />
-      <path d="M50 20a14 14 0 0 1 2 18" /><path d="M48 36l4 3 3-4" />
-    </svg>
-    <p>화면을 가로로 돌려주세요</p>
-    <button id="btn-force-rotate" class="btn btn-secondary">이 상태로 가로 화면 보기</button>
   </div>
 
   <script type="module" src="/js/main.js"></script>

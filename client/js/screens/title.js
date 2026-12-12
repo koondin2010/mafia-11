@@ -1,7 +1,6 @@
 // 타이틀: 좌측 로고/설명 + 메뉴 타일(게임 방법·직업 도감·설정·새 소식) + 서버 상태,
 // 우측 내 승무원 미리보기(선호 색) + 닉네임(주사위) + 방 만들기 + 4칸 코드 입장 + 열린 방 목록.
 import { C2S, LIMITS, COLORS } from '/shared/constants.js';
-import { themeSummary } from '/shared/theme.js';
 import { $, el, show } from '../dom.js';
 import { drawCharacterPose, colorHex } from '../render/character.js';
 import { openHelp } from '../help.js';
@@ -70,7 +69,6 @@ export function init(ctx) {
   initCrew();
   initMenu();
   $('btn-rooms-refresh').addEventListener('click', refreshRooms);
-  $('title-theme').textContent = themeSummary();
   $('name-input').value = localStorage.getItem(NAME_KEY) ?? '';
   $('title-form').addEventListener('submit', (e) => e.preventDefault());
 
@@ -133,7 +131,7 @@ async function refreshRooms() {
     return;
   }
   if (!rooms.length) {
-    list.replaceChildren(el('li', { class: 'room-empty' }, '지금 열린 방이 없어요. 방을 만들어 보세요'));
+    list.replaceChildren(el('li', { class: 'room-empty' }, '열린 방 없음'));
     return;
   }
   list.replaceChildren(...rooms.map((r) => el('li', {},
@@ -181,7 +179,7 @@ function drawCrew(t) {
   const dpr = canvasDpr();
   const w = cv.clientWidth, h = cv.clientHeight;
   if (!w) return;
-  if (cv.width !== Math.round(w * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
   const g = cv.getContext('2d');
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   g.clearRect(0, 0, w, h);
@@ -270,8 +268,8 @@ function settingsBody() {
   return el('div', { class: 'sheet-settings' },
     el('div', { class: 'volume-rows' }, slider('전체 볼륨', 'volMaster'), slider('효과음', 'volSfx'), slider('배경 음악', 'volMusic')),
     toggle('소리 끄기', 'muted'),
-    toggle('배경 음악', 'music', '투표 중엔 잠시 멈춰요'),
-    toggle('저사양 모드', 'lowSpec', '화질을 낮춰 더 부드럽게 돌아가요'),
+    toggle('배경 음악', 'music'),
+    toggle('저사양 모드', 'lowSpec', '화질 낮춤'),
     el('div', { class: 'sheet-foot' }, replay));
 }
 
@@ -282,17 +280,12 @@ function newsBody() {
 }
 
 function initMenu() {
-  $('news-latest').textContent = `${NEWS[0].tag}단계 업데이트`;
   $('btn-roles').addEventListener('click', () => openHelp(3));
   $('btn-title-settings').addEventListener('click', () => openSheet('설정', settingsBody()));
   $('btn-news').addEventListener('click', () => openSheet('새 소식', newsBody()));
   $('btn-title-sheet-close').addEventListener('click', closeSheet);
   $('title-sheet').addEventListener('click', (e) => { if (e.target.id === 'title-sheet') closeSheet(); });
   window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('title-sheet').classList.contains('hidden')) closeSheet(); });
-  fetch('/api/roles').then((r) => (r.ok ? r.json() : null)).then((d) => {
-    const n = (d?.roles ?? d)?.length;
-    if (n) $('roles-count').textContent = `직업 ${n}개`;
-  }).catch(() => {});
 }
 
 /** 서버 상태 줄: 'connecting' | 'waking' | 'open' | 'lost' + 왕복 지연(ms) */

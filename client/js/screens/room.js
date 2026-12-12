@@ -1,6 +1,5 @@
 // 대기실: 좌측 참가자/색상/준비, 우측 상단 설정(그룹 탭), 우측 하단 채팅.
 import { C2S, COLORS, LIMITS, SETTINGS_SCHEMA, SETTINGS_GROUPS, resolveMafiaCount } from '/shared/constants.js';
-import { themeSummary } from '/shared/theme.js';
 import { $, el, show } from '../dom.js';
 import { characterCanvas, colorHex } from '../render/character.js';
 import { iconSvg } from '../icons.js';
@@ -111,7 +110,7 @@ function roleSummary(state) {
 
 function renderSettings(state) {
   const editable = isHost(state);
-  $('settings-owner').textContent = editable ? '방장' : '방장만 변경할 수 있어요';
+  $('settings-owner').textContent = editable ? '' : '방장만 변경';
   for (const tab of $('settings-tabs').children) tab.setAttribute('aria-selected', String(tab.dataset.group === activeGroup));
   for (const [key, { row, render }] of Object.entries(rows)) {
     show(row, row.dataset.group === activeGroup);
@@ -160,7 +159,7 @@ function renderPlayers(ctx) {
   const empty = Math.max(0, room.settings.maxPlayers - room.players.length);
   const seats = Array.from({ length: empty }, (_, i) => el('li', { class: 'player-item is-empty', 'aria-hidden': 'true' },
     el('span', { class: 'seat-ghost', style: { width: `${ch}px`, height: `${ch}px` } }),
-    el('div', { class: 'player-meta' }, el('span', { class: 'player-name' }, '빈 자리'), el('span', { class: 'player-state' }, i === 0 ? '초대해 보세요' : ''))));
+    el('div', { class: 'player-meta' }, el('span', { class: 'player-name' }, '빈 자리'), el('span', { class: 'player-state' }, ''))));
   $('player-list').replaceChildren(...room.players.map((p, idx) => {
     const name = el('span', { class: 'player-name' }, p.name);
     if (p.isHost) name.insertAdjacentHTML('beforeend', iconSvg('host'));
@@ -255,7 +254,6 @@ export function onChat(ctx, msg) {
 
 export function init(ctx) {
   buildSettings(ctx);
-  $('room-theme').textContent = themeSummary();
   $('btn-ready').addEventListener('click', () => {
     const me = ctx.state.room?.players.find((p) => p.id === ctx.state.you);
     ctx.send(C2S.SET_READY, { ready: !me?.ready });

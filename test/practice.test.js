@@ -1,11 +1,13 @@
-// 체험 모드: 대기실 없이 바로 시작 · 봇 · 승패 없음 · 직업 바꾸기 · 봇 되살리기 · 숨은 방
+// 체험 모드: 대기실 없이 바로 시작 · 봇 · 실제 승패 · 다시 체험 · 직업 바꾸기 · 봇 되살리기 · 숨은 방
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { TIMING, PHASE, WORLD, S2C } from '../shared/constants.js';
 import { Lobby } from '../server/lobby.js';
 import { DISTRIBUTION_TABLE } from '../server/roles/distribution.js';
 import { listRoles, getRole } from '../server/roles/index.js';
-import { fakeClock, fakeClient, quietLog, seededRand } from './_helpers.js';
+import { getMission } from '../shared/theme.js';
+import { getMissionType } from '../server/missions/index.js';
+import { fakeClock, fakeClient, quietLog, seededRand, answerFor, answerWaitMs } from './_helpers.js';
 
 const START = TIMING.ROLE_REVEAL_COUNTDOWN_MS + TIMING.ROLE_REVEAL_SHOW_MS;
 
@@ -61,7 +63,7 @@ test('체험: 방 목록에 없고 코드로도 못 들어온다', () => {
   assert.equal(other.last(S2C.ERROR).code, 'ROOM_NOT_FOUND');
 });
 
-test('체험: 마피아로 바꿔 봇을 다 죽여도 게임이 끝나지 않고, 리셋하면 봇만 되살아난다', () => {
+test('체험: 마피아로 바꿔 봇을 잡으면 실제처럼 마피아 승리 · 리셋하면 봇만 되살아난다', () => {
   const { clock, game, c, lobby } = practice();
   clock.advance(START + 10);
   const mafiaId = listRoles().find((r) => r.team === 'mafia' && r.abilities.some((a) => a.id === 'kill') && !r.abilities.some((a) => a.locked || a.uses)).id;
@@ -71,13 +73,9 @@ test('체험: 마피아로 바꿔 봇을 다 죽여도 게임이 끝나지 않�
   assert.equal(reveal.role.id, mafiaId);
   const me = game.getPlayer(c.id);
   assert.equal(me.roleId, mafiaId);
-  for (const b of bots(game)) {
-    me.x = b.x + 10; me.y = b.y;
-    me.cooldowns.kill = 0;
-    assert.equal(game.useAbility(c.id, { id: 'kill', targetId: b.id }).ok, true);
-  }
-  assert.ok(bots(game).every((b) => !b.alive));
-  assert.equal(game.phase, PHASE.PLAYING, '승패 판정 없음');
+  const kill = (b) => { me.x = b.x + 10; me.y = b.y; me.cooldowns.kill = 0; return game.useAbility(c.id, { id: 'kill', targetId: b.id }); };
+  // 하나 잡고 리셋 → 봇만 되살아난다
+  assert.equal(kill(bots(game)[0]).ok, true);
   lobby.handle(c, { t: 'practiceReset' });
   assert.equal(c.last(S2C.ROLE_REVEAL).replay, 'reset');
   assert.ok(bots(game).every((b) => b.alive && !b.ghost));
@@ -86,9 +84,39 @@ test('체험: 마피아로 바꿔 봇을 다 죽여도 게임이 끝나지 않�
   const at = [me.x, me.y];
   lobby.handle(c, { t: 'practiceReset' });
   assert.deepEqual([me.x, me.y], at, '리셋해도 내 자리는 그대로');
+  // 산 시민 ≤ 마피아가 될 때까지 잡으면 끝난다
+  for (const b of bots(game)) { if (game.phase !== PHASE.PLAYING) break; assert.equal(kill(b).ok, true); }
+  assert.equal(game.phase, PHASE.GAME_OVER);
+  assert.equal(c.last(S2C.GAME_OVER).winner, 'mafia');
 });
 
-test('체험: 산소 시간 초과도 게임을 끝내지 않는다 · 신고하면 회의가 열리고 봇은 기권', () => {
+test('체험: 시민 미션을 다 끝내면 시민 승리 · [다시 체험]은 같은 방에서 새 판', () => {
+  const { clock, game, c, lobby, room } = practice();
+  clock.advance(START + 10);
+  const me = game.getPlayer(c.id);
+  for (const e of me.missions) while (e.stepIndex < getMission(e.missionId).steps.length && game.phase === PHASE.PLAYING) {
+    const s = game.map.objects.find((o) => o.stationId === `${e.missionId}:${e.stepIndex}`);
+    me.x = s.x * WORLD.TILE; me.y = s.y * WORLD.TILE;
+    assert.equal(game.startMission(c.id, { missionId: e.missionId }).ok, true);
+    const pz = c.last(S2C.MISSION_PUZZLE);
+    const step = getMission(e.missionId).steps[e.stepIndex];
+    const answer = answerFor(pz.type, pz.puzzle);
+    clock.advance(answerWaitMs(answer, getMissionType(step.type).minMs(step.params)));
+    assert.equal(game.submitMission(c.id, { answer }).ok, true);
+  }
+  assert.equal(game.phase, PHASE.GAME_OVER);
+  assert.equal(c.last(S2C.GAME_OVER).winner, 'citizen');
+  lobby.handle(c, { t: 'backToLobby' });
+  assert.equal(lobby.roomOf(c), room, '같은 방');
+  assert.notEqual(room.game, game, '새 판');
+  assert.equal(room.game.phase, PHASE.ROLE_REVEAL);
+  assert.equal(c.last(S2C.ROLE_REVEAL).role.id, DISTRIBUTION_TABLE.citizen.filler);
+  clock.advance(START + 10);
+  assert.equal(room.game.phase, PHASE.PLAYING);
+  assert.ok(bots(room.game).every((b) => b.alive));
+});
+
+test('체험: 산소 시간 초과 = 마피아 승리', () => {
   const { clock, game, c, lobby } = practice();
   clock.advance(START + 10);
   const mafiaId = listRoles().find((r) => r.team === 'mafia' && r.canSabotage !== false).id;
@@ -96,14 +124,21 @@ test('체험: 산소 시간 초과도 게임을 끝내지 않는다 · 신고하
   game.sabotage.readyAt = 0;
   assert.equal(game.requestSabotage(c.id, { kind: 'oxygen' }).ok, true);
   clock.advance(game.settings.sabotageTime * 1000 + 500);
-  assert.equal(game.phase, PHASE.PLAYING);
-  // 시민으로 돌아와 봇 시체 신고 → 회의 → 내 투표 한 번이면 결과
-  lobby.handle(c, { t: 'practiceRole', roleId: DISTRIBUTION_TABLE.citizen.filler });
+  assert.equal(game.phase, PHASE.GAME_OVER);
+  assert.equal(c.last(S2C.GAME_OVER).winner, 'mafia');
+});
+
+test('체험: 신고하면 회의가 열리고 봇은 기권', () => {
+  const { clock, game, c, lobby } = practice();
+  clock.advance(START + 10);
+  const mafiaId = listRoles().find((r) => r.team === 'mafia' && r.abilities.some((a) => a.id === 'kill')).id;
   const b = bots(game)[0];
   game.kill(game.getPlayer(c.id), b, getRole(mafiaId).abilities.find((a) => a.id === 'kill'));
   const me = game.getPlayer(c.id);
   me.x = game.bodies[0].x + 5; me.y = game.bodies[0].y;
-  assert.equal(game.report(c.id).ok, true);
+  assert.equal(game.phase, PHASE.PLAYING, 'before report');
+  const rr = game.report(c.id);
+  assert.equal(rr.ok, true, rr.reason);
   clock.advance(game.settings.discussTime * 1000 + 10);
   assert.equal(game.phase, PHASE.MEETING_VOTE);
   lobby.handle(c, { t: 'vote', target: 'skip' });

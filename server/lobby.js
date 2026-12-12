@@ -522,8 +522,17 @@ export class Lobby {
         ready: true, device: null, offline: false, bot: true, lastChatAt: -Infinity, accountId: null,
       });
     }
+    this.startPracticeGame(room);
+    this.log.info?.('[lobby] 체험 방 생성', { room: room.code, bots: n });
+    return room;
+  }
+
+  /** 체험 방에 새 판: 곧바로 ROLE_REVEAL(대기실 없음), 모두 시작 직업. "다시 체험"도 여기로 */
+  startPracticeGame(room) {
+    room.game?.dispose();
     const startRole = practiceStartRole();
     room.ghostChat = [];
+    room.meetingChat = [];
     const game = new Game({
       players: [...room.players.values()].map(({ id, name: nm, color, bot }) => ({ id, name: nm, color, bot })),
       settings: room.settings,
@@ -537,8 +546,7 @@ export class Lobby {
     room.game = game;
     this.bindGame(room, game);
     game.start();
-    this.log.info?.('[lobby] 체험 방 생성', { room: room.code, bots: n });
-    return room;
+    return game;
   }
 
   /** 체험 모드 방의 PLAYING 중인 게임 (아니면 null + 에러) */
@@ -1068,7 +1076,8 @@ export class Lobby {
   backToLobby(client) {
     const room = this.requireRoom(client);
     if (!room) return false;
-    if (room.practice) return this.leaveRoom(client); // 체험 모드: 대기실 없음 → 방을 닫고 첫 화면으로
+    // 체험 모드: 대기실이 없다 — 결과 화면이면 같은 방에서 새 판, 게임 중이면 방을 닫고 첫 화면으로
+    if (room.practice) { if (room.phase === PHASE.GAME_OVER) { this.startPracticeGame(room); return true; } return this.leaveRoom(client); }
     if (!room.game) return this.error(client, ERR.WRONG_PHASE);
     if (room.phase !== PHASE.GAME_OVER && room.hostId !== client.id) return this.error(client, ERR.NOT_HOST, '게임 중에는 방장만 대기실로 돌아갈 수 있어요.');
     room.game.transition(PHASE.LOBBY);

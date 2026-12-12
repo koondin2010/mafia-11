@@ -179,6 +179,7 @@ function backToTitle(msg) {
   state.gameOver = null;
   state.missions = [];
   meeting.close(true);
+  hideConnBanner(); // 돌아올 방이 없어졌으면 "다시 연결 중" 띠도 끝 — 연결 자체는 살아 있다
   route();
   if (msg) { title.showMessage(msg, 'RESUME'); toast(msg); }
 }
@@ -234,6 +235,7 @@ net.on(S2C.ROLE_REVEAL, (m) => {
 
 net.on(S2C.PHASE_CHANGE, (m) => {
   state.clockOffset = m.serverNow - Date.now();
+  if (m.phase === PHASE.ROLE_REVEAL) { state.gameOver = null; state.accountResult = null; } // 체험 모드 "다시 체험": 대기실 없이 새 판
   state.phase = m.phase;
   state.phaseInfo = m;
   route();
@@ -370,7 +372,7 @@ net.onStatus((s) => {
   show(banner, true);
   if (s === 'lost') game.onConnectionLost?.(ctx);
 });
-$('conn-retry').addEventListener('click', () => net.connectNow());
+$('conn-retry').addEventListener('click', () => net.reconnect());
 net.on(S2C.WELCOME, () => {
   if (!welcomed) { welcomed = true; wakingSince = 0; clearInterval(wakeTick); finishLoading(); }
   if (!loadSession()) hideConnBanner();

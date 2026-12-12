@@ -117,7 +117,6 @@ export function update({ phase, alive, eaten, belly }) {
   $('side-chat').setAttribute('aria-label', label);
   $('side-chat').classList.toggle('is-belly', mode === 'belly');
   $('side-chat-title').textContent = label;
-  $('side-chat-note').textContent = mode === 'belly' ? '아옵과 배 속 사람만 보여요 · 회의가 열리면 사라져요' : '유령끼리만 보여요 · 회의 채팅과 이어져요';
   $('side-chat-input').placeholder = mode === 'belly' ? '배 속에서 말하기' : '유령끼리 말하기';
   if (!mode) setOpen(false);
   else if (open) renderList();

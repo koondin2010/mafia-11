@@ -7,7 +7,6 @@ const IN_PROGRESS = new Set([PHASE.PLAYING, PHASE.MEETING_DISCUSS, PHASE.MEETING
 /** @returns {{winner, reason} | null} 게임이 끝났으면 결과 */
 export function checkGameEnd(game) {
   if (game.disposed || !IN_PROGRESS.has(game.phase)) return null;
-  if (game.practice) return null; // 체험 모드: 승패 없음
   const win = game.evaluateWin();
   if (!win.winner) return null;
   game.transition(PHASE.GAME_OVER, win);

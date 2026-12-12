@@ -1,4 +1,4 @@
-// 가로 화면 관리 — 세로 안내, 강제 회전(fallback), 가로 잠금 시도, 전체화면.
+// 가로 화면 관리 — 세로로 든 터치 기기는 바로 강제 회전(안내 화면 없음, 설정에서 끌 수 있음), 가로 잠금 시도, 전체화면.
 // ★ 포인터/터치 좌표를 쓰는 코드는 반드시 toLocalPoint()를 거친다(강제 회전 시 좌표 변환).
 import { getPref, setPref } from './prefs.js';
 
@@ -38,7 +38,6 @@ function apply() {
   const portrait = portraitMQ.matches && isTouch();
   const rotate = portrait && getPref('rotate');
   html.classList.toggle('rotated', rotate);
-  document.getElementById('rotate-overlay')?.classList.toggle('hidden', !portrait || rotate);
   for (const fn of listeners) fn();
 }
 
@@ -73,7 +72,6 @@ function firstTouchLock() {
 export function initOrientation() {
   portraitMQ.addEventListener?.('change', apply);
   window.addEventListener('resize', apply);
-  document.getElementById('btn-force-rotate')?.addEventListener('click', () => setForceRotate(true));
   window.addEventListener('pointerdown', firstTouchLock, { once: true, capture: true });
   const fsChange = () => { for (const fn of listeners) fn(); };
   document.addEventListener('fullscreenchange', fsChange);

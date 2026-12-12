@@ -92,8 +92,6 @@ html.rotated #app {
   padding-left: calc(var(--s6) * 2 + var(--safe-l)); padding-right: calc(var(--s6) * 2 + var(--safe-r));
 }
 .title-brand { display: flex; flex-direction: column; gap: var(--s3); }
-.title-desc { color: var(--text-2); font-size: var(--fs-16); max-width: 28em; }
-.title-meta { color: var(--text-3); font-size: var(--fs-12); border-left: 1px solid var(--accent-line); padding-left: calc(var(--s2) + 1px); }
 .title-form { display: flex; flex-direction: column; gap: var(--s3); max-width: 420px; width: 100%; justify-self: end; padding: var(--s5); }
 .title-form > .btn-primary { width: 100%; }
 .title-form { max-height: calc(100% - var(--s4) * 2); overflow-y: auto; }
@@ -124,8 +122,7 @@ html.rotated #app {
 .room-header { display: flex; align-items: center; gap: var(--s5); flex: none; }
 .room-code-wrap { display: flex; align-items: center; gap: var(--s2); }
 .room-code { font-size: var(--fs-28); font-weight: var(--fw-bold); letter-spacing: 0.22em; font-variant-numeric: tabular-nums; }
-.room-meta { color: var(--text-3); font-size: var(--fs-12); flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.header-tools { display: flex; gap: var(--s2); align-items: center; }
+.header-tools { display: flex; gap: var(--s2); align-items: center; margin-left: auto; }
 .room-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: var(--s3); }
 .room-players { display: flex; flex-direction: column; }
 .player-list {
@@ -215,7 +212,6 @@ html.rotated #app {
 .reveal-mates { display: flex; flex-wrap: wrap; gap: var(--s2); }
 .mate-card { display: flex; align-items: center; gap: var(--s2); padding: var(--s2) var(--s3); border: 1px solid var(--line); border-radius: var(--radius); background: var(--sheen), var(--bg-1); box-shadow: var(--gloss); }
 .mate-card span { font-weight: var(--fw-semi); }
-.reveal-meta { color: var(--text-3); font-size: var(--fs-12); }
 
 /* ── 게임 ── */
 .screen-game { padding: 0; background: var(--void); touch-action: none; overscroll-behavior: none; user-select: none; -webkit-user-select: none; animation: none; }
@@ -333,7 +329,6 @@ kbd { font-family: inherit; font-size: 0.9em; font-weight: var(--fw-semi); color
 /* 사망 연출: 1.5초 안에 끝 — 잠깐 어두워짐 → 문구 → 사라짐 */
 .death-fx { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; gap: var(--s2); pointer-events: none; background: var(--scrim); animation: death-fx 1.5s ease-out forwards; }
 .death-title { font-size: var(--fs-28); font-weight: var(--fw-bold); color: var(--mafia); }
-.death-sub { font-size: var(--fs-12); color: var(--text-2); }
 @keyframes death-fx { 0% { opacity: 0; } 15% { opacity: 1; } 75% { opacity: 1; } 100% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .death-fx { animation-duration: 1.5s; animation-timing-function: steps(1, end); } }
 
@@ -343,7 +338,7 @@ kbd { font-family: inherit; font-size: 0.9em; font-weight: var(--fw-semi); color
 .mission-list-head .num { color: var(--text-2); margin-left: auto; }
 .mission-list-caret { width: 7px; height: 7px; border-right: 1.5px solid var(--text-2); border-bottom: 1.5px solid var(--text-2); transform: rotate(45deg) translate(-2px, -2px); transition: transform var(--t-fast); }
 .mission-list.is-collapsed .mission-list-caret { transform: rotate(-45deg); }
-.mission-list.is-collapsed .mission-list-items, .mission-list.is-collapsed .mission-list-note { display: none; }
+.mission-list.is-collapsed .mission-list-items { display: none; }
 .mission-list-items { list-style: none; margin: 0; padding: 0 var(--s3) var(--s2); display: flex; flex-direction: column; gap: 2px; }
 .mission-item { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; column-gap: var(--s2); align-items: baseline; line-height: 1.35; }
 .mission-item .mi-mark { width: 7px; height: 7px; border: 1.5px solid var(--accent); border-radius: 50%; align-self: center; }
@@ -353,7 +348,6 @@ kbd { font-family: inherit; font-size: 0.9em; font-weight: var(--fw-semi); color
 .mission-item.is-done .mi-mark { border: 0; width: 12px; height: 12px; color: var(--ok); }
 .mission-item.is-done .mi-mark svg { width: 12px; height: 12px; display: block; }
 .mission-item.is-done .mi-name { color: var(--text-3); text-decoration: line-through; }
-.mission-list-note { margin: 0; padding: 0 var(--s3) var(--s2); color: var(--text-3); font-size: var(--fs-12); }
 
 /* ── 4단계: 미션 모달 + 미니게임 ── */
 .mission-overlay { z-index: 8; }
@@ -363,7 +357,6 @@ kbd { font-family: inherit; font-size: 0.9em; font-weight: var(--fw-semi); color
 .mission-desc { color: var(--text-2); font-size: var(--fs-14); }
 .mission-step { color: var(--accent); font-size: var(--fs-14); font-weight: var(--fw-semi); }
 .mission-status { color: var(--ok); font-size: var(--fs-16); font-weight: var(--fw-bold); min-height: 1.4em; }
-.mission-esc { margin-top: auto; }
 .mission-close { position: absolute; top: var(--s2); right: var(--s2); width: 44px; height: 44px; }
 .mission-body { min-width: 0; display: grid; place-items: center; padding-top: calc(44px + var(--s1)); }
 .mission-panel.is-success { border-color: var(--ok-line); }
@@ -383,7 +376,6 @@ kbd { font-family: inherit; font-size: 0.9em; font-weight: var(--fw-semi); color
 }
 @media (max-height: 360px) { .mg-port { height: 40px; } .mg-tank { min-height: 116px; } }
 /* 터치 기기엔 Esc가 없다 */
-@media (hover: none) { .mission-esc { display: none; } }
 
 /* hold */
 .mg-hold { display: flex; align-items: stretch; gap: var(--s5); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
@@ -490,8 +482,6 @@ kbd { font-family: inherit; font-size: 0.9em; font-weight: var(--fw-semi); color
 @keyframes toast-in { from { opacity: 0; transform: translate(-50%, -8px); } to { opacity: 1; transform: translate(-50%, 0); } }
 
 /* ── 세로 안내 ── */
-.rotate-overlay { position: fixed; inset: 0; z-index: 100; background: var(--bg-0); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; padding: 24px; text-align: center; font-size: 16px; }
-.rotate-icon { width: 72px; height: 72px; color: var(--accent); }
 
 /* 아주 낮은 높이(폰 가로)에서 타이틀 설명 축소 */
 @media (max-height: 420px) {
@@ -625,10 +615,9 @@ kbd { font-family: inherit; font-size: 0.9em; font-weight: var(--fw-semi); color
 .side-chat.is-belly { border-color: var(--belly-line); }
 @media (max-height: 520px) { .side-chat-open .mission-list, .side-chat-open .hud-missions { visibility: hidden; } }
 .side-chat-head { display: flex; align-items: center; gap: var(--s2); }
-.side-chat-head b { font-size: var(--fs-14); }
+.side-chat-head b { flex: 1; font-size: var(--fs-14); }
 .side-chat-head .icon-btn { width: 28px; height: 28px; min-height: 0; }
 .side-chat.is-belly .side-chat-head b { color: var(--belly); }
-.side-chat-note { flex: 1; color: var(--text-3); font-size: var(--fs-12); }
 .side-chat-list { text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); }
 .side-chat .mc-item.is-ghost { color: var(--text-2); }
 .mc-item.is-belly .mc-name { color: var(--belly); }
@@ -949,7 +938,7 @@ html.rotated .loading { position: absolute; }
 .title-over-bar { width: calc(var(--u) * 4); min-width: 24px; height: 1px; background: var(--accent-line); }
 .title-menu { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s2); max-width: 30em; margin-top: var(--s3); }
 .menu-tile {
-  display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: var(--s3); align-items: center; text-align: left;
+  display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto; column-gap: var(--s3); align-items: center; text-align: left;
   padding: var(--s3) var(--s3); min-height: 48px; border: 1px solid var(--line); border-radius: var(--radius);
   background: var(--sheen), var(--bg-1); box-shadow: var(--gloss); color: var(--text-1); cursor: pointer;
   transition: border-color var(--t-fast), transform var(--t-fast), background-color var(--t-fast);
@@ -957,10 +946,9 @@ html.rotated .loading { position: absolute; }
 .menu-tile:hover { border-color: var(--accent-line); transform: translateY(-1px); }
 .menu-tile:active { transform: translateY(1px); }
 .menu-tile:focus-visible { outline: none; box-shadow: var(--focus); }
-.menu-tile > span { grid-row: 1 / span 2; width: 32px; height: 32px; display: grid; place-items: center; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--bg-0); color: var(--accent); }
+.menu-tile > span { width: 32px; height: 32px; display: grid; place-items: center; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--bg-0); color: var(--accent); }
 .menu-tile > span .icon { width: 62%; height: 62%; }
 .menu-tile b { font-size: var(--fs-14); font-weight: var(--fw-semi); }
-.menu-tile small { color: var(--text-3); font-size: var(--fs-12); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .title-status { display: flex; align-items: center; gap: var(--s2); color: var(--text-3); font-size: var(--fs-12); margin-top: var(--s2); }
 .status-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--text-3); flex: none; }
 .status-dot[data-state="open"] { background: var(--ok); }
@@ -981,7 +969,6 @@ html.rotated .loading { position: absolute; }
 .dice-btn { width: var(--control-h); height: var(--control-h); }
 .dice-btn.is-roll .icon { animation: roll 420ms cubic-bezier(.2,.8,.2,1); }
 @keyframes roll { from { transform: rotate(-200deg) scale(0.8); } to { transform: none; } }
-.crew-hint { line-height: 1.35; }
 
 /* 첫 화면 시트(설정·새 소식) */
 .title-sheet { width: min(100%, 440px); max-height: 100%; overflow-y: auto; display: flex; flex-direction: column; gap: var(--s3); animation: enter var(--t-base); }
@@ -1007,10 +994,7 @@ html.rotated .loading { position: absolute; }
   .logo-art-title { height: calc(var(--fs-44) * 1.2); }
   .title-menu { margin-top: var(--s1); }
   .menu-tile { min-height: 40px; padding: var(--s2); }
-  .menu-tile small { display: none; }
   .menu-tile > span { width: 26px; height: 26px; }
-  .crew-hint { display: none; }
-  .title-desc { font-size: var(--fs-14); }
   .loading-status { font-size: var(--fs-16); }
 }
 @media (prefers-reduced-motion: reduce) {

@@ -74,7 +74,7 @@ export function onStart(c, msg) {
   $('meeting-chat-list').replaceChildren();
   $('meeting-chat-input').value = '';
   const chatInput = $('meeting-chat-input');
-  chatInput.placeholder = m.muted ? '이번 회의에서는 말할 수 없어요' : m.meAlive ? '메시지' : '유령끼리만 보여요';
+  chatInput.placeholder = m.muted ? '이번 회의에서는 말할 수 없어요' : m.meAlive ? '메시지' : '유령 채팅';
   chatInput.disabled = !!m.muted;
   $('meeting-chat-form').querySelector('button').disabled = !!m.muted;
   // 배너
@@ -427,12 +427,12 @@ function renderFoot() {
   conf.disabled = m.selected !== 'skip';
   conf.textContent = '건너뛰기로 투표';
   let text = '';
-  if (!m.meAlive) text = '유령끼리만 대화할 수 있어요';
-  else if (m.muted) text = '군기가 잡혀 이번 회의에서는 말할 수 없어요';
+  if (!m.meAlive) text = '';
+  else if (m.muted) text = '군기 · 이번 회의 발언 불가';
   else if (m.result) text = '';
   else if (phase === PHASE.MEETING_DISCUSS) text = '';
-  else if (m.myVote) text = m.myVote === 'skip' ? '건너뛰기에 투표했어요' : `${m.players.find((p) => p.id === m.myVote)?.name ?? ''}에게 투표했어요`;
-  else if (phase === PHASE.MEETING_VOTE) text = m.selected ? '' : '의심되는 사람을 누르세요';
+  else if (m.myVote) text = m.myVote === 'skip' ? '건너뛰기 투표 완료' : `${m.players.find((p) => p.id === m.myVote)?.name ?? ''}에게 투표 완료`;
+  else if (phase === PHASE.MEETING_VOTE) text = '';
   hint.textContent = text;
   const ds = $('discuss-skip');
   const discussing = phase === PHASE.MEETING_DISCUSS && m.meAlive && !m.result;

@@ -51,6 +51,18 @@ export class Net {
     this.open();
   }
 
+  /** [다시 연결] 버튼: 열려 있다고 믿는(멈춘) 연결이나 끝나지 않는 연결 시도도 버리고 새로 연다 */
+  reconnect() {
+    this.stopped = false;
+    clearTimeout(this.retryTimer);
+    clearInterval(this.pingTimer);
+    const ws = this.ws;
+    this.ws = null;
+    try { ws?.close(); } catch { /* 무시 */ }
+    this.attempt = 0;
+    this.open();
+  }
+
   /** 자동 재연결 중지 (다른 탭에서 같은 세션으로 접속해 밀려났을 때) */
   stop() {
     this.stopped = true;

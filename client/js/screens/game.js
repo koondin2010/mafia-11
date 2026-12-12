@@ -252,7 +252,6 @@ function renderMissionList() {
       m.stepCount > 1 ? el('span', { class: 'mi-step num' }, m.done ? `${m.stepCount}/${m.stepCount}단계` : `${m.stepIndex + 1}/${m.stepCount}단계`) : null);
   });
   $('mission-list-items').replaceChildren(...items);
-  show($('mission-list-ghost'), !!world && !world.alive);
 }
 
 export function onMissions() {
@@ -704,8 +703,6 @@ function frame(t) {
   if (mapOpen) fullMap.draw(selfX, selfY, now, dpr, dots, markers, extras);
   updateProgressBar();
   if (ghostView !== lastGhostView) { lastGhostView = ghostView; renderMissionList(); }
-  const hint = ghostView ? '유령이라 모두의 위치가 보여요' : '내 위치만 보여요';
-  if ($('map-hint').textContent !== hint) $('map-hint').textContent = hint;
   updatePhaseHud();
 
   fps.frames += 1; fps.acc += dt;
@@ -762,6 +759,9 @@ function renderPhaseOverlay() {
   const over = phase === PHASE.GAME_OVER;
   show(ov, over);
   show($('btn-back-2'), over);
+  const practice = !!ctx.state.room?.practice;
+  $('btn-back-2').textContent = practice ? '다시 체험' : '대기실로 돌아가기';
+  $('btn-back').textContent = practice ? '체험 끝내기' : '대기실로 돌아가기';
   if (!over) { show($('gameover-detail'), false); ctx.state.accountResult = null; }
   renderVictory(ctx, over);
   if (!over) return;
@@ -844,7 +844,8 @@ export function init(c) {
   hud.initHud({
     onMapToggle: toggleMap,
     onLowSpec: () => { resize(); mapRenderer?.clear(); },
-    onBack: () => ctx.send(C2S.BACK_TO_LOBBY),
+    // 체험 모드: 메뉴 = 끝내고 첫 화면, 결과 화면 = 같은 자리에서 다시 체험(서버가 새 판을 연다)
+    onBack: (from) => ctx.send(ctx.state.room?.practice && from === 'menu' ? C2S.LEAVE_ROOM : C2S.BACK_TO_LOBBY),
     onDebug: (action) => ctx.send(C2S.DEBUG, { action }),
   });
   input = createInput({
@@ -933,8 +934,7 @@ export function render(c) {
   const host = state.room?.hostId === state.you;
   const over = state.phase === PHASE.GAME_OVER;
   $('btn-back').disabled = !(host || over);
-  $('back-hint').textContent = state.room?.practice ? '체험을 끝내고 첫 화면으로 돌아갑니다'
-    : host || over ? (host && !over ? '방 전체가 대기실로 돌아갑니다' : '') : '게임 중에는 방장만 대기실 복귀를 결정할 수 있어요';
+  $('back-hint').textContent = state.room?.practice || over ? '' : host ? '방 전체가 함께 복귀' : '방장만 가능';
   show($('debug-panel'), state.dev);
   // 회의가 끝나 PLAYING으로 돌아오면 서버가 스폰 위치로 옮긴다 → 예측 기록 초기화
   if (world && state.phaseInfo?.prev === PHASE.MEETING_RESULT && state.phase === PHASE.PLAYING) { world.history.length = 0; }
