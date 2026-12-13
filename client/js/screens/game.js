@@ -337,7 +337,7 @@ function useAbility(a) {
   if (cooldownLeft(world, a.id, performance.now()) > 0) return;
   const target = abilityTargets.get(a.id);
   if (!target) return;
-  sfx(a.targetHint === 'uninfectedBody' ? 'infect' : 'ability');
+  sfx(a.sound || 'ability'); // 능력 정의의 sound(본인에게만 — 군기 호루라기, 감염 등)
   ctx.sendQuiet(C2S.USE_ABILITY, target.self ? { id: a.id } : { id: a.id, targetId: target.id });
 }
 
@@ -411,10 +411,11 @@ function updateAbilities(now) {
     if (activeAbility.get(g.key) !== shown && activeAbility.has(g.key) && shown.target === 'nearbyBody') sfx('prompt');
     activeAbility.set(g.key, shown);
     setButtonAbility(b, shown);
-    const left = cooldownLeft(world, shown.id, now);
     const uses = world.uses?.[shown.id];
+    const left = uses === 0 ? 0 : cooldownLeft(world, shown.id, now); // 다 쓴 능력은 쿨타임 게이지 없이 꺼진 채로
     paintAbilityButton(b, { leftMs: left, totalMs: cooldownTotals.get(shown.id) ?? 0, hasTarget: !!abilityTargets.get(shown.id) && uses !== 0 });
     b.disabled = !alive || uses === 0;
+    b.classList.toggle('is-spent', uses === 0);
     let u = b.querySelector('.uses');
     if (uses !== undefined) {
       if (!u) { u = el('span', { class: 'uses num' }); b.append(u); }
@@ -762,6 +763,7 @@ function renderPhaseOverlay() {
   show($('btn-back-2'), over);
   const practice = !!ctx.state.room?.practice;
   $('btn-back-2').textContent = practice ? '다시 체험' : '대기실로 돌아가기';
+  show($('btn-victory-lobby'), over && practice); // 체험 끝 → 첫 화면(로비)
   $('btn-back').textContent = practice ? '체험 끝내기' : '대기실로 돌아가기';
   if (!over) { show($('gameover-detail'), false); ctx.state.accountResult = null; }
   renderVictory(ctx, over);
@@ -854,6 +856,7 @@ export function init(c) {
     onUse: useAction, onMap: toggleMap, onKey, onTouchDetected: () => hud.setTouchMode(true),
   });
   $('act-use').addEventListener('click', useAction);
+  $('btn-victory-lobby').addEventListener('click', () => ctx.send(C2S.LEAVE_ROOM));
   modal = createMissionModal({
     onSubmit: (answer) => ctx.sendQuiet(C2S.MISSION_SUBMIT, { answer }),
     onCancel: () => ctx.sendQuiet(C2S.MISSION_CANCEL, {}),

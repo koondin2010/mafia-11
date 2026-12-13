@@ -331,6 +331,14 @@ PLAYING ──report / emergency──▶ MEETING_DISCUSS ──discussTime(0이
 - **클라**(`account.js`, `#login-overlay`): 첫 화면 [로그인](`cfg.passwordLogin`) → 창(로그인/가입 탭 `.seg`, 아이디·비밀번호·확인, 가입 안내 "비밀번호를 잊으면 찾을 수 없어요…", `field-error`), Enter 제출, Esc·바깥 누르면 닫힘. 통계 창 아래 [비밀번호 바꾸기](`hasPassword`일 때만) → 같은 창의 바꾸기 모드. 오류 코드 → 한국어 문구(`errorText`).
 - **검사**: `test/accountsPassword.test.js`(규칙·가입/로그인·잠금·변경·관리자·파일·가짜 pg 풀·DB 장애·HTTP), cheat-test 계정 3항목(비번 대입 잠금·가입 폭주·이상한 본문), 실제 Postgres 16으로 가입 → 종료 → 재시작 → 로그인·토큰 유지 확인.
 
+### 10.9 — 화면 확대 · 1회용 능력 · 효과음 · 패치 내역
+- **카메라·시야**: `WORLD.VIEW_HEIGHT_TILES` 18 → 13(더 가까이). 시야 기본값도 같은 비율로 `visionCrew` 8 → 6, `visionMafia` 10 → 7, 최대 15 → 11.
+- **1회용 능력**(`uses`가 있는 능력 — 자경단 처단·역병의사 킬 등): 마지막 횟수를 쓰면 `useAbility`가 그 능력의 쿨타임을 지운다(`delete player.cooldowns[id]`) → 클라는 `self.uses[id] === 0`이면 쿨타임 게이지 없이 `.is-spent`(흐림·비활성).
+- **능력 속성 `sound`**(`/^[a-zA-Z]{1,24}$/`, `serializeRole`로 공개): 쓴 사람 클라에서만 `sfx(a.sound || 'ability')`. 군기 = `disciplineWhistle`(짧은 호루라기 트릴, 군기반장에게만), 감염 = `infect`.
+- **총소리** `gunshot`: 날카로운 파열(하이패스 노이즈) + 몸통(밴드패스 하강) + 저음 펀치 + 짧은 메아리 3번 — 더 "탕".
+- **체험 결과 화면**: GAME_OVER에서 [로비로 가기](`#btn-victory-lobby`, 체험 방일 때만) = `leaveRoom` → 첫 화면.
+- **새 소식 = 패치 내역**(`title.js NEWS = [{ver, items}]`): 버전 줄을 누르면 단답 목록이 아래로 펼쳐짐(grid-rows 200ms, reduced-motion이면 즉시), 최신만 처음에 열림. **새 버전을 배포할 때마다 맨 위에 한 줄 추가**하고, 항목은 "~ 추가." "~ 수정." 같은 단답으로 쓴다.
+
 ### 10.1 — 로고 그림 · 3/4 시점 맵
 - **로고** (`client/js/render/logo.js`): 글꼴이 아니라 직접 설계한 글자 도형(모서리 깎인 블록, 단위 높이 10)을 Canvas로 — 바깥 테두리 → 아래·오른쪽으로 뽑힌 두께(앞을 향한 변만, 면 방향별 명암) → 앞면 금속 세로 명암·광택 띠·이음새·리벳·긁힘·베벨, "11"은 앰버 금속, "I" 윗머리에 빨간 표시등 하나. `<canvas data-logo>`는 `main.js`가 `mountLogo`로 붙이고(CSS 높이에 맞춰 폭·DPR, ResizeObserver), 오프닝은 `mountLogo(…,{hidden})` → `play()`(글자가 하나씩 올라오고 마지막에 표시등이 한 번 켜짐, reduced-motion이면 즉시). 색은 `--logo-*` 토큰. 첫 화면·오프닝·로딩·대기실 머리 전부 같은 그림.
 - **3/4 시점 맵**(물리·충돌·시야 판정은 그대로, 그림만): 카메라가 남쪽 위에서 내려다본다.
@@ -362,7 +370,7 @@ PLAYING ──report / emergency──▶ MEETING_DISCUSS ──discussTime(0이
 - 맵은 100×64, 전체가 우주선 모양이다: `hull` 다각형(꼭짓점 32개) 안의 빈 공간은 선체 철판(벽)이 되고, 바깥은 우주다. 선체 밖에 바닥이 있으면 검증 실패. 방 15개는 크기·모서리·위치가 비대칭이고, 방마다 색 있는 소품(화분, 상자 파랑/초록/주황, 드럼통, 탱크)이 있다. 소품은 통로 폭 ④를 막지 않게 놓는다.
 - 현재 허브→가장 먼 방(연료 저장고) 약 11.4초(기본 속도 4.2타일/s).
 - **방 꾸밈**(표시 전용, 충돌·검증 무관): 레이아웃 `rooms[].deco = { floor, edge?, wall: [...] }`. floor = `hex|grate|tile|carpet|plate|circuit|lanes`(바닥 재질), edge = `'hazard'`(경고 줄무늬 테두리, 없으면 걸레받이), wall = 위쪽 벽에 번갈아 거는 장식(`lamp|screen|pipe|gauge|vent|sign|shelf|window|rack|cross|cable`). 방 바닥은 `tint`를 옅게(7%) 깐다. 청크 캐시 렌더(`mapRender.drawRoomDecor`)라 프레임 비용 없음. 미니맵·전체 지도는 그대로.
-- 맵 색은 중성 회색 계열(`--map-*` 토큰). 방 바닥 > 복도 > 벽 순으로 밝다. 카메라는 화면 높이에 18타일(`WORLD.VIEW_HEIGHT_TILES`), 기본 시야는 시민 8 · 마피아 10타일.
+- 맵 색은 중성 회색 계열(`--map-*` 토큰). 방 바닥 > 복도 > 벽 순으로 밝다. 카메라는 화면 높이에 13타일(`WORLD.VIEW_HEIGHT_TILES`, 10.9에서 18 → 13), 기본 시야는 시민 6 · 마피아 7타일(최대 11).
 
 ## 5. 디자인 규칙
 - 색·글자 크기·간격·반경·모션은 전부 `client/css/tokens.css`의 변수로만 쓴다. CSS든 Canvas든 색을 직접 적지 않는다. Canvas는 `render/palette.js`의 `colors()`로 CSS 변수를 읽는다. (예외: 레이아웃 파일의 방 `tint`는 맵 데이터)
@@ -386,7 +394,7 @@ PLAYING ──report / emergency──▶ MEETING_DISCUSS ──discussTime(0이
 4. 능력 로직은 직업 파일의 `abilities[].canTarget/canUse/use`에, 이벤트 반응은 `hooks`에 쓴다. 공통 검증(페이즈·생존·쿨타임·사거리·벽)은 시스템이 하므로 직업은 직업만의 조건만 쓴다.
 5. `npm test`를 돌린다. 정의가 잘못되었으면 서버가 부팅 중에 에러를 낸다.
 6. 시야는 `visionSetting: 'visionCrew' | 'visionMafia'`(어느 방 설정 값을 쓸지)로 정한다. 시스템은 이 속성만 본다. (1단계의 `visionCitizen` 설정은 `visionCrew`로 이름이 바뀌었다.)
-7. **하지 말 것:** `game.js`, `lobby.js`, `winCheck.js`, `vision.js`, `meeting.js`, `vents.js`에 `if (roleId === '...')`를 추가하지 말 것. 시스템 코드는 직업의 속성(`team`, `countsAs`, `seesTeammates`, `hasMissions`, `canVent`, `voteWeight`, `countSetting`, `iconId`, `ejectImmune`, `canSabotage`, `seesInfection`, `extraMissions`, `soloKiller`, `whistleOnReport`, 능력의 `rangeBonus`·`cooldownScale`·`teleport`·`fx`·`slot`·`locked`·`gold`·`face`)과 훅만 참조한다. 중립 승리처럼 판정을 바꿔야 하면 훅에서 `game.declareWin`을 부른다.
+7. **하지 말 것:** `game.js`, `lobby.js`, `winCheck.js`, `vision.js`, `meeting.js`, `vents.js`에 `if (roleId === '...')`를 추가하지 말 것. 시스템 코드는 직업의 속성(`team`, `countsAs`, `seesTeammates`, `hasMissions`, `canVent`, `voteWeight`, `countSetting`, `iconId`, `ejectImmune`, `canSabotage`, `seesInfection`, `extraMissions`, `soloKiller`, `whistleOnReport`, 능력의 `rangeBonus`·`cooldownScale`·`teleport`·`fx`·`slot`·`locked`·`gold`·`face`·`sound`)과 훅만 참조한다. 중립 승리처럼 판정을 바꿔야 하면 훅에서 `game.declareWin`을 부른다.
 8. 방 설정으로 인원을 정하려면 `shared/constants.js`의 `SETTINGS_SCHEMA`에 int 키를 추가하고, `SETTINGS_GROUPS`의 `roles` 탭 시민팀/마피아팀 `sections`에 키를 넣은 뒤 직업 정의에 `countSetting: '<키>'`.
 
 **정의 형태**
@@ -474,6 +482,7 @@ citizen: { filler: 'citizen', special: [{ roleId: 'police', minPlayers: 6 }] },
 - [x] **10.6 — 모바일 확대·소리 잠금·오프닝 소리**: 두 번 탭·핀치 확대 막기, 모바일에서 처음 몇 분 소리가 안 나던 문제(잠금 해제를 손 뗄 때·click에서도), 오프닝 "화면을 눌러 시작" 게이트 + 장면에 맞춘 효과음
 - [x] **10.7 — 회의 카드 깜빡임**: 표가 들어오거나 카드를 고를 때마다 카드 격자 전체가 사라졌다 다시 나타나던 문제(등장 애니메이션 재생) 수정 — 회의당 한 번만
 - [x] **10.8 — 아이디·비밀번호 로그인 · Postgres 저장**: 자체 가입/로그인(scrypt·잠금·가입 제한)·비밀번호 바꾸기·관리자 초기화, 계정 저장을 파일/Postgres 백엔드로 분리(`DATABASE_URL`, 바뀐 계정만 쓰기, DB 장애 시 계정 기능만 멈춤·자동 재시도)
+- [x] **10.9 — 화면 확대·1회용 능력·효과음·패치 내역**: 카메라 18 → 13타일·시야 6/7, 1회용 능력은 다 쓰면 쿨타임 없이 비활성, 군기 호루라기(본인만)·총소리 탕, 체험 결과 [로비로 가기], 새 소식을 버전별 펼치는 패치 내역으로
 - [x] **8.1 — 아옵 판정·능력 버튼**: 배 속 사람을 소화 전까지 산 사람으로 집계(마피아는 소화시키거나 아옵을 잡고 나온 사람까지), 능력 버튼 = KILL 글자 / 권총·금색 권총 + 작은 KILL / 아이콘, 횟수 xN, 스파이 킬 이름 골드건, 휘슬 화살 다시 그림·팝업 문구 줄임
 
 ### 문서

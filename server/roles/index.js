@@ -98,6 +98,7 @@ export function validateRoleDef(def) {
     need(!a || a.fx === undefined || ABILITY_FX.includes(a.fx), `${at}.fx는 ${ABILITY_FX.join('|')}(선택)`);
     need(!a || a.locked === undefined || typeof a.locked === 'boolean', `${at}.locked는 boolean(선택 — 처음엔 못 쓰고 game.unlockAbility로 해금)`);
     need(!a || a.gold === undefined || typeof a.gold === 'boolean', `${at}.gold는 boolean(선택 — 황금 버튼 표시)`);
+    need(!a || a.sound === undefined || (typeof a.sound === 'string' && /^[a-zA-Z]{1,24}$/.test(a.sound)), `${at}.sound는 효과음 이름(선택 — 쓸 때 본인에게만 들리는 소리, 클라 sound.js)`);
     need(!a || a.face === undefined || ABILITY_FACES.includes(a.face), `${at}.face는 ${ABILITY_FACES.join('|')}(선택 — 버튼 모양: kill = KILL 글자, killIcon = 아이콘 + 작은 KILL, 없으면 아이콘만)`);
     need(!a || a.slot === undefined || typeof a.slot === 'string', `${at}.slot은 문자열(선택 — 같은 slot 능력은 버튼 하나를 나눠 쓴다)`);
     need(a && typeof a.use === 'function', `${at}.use(함수) 필요`);
@@ -180,7 +181,7 @@ export function serializeRole(role) {
       cooldown: a.cooldown, cooldownKey: typeof a.cooldown === 'string' ? a.cooldown : null,
       target: a.target, range: a.range ?? null, rangeBonus: a.rangeBonus ?? 0, cooldownScale: a.cooldownScale ?? 1,
       slot: a.slot ?? null, targetHint: a.targetHint ?? 'any',
-      usableIn: a.usableIn, phases: a.phases, uses: a.uses ?? null, locked: !!a.locked, gold: !!a.gold, face: a.face ?? null,
+      usableIn: a.usableIn, phases: a.phases, uses: a.uses ?? null, locked: !!a.locked, gold: !!a.gold, face: a.face ?? null, sound: a.sound ?? null,
     })),
   };
 }

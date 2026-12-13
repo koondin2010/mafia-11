@@ -181,12 +181,20 @@ const SOUNDS = {
   send: (a) => tone(a, { f0: 600, f1: 900, dur: 0.06, type: 'sine', v: 0.08 }),
   ready: (a) => { tone(a, { f0: 660, dur: 0.07, type: 'triangle', v: 0.12 }); tone(a, { f0: 990, dur: 0.1, type: 'triangle', v: 0.12, at: 0.08 }); },
   reveal: (a) => { tone(a, { f0: 110, f1: 55, dur: 1.2, type: 'sine', v: 0.3 }); noise(a, { dur: 0.9, v: 0.12, freq: 200, sweep: 3000, q: 0.8 }); },
-  // 총소리: 날카로운 파열 + 낮은 쿵 + 짧은 잔향(먼 거리에서는 volume으로 작게)
+  // 총소리 "탕": 순간 파열(아주 빠른 어택의 넓은 대역 딱) + 중역 몸통 + 낮은 쿵 + 금속 벽에 튀는 짧은 메아리 두세 번
+  //   (먼 거리에서는 sfx(name, { volume })으로 작게)
   gunshot: (a) => {
-    noise(a, { dur: 0.09, v: 0.9, freq: 2600, q: 0.6, type: 'highpass' });
-    noise(a, { dur: 0.35, v: 0.55, freq: 900, sweep: 160, q: 0.7, type: 'lowpass' });
-    tone(a, { f0: 140, f1: 38, dur: 0.3, type: 'sine', v: 0.6 });
-    noise(a, { dur: 0.5, v: 0.12, freq: 600, sweep: 200, q: 0.6, type: 'lowpass', at: 0.12 });
+    noise(a, { dur: 0.035, v: 1.0, freq: 3200, q: 0.5, type: 'highpass', attack: 0.001 });
+    noise(a, { dur: 0.12, v: 0.85, freq: 1500, sweep: 500, q: 0.9, type: 'bandpass', attack: 0.001 });
+    tone(a, { f0: 190, f1: 42, dur: 0.22, type: 'triangle', v: 0.7, attack: 0.001 });
+    tone(a, { f0: 95, f1: 34, dur: 0.32, type: 'sine', v: 0.55, attack: 0.002 });
+    [[0.085, 0.3], [0.17, 0.16], [0.29, 0.08]].forEach(([at, v]) => noise(a, { dur: 0.22, v, freq: 1100, sweep: 260, q: 0.7, type: 'lowpass', at, attack: 0.004 }));
+  },
+  // 군기(군기반장 본인에게만): 짧고 날카로운 호루라기 "삑" — 굴림(떨림)이 살짝 섞인 높은 음 하나
+  disciplineWhistle: (a) => {
+    for (let i = 0; i < 7; i++) tone(a, { f0: 2950 + (i % 2) * 140, dur: 0.045, type: 'sine', v: 0.21, at: i * 0.038, attack: 0.003 });
+    tone(a, { f0: 2950, f1: 3050, dur: 0.29, type: 'triangle', v: 0.05, attack: 0.008 });
+    noise(a, { dur: 0.3, v: 0.05, freq: 3000, q: 5, attack: 0.006 });
   },
   infect: (a) => { [0, 0.07, 0.15].forEach((at, i) => tone(a, { f0: 180 + i * 60, f1: 90, dur: 0.12, type: 'sine', v: 0.14, at })); noise(a, { dur: 0.3, v: 0.12, freq: 500, sweep: 250, q: 3, type: 'lowpass' }); },
   plague: (a) => { tone(a, { f0: 220, f1: 110, dur: 0.8, type: 'sawtooth', v: 0.08 }); tone(a, { f0: 233, f1: 104, dur: 0.8, type: 'sawtooth', v: 0.08 }); noise(a, { dur: 0.6, v: 0.1, freq: 400, q: 2, type: 'lowpass' }); },

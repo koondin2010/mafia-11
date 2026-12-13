@@ -26,6 +26,7 @@ export default {
       name: '군기',
       key: 'F',
       iconId: 'whistle',
+      sound: 'disciplineWhistle', // 본인에게만: 짧은 호루라기 삑
       description: '가까운 승무원 한 명에게 군기를 잡습니다. 다음 회의에서 그 사람은 채팅할 수 없습니다.',
       cooldown: 25,
       initialCooldown: 15,

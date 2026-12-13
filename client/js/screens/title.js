@@ -235,11 +235,21 @@ function initCrew() {
 
 /* ───── 메뉴 타일: 직업 도감 · 설정 · 새 소식 ───── */
 
+// 패치 내역(버전별, 단답 나열). 맨 위가 최신 — 처음엔 최신만 펼쳐 둔다.
 const NEWS = [
-  { tag: '10', title: '오프닝 · 로딩 · 메뉴 · 대기실을 새로 꾸몄어요', body: '방마다 벽시계·포스터·소화기·의자 같은 생활 소품이 생겼어요.' },
-  { tag: '9', title: '결과 화면에 이긴 사람이 무대에 서요', body: '유령은 유령인 채로 둥실. 전체 기록은 버튼으로 볼 수 있어요.' },
-  { tag: '8', title: '미니게임 4종 · 정전 · 유령 채팅', body: '아옵·연인·휘슬블로어가 추가됐어요.' },
-  { tag: '7', title: '사보타주와 새 직업 5종', body: '전력·산소 위기, 문 닫기. 장의사·정치인·영매사·스파이·군기반장.' },
+  { ver: '10.9', items: ['게임 화면 확대, 시야 칸 수 축소.', '체험 모드 결과 화면에 로비로 가기 버튼 추가.', '군기에 호루라기 사운드 추가(군기반장에게만).', '총잡이 총소리 변경.', '1회용 능력 사용 후 쿨타임 없이 비활성화.', '새 소식에 버전별 패치 내역 추가.'] },
+  { ver: '10.8', items: ['아이디·비밀번호 로그인 추가.', '비밀번호 바꾸기 추가.', '전적 저장을 외부 DB로 변경(재배포해도 유지).'] },
+  { ver: '10.7', items: ['회의 카드가 표마다 깜빡이던 문제 수정.'] },
+  { ver: '10.6', items: ['모바일 두 번 탭·핀치 확대 차단.', '모바일에서 소리가 늦게 나던 문제 수정.', '오프닝에 시작 화면과 사운드 추가.'] },
+  { ver: '10.5', items: ['전선 굵기 조정, 기호 삭제.', '게임 시작 전환에 사운드 추가.', '메뉴·대기실 버튼에 클릭음 추가.'] },
+  { ver: '10.4', items: ['배선 미션을 끊어진 전선 잇기로 변경.', '추방 연출 개선.'] },
+  { ver: '10.3', items: ['체험 모드 승패 추가.', '결과 화면에 다시 체험 버튼 추가.', '재접속 오류 수정.', '불필요한 설명 문구 삭제.'] },
+  { ver: '10.2', items: ['혼자 체험하기 추가.', '방마다 배경 잡음 추가.', '내 발소리 추가.'] },
+  { ver: '10.1', items: ['로고 변경.', '맵을 3/4 시점으로 변경.'] },
+  { ver: '10', items: ['오프닝·로딩 화면 추가.', '첫 화면 메뉴·대기실 디자인 변경.', '맵에 생활 소품 추가.'] },
+  { ver: '9', items: ['결과 화면에 이긴 사람 무대 추가.', '로그인·통계·레벨·도전과제·칭호 추가.'] },
+  { ver: '8', items: ['미니게임 4종 추가.', '정전 사보타주 추가.', '유령 채팅 추가.', '아옵·연인·휘슬블로어 추가.'] },
+  { ver: '7', items: ['사보타주(전력·산소·문) 추가.', '장의사·정치인·영매사·스파이·군기반장 추가.', '투표 확인 말풍선 추가.'] },
 ];
 
 function openSheet(title, body) {
@@ -275,9 +285,21 @@ function settingsBody() {
 }
 
 function newsBody() {
-  return el('ol', { class: 'news-list' }, ...NEWS.map((n, i) => el('li', { class: `news-item${i === 0 ? ' is-new' : ''}` },
-    el('span', { class: 'news-tag num' }, `${n.tag}단계`),
-    el('div', {}, el('b', {}, n.title), el('p', {}, n.body)))));
+  return el('ol', { class: 'news-list' }, ...NEWS.map((n, i) => {
+    const open = i === 0;
+    const list = el('ul', { class: 'news-notes' }, ...n.items.map((t) => el('li', {}, t)));
+    const fold = el('div', { class: `news-fold${open ? ' is-open' : ''}` }, el('div', { class: 'news-fold-in' }, list));
+    const head = el('button', { type: 'button', class: 'news-head', 'aria-expanded': String(open) },
+      el('span', { class: 'news-tag num' }, `v${n.ver}`),
+      el('b', {}, `${n.items.length}개 변경`),
+      el('span', { class: 'news-caret', 'aria-hidden': 'true' }));
+    head.addEventListener('click', () => {
+      const on = !fold.classList.contains('is-open');
+      fold.classList.toggle('is-open', on);
+      head.setAttribute('aria-expanded', String(on));
+    });
+    return el('li', { class: `news-item${open ? ' is-new' : ''}` }, head, fold);
+  }));
 }
 
 function initMenu() {

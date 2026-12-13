@@ -27,6 +27,7 @@ export default {
       name: '감염',
       key: 'Q',
       iconId: 'biohazard',
+      sound: 'infect',
       description: '가까운 시체에 역병을 감염시킵니다.',
       cooldown: 1,
       initialCooldown: null,

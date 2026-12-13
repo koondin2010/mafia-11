@@ -121,5 +121,7 @@ export function useAbility(game, playerId, { id, targetId }) {
   if (!result?.cooldownHandled) setCooldown(player, id, abilityCooldownMs(ability, game.settings) / game.timeScale, now);
   if (result && result.ok === false) return { ok: false, reason: result.reason ?? 'cancelled' };
   player.abilityUses[id] = (player.abilityUses[id] ?? 0) + 1; // 성공한 사용만 센다
+  // 횟수를 다 쓴 능력(자경단 처단·역병의사 킬 등 1회용)은 쿨타임을 돌리지 않는다 — 그대로 꺼진 상태(x0)
+  if (ability.uses !== null && ability.uses !== undefined && player.abilityUses[id] >= ability.uses) delete player.cooldowns[id];
   return { ok: true };
 }

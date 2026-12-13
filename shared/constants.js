@@ -186,7 +186,7 @@ export const WORLD = Object.freeze({
   INTERACT_EMERGENCY_TILES: 3.4, // 긴급 버튼 상호작용 거리(중심 기준)
   INTERACT_MISSION_TILES: 1.5, // 미션 지점 상호작용 거리 (= MISSION.STATION_RANGE_TILES)
   INTERACT_VENT_TILES: 1.3, // 벤트 상호작용 거리
-  VIEW_HEIGHT_TILES: 18, // 화면 높이에 보이는 타일 수(카메라 줌)
+  VIEW_HEIGHT_TILES: 13, // 화면 높이에 보이는 타일 수(카메라 줌) — 18 → 13(10.9, 더 가까이)
 });
 
 /* ───────────── 능력 · 킬 · 시체 ───────────── */
@@ -325,8 +325,8 @@ export const SETTINGS_SCHEMA = Object.freeze({
       { value: 'long', label: '길게' },
     ],
   },
-  visionCrew: { type: 'int', default: 8, min: 3, max: 15, step: 1, label: '시민 시야', unit: '타일' },
-  visionMafia: { type: 'int', default: 10, min: 3, max: 15, step: 1, label: '마피아 시야', unit: '타일' },
+  visionCrew: { type: 'int', default: 6, min: 3, max: 11, step: 1, label: '시민 시야', unit: '타일' },
+  visionMafia: { type: 'int', default: 7, min: 3, max: 11, step: 1, label: '마피아 시야', unit: '타일' },
   missionsPerPlayer: { type: 'int', default: 4, min: 2, max: 8, step: 1, label: '플레이어당 미션 수', unit: '개' },
   missionBarMode: {
     type: 'enum', default: 'always', label: '미션 진행 바',

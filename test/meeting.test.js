@@ -308,7 +308,7 @@ test('벤트 안 마피아는 킬 불가, 벤트 안 사람은 킬 대상도 아
   assert.equal(mech.alive, true);
 });
 
-test('자경단: 한 번만 처단 가능 (팀 무관) · 남은 횟수 스냅샷', () => {
+test('자경단: 한 번만 처단 가능 (팀 무관) · 남은 횟수 스냅샷 · 다 쓰면 쿨타임 없음', () => {
   const { game, clock, list: [m, v, c, c2] } = playing({ roles: ['mafia', 'vigilante', 'citizen', 'citizen', 'citizen', 'citizen'] });
   readyKill(clock, game);
   assert.deepEqual(game.buildSnapshot(v).self.uses, { kill: 1 });
@@ -317,6 +317,7 @@ test('자경단: 한 번만 처단 가능 (팀 무관) · 남은 횟수 스냅�
   assert.equal(c.alive, false);
   assert.equal(v.stats.kills, 1);
   assert.deepEqual(game.buildSnapshot(v).self.uses, { kill: 0 });
+  assert.equal(game.buildSnapshot(v).self.cooldowns?.kill ?? 0, 0, '다 쓴 1회용 능력은 쿨타임을 돌리지 않는다');
   clock.advance(game.settings.killCooldown * 1000 + 1);
   put(c2, 47.5, 29.5);
   assert.equal(game.useAbility(v.id, { id: 'kill', targetId: c2.id }).reason, 'noUses');
