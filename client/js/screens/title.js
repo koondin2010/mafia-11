@@ -237,14 +237,12 @@ function initCrew() {
 
 // 패치 내역(버전별, 단답 나열). 맨 위가 최신 — 처음엔 최신만 펼쳐 둔다.
 const NEWS = [
-  { ver: '10.9', items: ['게임 화면 확대, 시야 칸 수 축소.', '체험 모드 결과 화면에 로비로 가기 버튼 추가.', '군기에 호루라기 사운드 추가(군기반장에게만).', '총잡이 총소리를 크고 둔탁하게 변경.', '1회용 능력 사용 후 쿨타임 없이 비활성화.', '새 소식에 버전별 패치 내역 추가.'] },
+  { ver: '10.10', items: ['사보타주 중 긴급 회의 버튼 잠금(유리 덮개).', '산소 사보타주 중 2초마다 경보음 추가.', '기본 이동 속도 감소.', '기본 시야 소폭 감소.', '패치 내역 창 크기 조정.'] },
+  { ver: '10.9', items: ['게임 화면 확대, 시야 칸 수 축소.', '1회용 능력 사용 후 쿨타임 없이 비활성화.', '체험 모드 결과 화면에 로비로 가기 버튼 추가.', '군기에 호루라기 사운드 추가(군기반장에게만).', '총잡이 총소리 변경.', '새 소식에 버전별 패치 내역 추가.'] },
   { ver: '10.8', items: ['아이디·비밀번호 로그인 추가.', '비밀번호 바꾸기 추가.', '전적 저장을 외부 DB로 변경(재배포해도 유지).'] },
-  { ver: '10.7', items: ['회의 카드가 표마다 깜빡이던 문제 수정.'] },
-  { ver: '10.6', items: ['모바일 두 번 탭·핀치 확대 차단.', '모바일에서 소리가 늦게 나던 문제 수정.', '오프닝에 시작 화면과 사운드 추가.'] },
-  { ver: '10.5', items: ['전선 굵기 조정, 기호 삭제.', '게임 시작 전환에 사운드 추가.', '메뉴·대기실 버튼에 클릭음 추가.'] },
-  { ver: '10.4', items: ['배선 미션을 끊어진 전선 잇기로 변경.', '추방 연출 개선.'] },
-  { ver: '10.3', items: ['체험 모드 승패 추가.', '결과 화면에 다시 체험 버튼 추가.', '재접속 오류 수정.', '불필요한 설명 문구 삭제.'] },
-  { ver: '10.2', items: ['혼자 체험하기 추가.', '방마다 배경 잡음 추가.', '내 발소리 추가.'] },
+  { ver: '10.6', items: ['모바일 두 번 탭·핀치 확대 차단.', '모바일에서 소리가 늦게 나던 문제 수정.', '오프닝에 시작 화면과 사운드 추가.', '회의 카드 깜빡임 수정.'] },
+  { ver: '10.4', items: ['배선 미션을 끊어진 전선 잇기로 변경.', '추방 연출 개선.', '게임 시작 전환에 사운드 추가.', '메뉴·대기실 버튼에 클릭음 추가.'] },
+  { ver: '10.2', items: ['혼자 체험하기 추가.', '방마다 배경 잡음 추가.', '내 발소리 추가.', '재접속 오류 수정.', '불필요한 설명 문구 삭제.'] },
   { ver: '10.1', items: ['로고 변경.', '맵을 3/4 시점으로 변경.'] },
   { ver: '10', items: ['오프닝·로딩 화면 추가.', '첫 화면 메뉴·대기실 디자인 변경.', '맵에 생활 소품 추가.'] },
   { ver: '9', items: ['결과 화면에 이긴 사람 무대 추가.', '로그인·통계·레벨·도전과제·칭호 추가.'] },
@@ -252,10 +250,18 @@ const NEWS = [
   { ver: '7', items: ['사보타주(전력·산소·문) 추가.', '장의사·정치인·영매사·스파이·군기반장 추가.', '투표 확인 말풍선 추가.'] },
 ];
 
-function openSheet(title, body) {
+/** heightOf: 이 내용을 넣었을 때의 창 높이로 고정(새 소식 = 설정 창 크기, 안쪽만 스크롤). offsetHeight라 강제 회전과 무관 */
+function openSheet(title, body, { heightOf = null } = {}) {
+  const panel = $('title-sheet').querySelector('.title-sheet');
+  panel.style.height = '';
+  panel.classList.toggle('is-fixed', !!heightOf);
   $('title-sheet-head').textContent = title;
-  $('title-sheet-body').replaceChildren(body);
   show($('title-sheet'), true);
+  if (heightOf) {
+    $('title-sheet-body').replaceChildren(heightOf());
+    panel.style.height = `${panel.offsetHeight}px`;
+  }
+  $('title-sheet-body').replaceChildren(body);
   sfx('slideIn');
 }
 function closeSheet() { if (!$('title-sheet').classList.contains('hidden')) sfx('slideOut'); show($('title-sheet'), false); }
@@ -305,7 +311,7 @@ function newsBody() {
 function initMenu() {
   $('btn-roles').addEventListener('click', () => openHelp(3));
   $('btn-title-settings').addEventListener('click', () => openSheet('설정', settingsBody()));
-  $('btn-news').addEventListener('click', () => openSheet('새 소식', newsBody()));
+  $('btn-news').addEventListener('click', () => openSheet('새 소식', newsBody(), { heightOf: settingsBody }));
   $('btn-title-sheet-close').addEventListener('click', closeSheet);
   $('title-sheet').addEventListener('click', (e) => { if (e.target.id === 'title-sheet') closeSheet(); });
   window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('title-sheet').classList.contains('hidden')) closeSheet(); });

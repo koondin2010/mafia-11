@@ -259,6 +259,12 @@ const SOUNDS = {
     crack(a);
     gunBoom(a, 0.032); // "탕"은 32ms 뒤 — "탁"과 붙어 있되 따로 들리게(탁-탕)
   },
+  // 산소 위기 재난 경보(2초마다): 중저음 "빰 빰" — 거친 톱니 + 한 옥타브 아래 받침, 끝이 살짝 처짐
+  crisisSiren: (a) => [0, 0.36].forEach((at) => {
+    tone(a, { f0: 220, f1: 208, dur: 0.27, type: 'sawtooth', v: 0.14, at, attack: 0.012 });
+    tone(a, { f0: 110, f1: 104, dur: 0.29, type: 'square', v: 0.085, at, attack: 0.012 });
+    tone(a, { f0: 110, dur: 0.3, type: 'sine', v: 0.22, at, attack: 0.01 });
+  }),
   // 군기(군기반장 본인에게만): 호루라기 "휘이익!!" — 낮게 시작해 빠르게 치솟고, 알갱이 떨림(트릴)으로 길게 끌다가 위로 꺾이며 뚝
   disciplineWhistle: (a) => whistle(a),
   infect: (a) => { [0, 0.07, 0.15].forEach((at, i) => tone(a, { f0: 180 + i * 60, f1: 90, dur: 0.12, type: 'sine', v: 0.14, at })); noise(a, { dur: 0.3, v: 0.12, freq: 500, sweep: 250, q: 3, type: 'lowpass' }); },

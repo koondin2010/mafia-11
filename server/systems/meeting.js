@@ -49,7 +49,7 @@ export function callEmergency(game, playerId) {
   if (p.vent) return { ok: false, reason: 'vent' };
   const e = game.map.emergency;
   if (Math.hypot(e.x * WORLD.TILE - p.x, e.y * WORLD.TILE - p.y) > WORLD.INTERACT_EMERGENCY_TILES * WORLD.TILE) return { ok: false, reason: 'range' };
-  if (crisisBlocksEmergency(game)) return { ok: false, reason: 'sabotage' }; // 제한 시간 위기(산소) 중엔 긴급 버튼 불가(신고는 가능). 정전은 가능
+  if (crisisBlocksEmergency(game)) return { ok: false, reason: 'sabotage' }; // 위기(정전·산소) 중엔 긴급 버튼 불가(신고는 가능)
   if (!canCallEmergency(game, now)) return { ok: false, reason: 'cooldown', remainingMs: emergencyRemainingMs(game, now) };
   return game.callMeeting(MEETING_CAUSE.EMERGENCY, playerId);
 }

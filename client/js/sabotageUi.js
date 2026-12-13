@@ -13,14 +13,15 @@ export function crisisLeftMs(world, now) {
   return world.sabotage?.leftMs !== undefined ? Math.max(0, world.sabotage.leftMs - (now - world.sabotageAt)) : 0;
 }
 
-let lastKind = null, lastSec = -1;
+let lastKind = null, lastSec = -1, lastSiren = 0;
+const SIREN_EVERY_MS = 2000; // 제한 시간 위기(산소): 2초마다 중저음 "빰 빰" 재난 경보
 
 /** 위기 배너 + 경보 테두리. 반환: 진행 중인 위기 kind | null */
 export function updateCrisisHud(world, now, map, playing) {
   const s = playing ? world.sabotage : null;
   show($('hud-sabotage'), !!s);
   show($('alarm-edge'), !!s && s.leftMs !== undefined); // 화면 가장자리 경보는 제한 시간 위기(산소)만
-  if (!s) { lastKind = null; lastSec = -1; return null; }
+  if (!s) { lastKind = null; lastSec = -1; lastSiren = 0; return null; }
   const def = SABOTAGE.CRISES[s.kind];
   if (lastKind !== s.kind) {
     lastKind = s.kind;
@@ -28,7 +29,9 @@ export function updateCrisisHud(world, now, map, playing) {
     $('hud-sabotage-name').textContent = def?.name ?? '';
     $('hud-sabotage-where').textContent = map.rooms.find((r) => r.id === def?.roomId)?.name ?? '';
     sfx('alarm');
+    lastSiren = now - SIREN_EVERY_MS + 700; // 첫 경보음은 시작 알림 뒤 0.7초
   }
+  if (s.leftMs !== undefined && now - lastSiren >= SIREN_EVERY_MS) { lastSiren = now; sfx('crisisSiren'); }
   // 제한 시간이 없는 위기(정전)는 초 대신 할 일만 — 발전기를 켤 때까지 계속된다
   const timed = s.leftMs !== undefined;
   const sec = timed ? Math.ceil(crisisLeftMs(world, now) / 1000) : -2;
@@ -39,6 +42,32 @@ export function updateCrisisHud(world, now, map, playing) {
     if (timed && sec <= 10 && sec > 0) sfx('tick');
   }
   return s.kind;
+}
+
+/** 위기 중 긴급 버튼 위 유리 상자(3/4 시점: 윗면 + 정면 + 비쳐 보이는 뒷모서리 + 사선 반사광). 허브 그림(mapRender.drawHub)과 같은 기준점 */
+export function drawEmergencyGlass(g, map, ts, C) {
+  const cx = map.emergency.x * ts, topY = map.emergency.y * ts - 0.34 * ts * 0.6;
+  const hw = 1.1 * ts, back = topY - 0.95 * ts, front = topY + 0.85 * ts, h = 0.95 * ts;
+  const x0 = cx - hw, x1 = cx + hw;
+  const glass = (a) => withAlpha(C.mapPaper, a);
+  // 받침 금속 테두리(테이블 위)
+  g.strokeStyle = C.mapPropEdge; g.lineWidth = 2;
+  g.strokeRect(x0, back, hw * 2, front - back);
+  // 뒷모서리(유리 너머로 흐리게)
+  g.strokeStyle = glass(0.22); g.lineWidth = 1;
+  g.beginPath(); g.moveTo(x0, back); g.lineTo(x0, back - h); g.moveTo(x1, back); g.lineTo(x1, back - h); g.stroke();
+  // 정면 · 윗면
+  g.fillStyle = glass(0.17); g.fillRect(x0, front - h, hw * 2, h);
+  g.fillStyle = glass(0.24); g.fillRect(x0, back - h, hw * 2, front - back);
+  g.strokeStyle = glass(0.6); g.lineWidth = 1.5;
+  g.strokeRect(x0, front - h, hw * 2, h);
+  g.strokeRect(x0, back - h, hw * 2, front - back);
+  // 반사광 두 줄
+  g.strokeStyle = glass(0.38); g.lineWidth = 2;
+  g.beginPath();
+  g.moveTo(x0 + hw * 0.25, front - 0.12 * ts); g.lineTo(x0 + hw * 0.6, front - h + 0.12 * ts);
+  g.moveTo(x0 + hw * 0.45, front - 0.12 * ts); g.lineTo(x0 + hw * 0.65, front - h * 0.45);
+  g.stroke();
 }
 
 /** 수리 지점(맵 오브젝트 type 'fix'): 평소엔 꺼진 콘솔, 위기 중엔 빨간 경고등(1Hz) */

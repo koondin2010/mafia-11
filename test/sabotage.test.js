@@ -74,7 +74,7 @@ test('위기: 초기 대기 · 마피아만 · 한 번에 하나 · 긴급 버�
   assert.equal(solveFix(game, clock, c, 'oxygen', last).ok, true);
 });
 
-test('정전: 시간이 흘러도 끝나지 않음 · 시야 하한 · 긴급 버튼 가능 · 회의를 지나도 그대로', () => {
+test('정전: 시간이 흘러도 끝나지 않음 · 시야 하한 · 긴급 버튼 불가 · 회의를 지나도 그대로', () => {
   const { game, clock, list: [m, c, c2], last } = playing({ settings: { emergencyInitialCooldown: 0 } });
   clock.advance(SABOTAGE.INITIAL_MS);
   assert.equal(game.requestSabotage(m.id, { kind: 'power' }).ok, true);
@@ -90,7 +90,8 @@ test('정전: 시간이 흘러도 끝나지 않음 · 시야 하한 · 긴급 �
   assert.equal(game.buildSnapshot(m).others.some((o) => o.id === c.id), true, '마피아는 멀리서도 본다');
   const e = game.map.emergency;
   c2.x = (e.x - 2.5) * TS; c2.y = e.y * TS;
-  assert.equal(game.emergencyButton(c2.id).ok, true, '정전 중에도 긴급 회의');
+  assert.equal(game.emergencyButton(c2.id).reason, 'sabotage', '정전 중에도 긴급 버튼 불가');
+  assert.equal(game.forceReport(c2.id).ok, true, '신고 회의는 열린다');
   assert.equal(game.sabotage.crisis.kind, 'power', '회의 중에도 정전 유지');
   clock.advance((game.settings.discussTime + game.settings.voteTime) * 1000 + TIMING.MEETING_RESULT_MS);
   assert.equal(game.phase, PHASE.PLAYING);

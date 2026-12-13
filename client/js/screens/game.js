@@ -10,7 +10,7 @@ import { createMissionModal } from '../missionModal.js';
 import { canvasDpr, getPref } from '../prefs.js';
 import { isTouch, onLayoutChange } from '../orientation.js';
 import { loadMap, createWorld, predict, applySnapshot, sampleOthers, resetPrediction, roomAt, cooldownLeft, syncDoors } from '../world.js';
-import { updateCrisisHud, drawFixPoint, drawDoors, renderSabotageLayer, invalidateSabotageLayer } from '../sabotageUi.js';
+import { updateCrisisHud, drawFixPoint, drawEmergencyGlass, drawDoors, renderSabotageLayer, invalidateSabotageLayer } from '../sabotageUi.js';
 import { drawVentLid, ventAnimFor, lidOpen, crouch, VENT_ANIM_MS } from '../render/ventAnim.js';
 import { createCamera, fitCamera, updateCamera, applyCamera, worldToScreen } from '../render/camera.js';
 import { createMapRenderer, drawStation } from '../render/mapRender.js';
@@ -551,6 +551,8 @@ function frame(t) {
   // 문(닫힌 문은 철판) · 사보타주 수리 지점
   drawDoors(g, world.map, world.doorsClosed, ts, C, now);
   for (const f of fixPoints) drawFixPoint(g, f, ts, playing && world.sabotage?.kind === f.kind, time, C);
+  // 위기 중엔 긴급 버튼에 유리 상자가 씌워진다(누를 수 없음)
+  if (playing && world.sabotage) drawEmergencyGlass(g, world.map, ts, C);
 
   // 미션 스테이션 (상태는 내 목록 기준. 화면 근처만)
   const vw = cam.viewW / cam.scale / 2 + ts * 2, vh = cam.viewH / cam.scale / 2 + ts * 2;
@@ -730,16 +732,18 @@ function updateEmergencyHud(now) {
   show(box, on);
   if (!on) return;
   const left = Math.max(0, world.emergencyMs - (now - world.emergencyAt));
-  const txt = left > 0 ? `긴급 회의 ${Math.ceil(left / 1000)}초` : '긴급 회의 가능';
+  const locked = !!world.sabotage; // 위기(정전·산소) 중엔 버튼이 유리 덮개로 잠김 — "가능"을 띄우지 않는다
+  const txt = locked ? '긴급 회의 잠김' : left > 0 ? `긴급 회의 ${Math.ceil(left / 1000)}초` : '긴급 회의 가능';
   if (box.dataset.txt !== txt) {
     box.dataset.txt = txt;
     box.innerHTML = iconSvg('alarm');
     box.append(el('span', { class: 'num' }, txt));
-    box.classList.toggle('is-ready', left <= 0);
+    box.classList.toggle('is-ready', !locked && left <= 0);
+    box.classList.toggle('is-locked', locked);
   }
   // 긴급 버튼 앞 안내에 남은 시간
   if (nearTarget?.kind === 'emergency') {
-    const label = left > 0 ? `긴급 회의 · ${Math.ceil(left / 1000)}초 뒤` : '긴급 회의';
+    const label = locked ? '긴급 회의 · 사보타주 중' : left > 0 ? `긴급 회의 · ${Math.ceil(left / 1000)}초 뒤` : '긴급 회의';
     if ($('prompt-text').textContent !== label) $('prompt-text').textContent = label;
   }
 }

@@ -151,8 +151,8 @@ export function afterMeetingSabotage(game, now = game.now()) {
 }
 
 export const crisisActive = (game) => !!game.sabotage?.crisis;
-/** 긴급 버튼을 막는 위기(제한 시간 위기)인가 */
-export const crisisBlocksEmergency = (game) => !!game.sabotage?.crisis && !!SABOTAGE.CRISES[game.sabotage.crisis.kind].timed;
+/** 긴급 버튼을 막는가 — 위기(정전·산소)가 진행 중이면 언제나(10.10). 문 닫기는 해당 없음 */
+export const crisisBlocksEmergency = (game) => !!game.sabotage?.crisis;
 
 /** 정전 중 이 사람의 시야 배율(1 = 그대로). 직업 속성 canSabotage(마피아팀)는 영향 없음 · 유령은 시야 제한 자체가 없다 */
 export function blackoutVisionMul(game, viewer) {

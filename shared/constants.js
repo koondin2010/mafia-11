@@ -175,7 +175,7 @@ export const WORLD = Object.freeze({
   TILE: 32, // 타일 한 변(px). 월드 좌표는 px 단위
   CHUNK: 16, // 렌더 캐시 청크 한 변(타일)
   PLAYER_RADIUS: 10, // 충돌 반지름(px)
-  BASE_SPEED_TILES: 4.2, // 기본 이동 속도(타일/초) × settings.moveSpeed
+  BASE_SPEED_TILES: 3.7, // 기본 이동 속도(타일/초) × settings.moveSpeed (10.10: 4.2 → 3.7)
   MAX_SUBSTEP: 6, // 한 서브스텝 최대 이동(px) — 터널링 방지
   TICK_HZ: 20, // 서버 시뮬레이션/스냅샷 주기
   INPUT_HZ: 30, // 클라 입력 샘플링 주기. 입력 1개가 이동 1/INPUT_HZ초 분량 (서버·클라 예측이 똑같이 계산)
@@ -325,8 +325,8 @@ export const SETTINGS_SCHEMA = Object.freeze({
       { value: 'long', label: '길게' },
     ],
   },
-  visionCrew: { type: 'int', default: 6, min: 3, max: 11, step: 1, label: '시민 시야', unit: '타일' },
-  visionMafia: { type: 'int', default: 7, min: 3, max: 11, step: 1, label: '마피아 시야', unit: '타일' },
+  visionCrew: { type: 'float', default: 5.5, min: 3, max: 11, step: 0.5, label: '시민 시야', unit: '타일' },
+  visionMafia: { type: 'float', default: 6.5, min: 3, max: 11, step: 0.5, label: '마피아 시야', unit: '타일' },
   missionsPerPlayer: { type: 'int', default: 4, min: 2, max: 8, step: 1, label: '플레이어당 미션 수', unit: '개' },
   missionBarMode: {
     type: 'enum', default: 'always', label: '미션 진행 바',
