@@ -135,6 +135,41 @@ function whistle(a, at = 0) {
   noise(a, { dur, v: 0.07, freq: 1700, sweep: 3300, q: 3, at, attack: 0.03 }); // 입김
 }
 
+/** 총소리 앞의 "탁": 단단한 파열 — 8ms 꽉 유지했다가 40ms에 걸쳐 끊김(지수 감쇠보다 덩어리가 있어 또렷하게 들림) */
+function crack(a, at = 0) {
+  const t = a.currentTime + at, v = gainMul;
+  if (!noiseBuf) noise(a, { dur: 0.001, v: 0.0001 }); // 노이즈 버퍼 준비
+  const src = a.createBufferSource(); src.buffer = noiseBuf;
+  const bp = a.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1900; bp.Q.value = 0.9;
+  const hs = a.createBiquadFilter(); hs.type = 'highshelf'; hs.frequency.value = 4000; hs.gain.value = 6;
+  const env = a.createGain();
+  env.gain.setValueAtTime(0.0001, t);
+  env.gain.linearRampToValueAtTime(2.6 * v, t + 0.0008);
+  env.gain.setValueAtTime(2.6 * v, t + 0.008);
+  env.gain.exponentialRampToValueAtTime(0.0001, t + 0.048);
+  src.connect(bp).connect(hs).connect(env).connect(dest());
+  src.start(t, Math.random() * 0.5); src.stop(t + 0.06);
+  const o = a.createOscillator(); o.type = 'triangle'; // 딱딱한 몸통(나무 두드림 같은 짧은 음)
+  o.frequency.setValueAtTime(1100, t); o.frequency.exponentialRampToValueAtTime(520, t + 0.04);
+  const og = a.createGain();
+  og.gain.setValueAtTime(0.0001, t);
+  og.gain.linearRampToValueAtTime(0.7 * v, t + 0.001);
+  og.gain.exponentialRampToValueAtTime(0.0001, t + 0.045);
+  o.connect(og).connect(dest()); o.start(t); o.stop(t + 0.06);
+}
+
+/** 총소리 몸통 "탕": 로우패스 폭발 + 저음 펀치 두 겹 + 울림 꼬리, tanh 포화 한 단 */
+function gunBoom(a, d = 0) {
+  withDrive(a, 2.6, () => {
+    noise(a, { dur: 0.05, v: 0.7, freq: 2000, q: 0.5, type: 'lowpass', at: d, attack: 0.001 });
+    noise(a, { dur: 0.32, v: 1.0, freq: 1600, sweep: 140, q: 0.9, type: 'lowpass', at: d, attack: 0.001 });
+    tone(a, { f0: 125, f1: 36, dur: 0.42, type: 'sine', v: 1.0, at: d, attack: 0.001 });
+    tone(a, { f0: 72, f1: 28, dur: 0.55, type: 'triangle', v: 0.85, at: d, attack: 0.002 });
+    noise(a, { dur: 1.0, v: 0.32, freq: 420, sweep: 70, q: 0.6, type: 'lowpass', at: d + 0.03, attack: 0.03 });
+    noise(a, { dur: 0.5, v: 0.14, freq: 700, sweep: 200, q: 0.7, type: 'lowpass', at: d + 0.16, attack: 0.02 });
+  });
+}
+
 const SOUNDS = {
   click: (a) => tone(a, { f0: 900, f1: 700, dur: 0.05, type: 'triangle', v: 0.12 }),
   tick: (a) => tone(a, { f0: 1300, dur: 0.04, type: 'square', v: 0.05 }),
@@ -217,17 +252,13 @@ const SOUNDS = {
   send: (a) => tone(a, { f0: 600, f1: 900, dur: 0.06, type: 'sine', v: 0.08 }),
   ready: (a) => { tone(a, { f0: 660, dur: 0.07, type: 'triangle', v: 0.12 }); tone(a, { f0: 990, dur: 0.1, type: 'triangle', v: 0.12, at: 0.08 }); },
   reveal: (a) => { tone(a, { f0: 110, f1: 55, dur: 1.2, type: 'sine', v: 0.3 }); noise(a, { dur: 0.9, v: 0.12, freq: 200, sweep: 3000, q: 0.8 }); },
-  // 총소리 "탕!": 크고 둔탁하게 — 낮은 대역 폭발(로우패스 노이즈) + 묵직한 저음 펀치 두 겹 + 실내 울림 꼬리.
-  //   전부 포화(tanh) 한 단을 거쳐 소리가 꽉 차고 커진다. 날카로운 고역 "딱"은 거의 없음.
+  // 총소리 "탁-탕!": 맨 앞 짧고 단단한 "탁"(포화 없이 또렷) + 크고 둔탁한 몸통 "탕"(gunBoom).
   //   (먼 거리에서는 sfx(name, { volume })으로 작게 — 작을수록 포화도 덜 걸린다)
-  gunshot: (a) => withDrive(a, 2.6, () => {
-    noise(a, { dur: 0.05, v: 0.9, freq: 2600, q: 0.5, type: 'lowpass', attack: 0.0005 });
-    noise(a, { dur: 0.32, v: 1.0, freq: 1600, sweep: 140, q: 0.9, type: 'lowpass', attack: 0.001 });
-    tone(a, { f0: 125, f1: 36, dur: 0.42, type: 'sine', v: 1.0, attack: 0.001 });
-    tone(a, { f0: 72, f1: 28, dur: 0.55, type: 'triangle', v: 0.85, attack: 0.002 });
-    noise(a, { dur: 1.0, v: 0.32, freq: 420, sweep: 70, q: 0.6, type: 'lowpass', at: 0.03, attack: 0.03 });
-    noise(a, { dur: 0.5, v: 0.14, freq: 700, sweep: 200, q: 0.7, type: 'lowpass', at: 0.16, attack: 0.02 });
-  }),
+  gunshot: (a) => {
+    // "탁": 맨 앞의 짧고 단단한 파열 — 포화를 거치지 않아 또렷하게 (중고역 딱 + 아주 짧은 나무 두드림 같은 몸통)
+    crack(a);
+    gunBoom(a, 0.032); // "탕"은 32ms 뒤 — "탁"과 붙어 있되 따로 들리게(탁-탕)
+  },
   // 군기(군기반장 본인에게만): 호루라기 "휘이익!!" — 낮게 시작해 빠르게 치솟고, 알갱이 떨림(트릴)으로 길게 끌다가 위로 꺾이며 뚝
   disciplineWhistle: (a) => whistle(a),
   infect: (a) => { [0, 0.07, 0.15].forEach((at, i) => tone(a, { f0: 180 + i * 60, f1: 90, dur: 0.12, type: 'sine', v: 0.14, at })); noise(a, { dur: 0.3, v: 0.12, freq: 500, sweep: 250, q: 3, type: 'lowpass' }); },
