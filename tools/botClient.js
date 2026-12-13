@@ -29,6 +29,7 @@ const meetingsMode = flag('meetings');
 const flaky = flag('flaky');
 const randomRoles = flag('random-roles');
 const stay = flag('stay');
+const accountToken = opt('account'); // 선택: 방장 봇이 이 계정 토큰으로 입장 → 판이 끝나면 전적 기록(배포 서버 기록 점검용)
 const FAKE_LIMIT = 2; // 마피아 봇이 하는 척할 가짜 미션 수
 let room = (opt('room', '') ?? '').toUpperCase();
 const count = Math.min(14, Number(opt('count', 5)));
@@ -198,7 +199,7 @@ function startBot(i, { host = false, onRoom } = {}) {
     switch (m.t) {
       case S2C.WELCOME:
         if (token) send(C2S.RESUME, { token });
-        else if (host) send(C2S.CREATE_ROOM, { name });
+        else if (host) send(C2S.CREATE_ROOM, { name, ...(accountToken ? { account: accountToken } : {}) });
         else send(C2S.JOIN_ROOM, { name, code: room });
         break;
       case S2C.SESSION: token = m.token; scheduleFlake(); break;
