@@ -99,6 +99,42 @@ function noise(a, { dur = 0.2, v = 0.3, at = 0, freq = 1200, q = 0.8, type = 'ba
   src.stop(t + dur + 0.02);
 }
 
+/** 안의 소리들을 포화(tanh) 한 단에 모아 보낸다 — 크고 꽉 찬 타격음용 */
+function withDrive(a, drive, fn) {
+  const n = 1024, curve = new Float32Array(n);
+  for (let i = 0; i < n; i++) { const x = (i / (n - 1)) * 2 - 1; curve[i] = Math.tanh(x * drive) / Math.tanh(drive); }
+  const sh = a.createWaveShaper(); sh.curve = curve; sh.oversample = '2x';
+  const prev = out;
+  sh.connect(prev || sfxBus);
+  out = sh;
+  try { fn(); } finally { out = prev; }
+}
+
+/** 호루라기: 주파수 활공 + 28Hz 떨림(음높이·세기) + 입김 노이즈 */
+function whistle(a, at = 0) {
+  const t = a.currentTime + at, dur = 0.72, v = 0.26 * gainMul;
+  const o = a.createOscillator(); o.type = 'sine';
+  o.frequency.setValueAtTime(1700, t);
+  o.frequency.exponentialRampToValueAtTime(3150, t + 0.16);
+  o.frequency.setValueAtTime(3150, t + 0.5);
+  o.frequency.exponentialRampToValueAtTime(3500, t + dur);
+  const lfo = a.createOscillator(); lfo.frequency.value = 28;
+  const fDepth = a.createGain(); fDepth.gain.value = 70; lfo.connect(fDepth).connect(o.frequency);
+  const am = a.createGain(); am.gain.value = 1;
+  const aDepth = a.createGain(); aDepth.gain.value = 0.35; lfo.connect(aDepth).connect(am.gain);
+  const env = a.createGain();
+  env.gain.setValueAtTime(0.0001, t);
+  env.gain.exponentialRampToValueAtTime(v, t + 0.04);
+  env.gain.setValueAtTime(v, t + dur - 0.05);
+  env.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(am).connect(env).connect(dest());
+  const h = a.createOscillator(); h.type = 'sine'; // 2배음 살짝 — 쇳소리
+  h.frequency.setValueAtTime(3400, t); h.frequency.exponentialRampToValueAtTime(6300, t + 0.16);
+  const hg = a.createGain(); hg.gain.value = 0.12; h.connect(hg).connect(am);
+  [o, lfo, h].forEach((x) => { x.start(t); x.stop(t + dur + 0.02); });
+  noise(a, { dur, v: 0.07, freq: 1700, sweep: 3300, q: 3, at, attack: 0.03 }); // 입김
+}
+
 const SOUNDS = {
   click: (a) => tone(a, { f0: 900, f1: 700, dur: 0.05, type: 'triangle', v: 0.12 }),
   tick: (a) => tone(a, { f0: 1300, dur: 0.04, type: 'square', v: 0.05 }),
@@ -181,21 +217,19 @@ const SOUNDS = {
   send: (a) => tone(a, { f0: 600, f1: 900, dur: 0.06, type: 'sine', v: 0.08 }),
   ready: (a) => { tone(a, { f0: 660, dur: 0.07, type: 'triangle', v: 0.12 }); tone(a, { f0: 990, dur: 0.1, type: 'triangle', v: 0.12, at: 0.08 }); },
   reveal: (a) => { tone(a, { f0: 110, f1: 55, dur: 1.2, type: 'sine', v: 0.3 }); noise(a, { dur: 0.9, v: 0.12, freq: 200, sweep: 3000, q: 0.8 }); },
-  // 총소리 "탕": 순간 파열(아주 빠른 어택의 넓은 대역 딱) + 중역 몸통 + 낮은 쿵 + 금속 벽에 튀는 짧은 메아리 두세 번
-  //   (먼 거리에서는 sfx(name, { volume })으로 작게)
-  gunshot: (a) => {
-    noise(a, { dur: 0.035, v: 1.0, freq: 3200, q: 0.5, type: 'highpass', attack: 0.001 });
-    noise(a, { dur: 0.12, v: 0.85, freq: 1500, sweep: 500, q: 0.9, type: 'bandpass', attack: 0.001 });
-    tone(a, { f0: 190, f1: 42, dur: 0.22, type: 'triangle', v: 0.7, attack: 0.001 });
-    tone(a, { f0: 95, f1: 34, dur: 0.32, type: 'sine', v: 0.55, attack: 0.002 });
-    [[0.085, 0.3], [0.17, 0.16], [0.29, 0.08]].forEach(([at, v]) => noise(a, { dur: 0.22, v, freq: 1100, sweep: 260, q: 0.7, type: 'lowpass', at, attack: 0.004 }));
-  },
-  // 군기(군기반장 본인에게만): 짧고 날카로운 호루라기 "삑" — 굴림(떨림)이 살짝 섞인 높은 음 하나
-  disciplineWhistle: (a) => {
-    for (let i = 0; i < 7; i++) tone(a, { f0: 2950 + (i % 2) * 140, dur: 0.045, type: 'sine', v: 0.21, at: i * 0.038, attack: 0.003 });
-    tone(a, { f0: 2950, f1: 3050, dur: 0.29, type: 'triangle', v: 0.05, attack: 0.008 });
-    noise(a, { dur: 0.3, v: 0.05, freq: 3000, q: 5, attack: 0.006 });
-  },
+  // 총소리 "탕!": 크고 둔탁하게 — 낮은 대역 폭발(로우패스 노이즈) + 묵직한 저음 펀치 두 겹 + 실내 울림 꼬리.
+  //   전부 포화(tanh) 한 단을 거쳐 소리가 꽉 차고 커진다. 날카로운 고역 "딱"은 거의 없음.
+  //   (먼 거리에서는 sfx(name, { volume })으로 작게 — 작을수록 포화도 덜 걸린다)
+  gunshot: (a) => withDrive(a, 2.6, () => {
+    noise(a, { dur: 0.05, v: 0.9, freq: 2600, q: 0.5, type: 'lowpass', attack: 0.0005 });
+    noise(a, { dur: 0.32, v: 1.0, freq: 1600, sweep: 140, q: 0.9, type: 'lowpass', attack: 0.001 });
+    tone(a, { f0: 125, f1: 36, dur: 0.42, type: 'sine', v: 1.0, attack: 0.001 });
+    tone(a, { f0: 72, f1: 28, dur: 0.55, type: 'triangle', v: 0.85, attack: 0.002 });
+    noise(a, { dur: 1.0, v: 0.32, freq: 420, sweep: 70, q: 0.6, type: 'lowpass', at: 0.03, attack: 0.03 });
+    noise(a, { dur: 0.5, v: 0.14, freq: 700, sweep: 200, q: 0.7, type: 'lowpass', at: 0.16, attack: 0.02 });
+  }),
+  // 군기(군기반장 본인에게만): 호루라기 "휘이익!!" — 낮게 시작해 빠르게 치솟고, 알갱이 떨림(트릴)으로 길게 끌다가 위로 꺾이며 뚝
+  disciplineWhistle: (a) => whistle(a),
   infect: (a) => { [0, 0.07, 0.15].forEach((at, i) => tone(a, { f0: 180 + i * 60, f1: 90, dur: 0.12, type: 'sine', v: 0.14, at })); noise(a, { dur: 0.3, v: 0.12, freq: 500, sweep: 250, q: 3, type: 'lowpass' }); },
   plague: (a) => { tone(a, { f0: 220, f1: 110, dur: 0.8, type: 'sawtooth', v: 0.08 }); tone(a, { f0: 233, f1: 104, dur: 0.8, type: 'sawtooth', v: 0.08 }); noise(a, { dur: 0.6, v: 0.1, freq: 400, q: 2, type: 'lowpass' }); },
   // ── 게임 시작 ~ 인게임 들어가기 사이 전환 ──

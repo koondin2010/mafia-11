@@ -334,8 +334,8 @@ PLAYING ──report / emergency──▶ MEETING_DISCUSS ──discussTime(0이
 ### 10.9 — 화면 확대 · 1회용 능력 · 효과음 · 패치 내역
 - **카메라·시야**: `WORLD.VIEW_HEIGHT_TILES` 18 → 13(더 가까이). 시야 기본값도 같은 비율로 `visionCrew` 8 → 6, `visionMafia` 10 → 7, 최대 15 → 11.
 - **1회용 능력**(`uses`가 있는 능력 — 자경단 처단·역병의사 킬 등): 마지막 횟수를 쓰면 `useAbility`가 그 능력의 쿨타임을 지운다(`delete player.cooldowns[id]`) → 클라는 `self.uses[id] === 0`이면 쿨타임 게이지 없이 `.is-spent`(흐림·비활성).
-- **능력 속성 `sound`**(`/^[a-zA-Z]{1,24}$/`, `serializeRole`로 공개): 쓴 사람 클라에서만 `sfx(a.sound || 'ability')`. 군기 = `disciplineWhistle`(짧은 호루라기 트릴, 군기반장에게만), 감염 = `infect`.
-- **총소리** `gunshot`: 날카로운 파열(하이패스 노이즈) + 몸통(밴드패스 하강) + 저음 펀치 + 짧은 메아리 3번 — 더 "탕".
+- **능력 속성 `sound`**(`/^[a-zA-Z]{1,24}$/`, `serializeRole`로 공개): 쓴 사람 클라에서만 `sfx(a.sound || 'ability')`. 군기 = `disciplineWhistle`("휘이익" — 1.7→3.15kHz로 치솟은 뒤 28Hz 떨림으로 0.7초 끌다 위로 꺾임, `whistle()`, 군기반장에게만), 감염 = `infect`.
+- **총소리** `gunshot`: 크고 둔탁한 "탕!" — 로우패스 폭발 + 저음 펀치 두 겹 + 실내 울림 꼬리를 `withDrive`(tanh 포화 WaveShaper)에 모아 꽉 차게. 고역 "딱"은 거의 없음.
 - **체험 결과 화면**: GAME_OVER에서 [로비로 가기](`#btn-victory-lobby`, 체험 방일 때만) = `leaveRoom` → 첫 화면.
 - **새 소식 = 패치 내역**(`title.js NEWS = [{ver, items}]`): 버전 줄을 누르면 단답 목록이 아래로 펼쳐짐(grid-rows 200ms, reduced-motion이면 즉시), 최신만 처음에 열림. **새 버전을 배포할 때마다 맨 위에 한 줄 추가**하고, 항목은 "~ 추가." "~ 수정." 같은 단답으로 쓴다.
 
