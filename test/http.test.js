@@ -120,7 +120,7 @@ test('운영 모드: 디버그 메시지 거부 + welcome.dev=false', async () =
 
 test('계정: 구글 미설정이면 로그인 꺼짐 · 운영 모드에선 개발용 로그인 없음 · 토큰 없으면 401', async () => {
   const cfg = await (await fetch(`${BASE}/api/config`)).json();
-  assert.deepEqual(cfg, { googleClientId: null, devLogin: false });
+  assert.deepEqual(cfg, { googleClientId: null, devLogin: false, passwordLogin: true });
   assert.equal((await fetch(`${BASE}/api/auth/google`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"credential":"a.b.c"}' })).status, 404);
   assert.equal((await fetch(`${BASE}/api/auth/dev`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"name":"x"}' })).status, 404);
   assert.equal((await fetch(`${BASE}/api/me`, { headers: { authorization: 'Bearer nope' } })).status, 401);

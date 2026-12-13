@@ -9,9 +9,9 @@
 npm install
 npm start            # http://localhost:3000  (PORT 환경변수로 변경)
 npm run dev          # 파일 변경 시 자동 재시작
-npm test             # node:test — winCheck, roles, emergency, lobby, game, theme, movement, vision, map, kill, missions, meeting, roles2, roles3, roles4, sabotage, colors, reconnect, roleContract, http, accounts, practice
+npm test             # node:test — winCheck, roles, emergency, lobby, game, theme, movement, vision, map, kill, missions, meeting, roles2, roles3, roles4, sabotage, colors, reconnect, roleContract, http, accounts, accountsPassword, practice
 npm run check        # ESLint(no-unused-vars·no-undef) + test + validate-map + cheat-test — 배포 전 한 번에
-npm run cheat-test   # 실제 서버에 조작된 클라처럼 공격 34가지 → docs/SECURITY_CHECK.md 갱신
+npm run cheat-test   # 실제 서버에 조작된 클라처럼 공격 37가지 → docs/SECURITY_CHECK.md 갱신
 npm run loadtest     # 방 10 × 봇 10, 60초 → docs/PERF.md 부하 표 갱신
 node tools/clientPerf.js [low4,normal4,low1,normal1]   # 헤드리스 Chromium 프레임 측정(Playwright 있을 때)
 npm run validate-map # 맵 검증 + 허브→각 방 이동 시간 출력 (서버 부팅 때도 자동 실행, 실패 시 부팅 중단)
@@ -29,13 +29,13 @@ node tools/botClient.js --room ABCD --count 7 --stay --missions   # 게임이 �
 MAFIA_TIME_SCALE=5 npm start   # 개발 전용 시간 배속: 페이즈 타이머·능력/긴급 쿨타임을 5배 빠르게 (운영 모드에선 무시)
 NODE_ENV=production npm start   # 운영 모드 (디버그 패널/디버그 메시지/시간 배속 비활성)
 docker build -t mafia11 . && docker run -p 3000:3000 mafia11   # Node 22 alpine · 운영 의존성만 · node 사용자 · /healthz 헬스체크
-# 환경변수: .env.example (PORT, NODE_ENV, ALLOWED_ORIGINS, STATS_TOKEN, MAX_ROOMS, MAX_CONN_PER_IP, MAFIA_TIME_SCALE, TRUST_PROXY, GOOGLE_CLIENT_ID, DATA_DIR, MAFIA_DEV_LOGIN)
+# 환경변수: .env.example (PORT, NODE_ENV, ALLOWED_ORIGINS, STATS_TOKEN, MAX_ROOMS, MAX_CONN_PER_IP, MAFIA_TIME_SCALE, TRUST_PROXY, DATABASE_URL, ADMIN_TOKEN, GOOGLE_CLIENT_ID, DATA_DIR, MAFIA_DEV_LOGIN)
 MAFIA_DEV_LOGIN=1 npm start   # 개발 전용: 첫 화면에 "개발용 로그인"(구글 없이 이름으로) — 통계·결과 화면 확인용
 ```
 - **대화 언어:** 최종 답변뿐 아니라 작업 중간에 쓰는 진행 메모(도구 실행 사이의 한두 줄)도 전부 한국어로 쓴다.
 - **작업 방식(사용자 승인):** 작업이 끝나고 `npm test`·`npm run validate-map`·화면 확인을 통과하면 `main`에 합쳐 push까지 한다(Render가 main을 자동 배포). 테스트가 실패하거나 찜찜한 점이 있으면 합치지 말고 먼저 보고한다.
 - 기술 스택(변경 금지): Node.js + Express + `ws` / 순수 HTML·CSS·JS(ES modules) + Canvas. 프레임워크·번들러·빌드 단계와 에셋 파일은 쓰지 않는다.
-- 단일 프로세스, DB 없이 메모리에만 저장한다(게임 상태). 예외: 선택 기능인 계정 기록(전적·레벨·도전과제)만 `DATA_DIR/accounts.json` 파일 하나에 쓴다(9단계). 정적 파일은 서버가 서빙한다(`/` → `client/`, `/shared` → `shared/`). WebSocket 경로는 `/ws`.
+- 단일 프로세스, 게임 상태는 DB 없이 메모리에만 저장한다. 예외: 선택 기능인 계정 기록(전적·레벨·도전과제·비밀번호 해시)만 `DATABASE_URL`(Postgres, 무료 Neon 등)이 있으면 표 `mafia11_accounts` 하나에, 없으면 `DATA_DIR/accounts.json` 파일 하나에 쓴다(9단계·10.8). 시작할 때 전부 읽어 메모리에 두고 바뀐 계정만 1초 모아 쓴다. 정적 파일은 서버가 서빙한다(`/` → `client/`, `/shared` → `shared/`). WebSocket 경로는 `/ws`.
 - 기존 게임(어몽어스 등)의 캐릭터, 로고, 이름, 에셋은 쓰지 않는다. 캐릭터는 오리지널 디자인(물방울 몸통 + 외눈 + 안테나, `client/js/render/character.js`)이다. **몸통·눈·안테나 모양은 바꾸지 않는다**(인게임 연출: 좌우 반전, 짧은 두 다리의 걷기 교차 + 바운스). `drawCharacterPose(..., pose)`의 `pose`: `'alive'`(기본, 기존과 동일) / `'ghost'`(반투명, 다리 대신 물결치며 흐려지는 아랫단, 둥실 떠다님, 이름 반투명) / `'dead'`(옆으로 쓰러짐, 살짝 어둡게, 얇은 외곽 그림자, **눈 감음**(눈꺼풀 + 선, `drawCharacter(..., eyeClosed)`), 바닥에 초록 체액 자국). 킬 순간에는 초록 체액이 튀는 연출(`drawSplat`, 650ms)이 한 번 나온다 — 서버가 갓 생긴 시체에 400ms 동안 `fresh:true`를 붙이고, 클라는 시체 id당 한 번만 재생한다. 색은 `--splat`/`--splat-dark` 토큰.
 
 ## 2. 확정 설계
@@ -72,7 +72,7 @@ MAFIA_DEV_LOGIN=1 npm start   # 개발 전용: 첫 화면에 "개발용 로그�
 mafia-11/
 ├─ server/
 │  ├─ index.js          진입점: Express 정적 서빙(보안 헤더·CSP·캐시·gzip) + /healthz·/stats·/diag·/api + ws 연결 + 종료 처리 (env는 .env.example)
-│  ├─ accounts.js     계정(선택): 구글 ID 토큰 검증(JWKS RS256, node:crypto) · 계정 토큰(sha256만 저장) · JSON 파일 저장소 · /api/config·/api/auth/*·/api/me* · 판 기록(경험치·도전과제)
+│  ├─ accounts.js     계정(선택): 아이디·비밀번호(scrypt) · 구글 ID 토큰 검증(JWKS RS256, node:crypto) · 계정 토큰(sha256만 저장) · 저장 백엔드(파일 / Postgres `pg`) · 관리자 비밀번호 초기화 · /api/config·/api/auth/*·/api/me* · 판 기록(경험치·도전과제)
 │  ├─ log.js            JSON 한 줄 로그(log.info/warn/error) + metrics(틱 시간·메시지·바이트) — 채팅 내용은 기록하지 않는다
 │  ├─ net.js            JSON 파싱, 메시지 스키마(모양) 검증, 연결당 레이트리밋, Origin·IP당 연결 상한(verifyClient), 하트비트(sweepDead)
 │  ├─ lobby.js          방 생성/입장/퇴장, 설정, 준비, 색상, 채팅, 시작/복귀, 디버그 (값·권한·페이즈 검증) + 세션 토큰·재접속(resume/fullState)·유예·강퇴·잠금·방 정리·통계 + 체험 방(createPractice)
@@ -132,7 +132,7 @@ mafia-11/
 │     ├─ sabotageUi.js  위기 HUD(남은 초·경보 테두리)·수리 지점·문 그리기·사보타주 지도 버튼
 │     ├─ missionModal.js 미션 모달(퍼즐 → 미니게임 mount, 제출/취소/결과 중계, Esc)
 │     ├─ minigames/     index.js(레지스트리) · hold · wires(판 여러 개 가능) · switches · levers · calibrate · oxygen(산소 생성실 전용)
-│     ├─ account.js     첫 화면 로그인(구글 GIS 버튼 / 개발용)·통계 창·칭호 장착, 계정 토큰 localStorage `mafia11.account`
+│     ├─ account.js     첫 화면 로그인(아이디·비밀번호 창 / 구글 GIS 버튼 / 개발용)·가입·비밀번호 바꾸기·통계 창·칭호 장착, 계정 토큰 localStorage `mafia11.account`
 │     ├─ sideChat.js    게임 중 채팅 판(유령 ghost · 배 속 belly) + 안 읽은 수 배지
 │     ├─ hud.js         방 이름·안내문·메뉴·토글
 │     ├─ sound.js       효과음(WebAudio 합성, 파일 없음) sfx(name) — 음소거 설정을 따른다
@@ -156,7 +156,7 @@ mafia-11/
 ### 메시지 흐름
 - C→S: `resume{token}, ping{c}, kick{playerId}, setLock{locked}, createPractice{name}, practiceRole{roleId}, practiceReset{}, createRoom, joinRoom, leaveRoom, setSettings, setReady, setColor, chat, startGame, backToLobby, debug, input{seq,dx,dy}, useAbility{id,targetId?}, missionStart{missionId}, missionSubmit{answer}, missionCancel{}, report{}, emergency{}, vote{target}, skipDiscuss{on}, vent{action,ventId?}, sabotage{kind:'power'|'oxygen'|'doors', doorId?}`
 - S→C (체험 모드: `roomState.practice`, `roleReveal.replay: 'role'|'reset'`): `welcome{dev,serverNow,serverVersion}, session{token,roomCode}, resumed{fullState}, resumeFailed{reason:expired|roomGone|kicked,msg}, replaced, kicked, roomClosed, pong{c,serverNow}, roomState, settings, chatMsg, roleReveal, phaseChange, leftRoom, error{code,msg}, snap, abilityDenied{id,reason}(요청자만), youDied{}(본인만), gameOver{winner,reason,reasonText,players[{id,name,color,role,alive}]}, missionAssigned{list}·missionListUpdate{list}·missionPuzzle{missionId,stepIndex,type,puzzle}·missionResult{ok,reason?,closed?,stage?,missionId?,stepIndex?,missionDone?}`(전부 본인만), `meetingStart · voteStatus · discussSkip{ids,needed} · meetingResult · reportDenied · emergencyDenied · ventDenied · abilityResult · sabotageDenied{kind,reason,remainingMs?}`
-- HTTP(계정, 9단계): `/api/config` · `/api/auth/google|dev|logout` · `/api/me` · `/api/me/title`. S→C `accountResult`(로그인한 본인만, GAME_OVER).
+- HTTP(계정, 9단계·10.8): `/api/config` · `/api/auth/register|password|google|dev|logout` · `/api/me` · `/api/me/title` · `/api/me/password` · `/api/admin/reset-password`(ADMIN_TOKEN). S→C `accountResult`(로그인한 본인만, GAME_OVER).
 - HTTP: `GET /healthz`(`{ok,version}`) · `GET /stats`(STATS_TOKEN이 맞을 때만, 아니면 404) · `GET /diag` · `GET /api/roles`(공개 직업 정보) · `GET /api/map/:id` → 직렬화된 맵(타일·방 룩업 문자열, 방, 오브젝트, `stations`). 스폰 좌표는 보내지 않는다. `GET /api/rooms` → 열린 방 목록.
 - 검증은 두 층이다. `net.js`가 모양(타입·필수 필드·크기)을 보고, `lobby.js`가 값의 범위·권한(방장)·페이즈를 본다.
 - **직업이 담긴 모든 전송은 `getVisibleRoleInfo`를 거친다.** 대상은 `roomState`(플레이어별로 따로 생성)와 `roleReveal`(동료 목록)이다. `phaseChange`에는 직업 정보를 넣지 않는다. GAME_OVER의 전원 공개도 `roomState` + `revealAll`로 처리한다.
@@ -323,6 +323,14 @@ PLAYING ──report / emergency──▶ MEETING_DISCUSS ──discussTime(0이
 - **맵 생활 소품**(표시 전용, 청크 캐시): `deco.wall`에 `clock|poster|extinguisher|board|switch|calendar|coffee|chart|tools|intercom|firstaid|suits|clipboard|vending` 추가, `deco.items: [[kind, x, y, w?, h?], ...]`(방 기준 타일) — 바닥 소품(rug·cables·chair/seat·stool·ivstand·bin·cone·bucket·helmet·boots·cart·pallet·spill·mat·books·hose·tape·scale 등). 미션 지점·오브젝트·벤트·고체 소품·문 위에는 자동으로 안 놓는다(`placeFloorItems`). 평평한 것(rug·tape·mat·spill·cables)은 소품 아래도 됨. 테이블 위 잡동사니, 콘솔 화면 글줄, 침대 베개·담요 등 소품도 다듬음. 방 이름은 소품 위에 그린다. 시야: 위쪽 벽면은 맞은 타일 안에서만 살짝 보이게(`fog.js`, 벽 소품이 보이도록).
 - 토큰 `--map-paper`·`--map-ink`.
 
+### 10.8 — 아이디·비밀번호 로그인 · Postgres 저장
+- **왜**: Render 무료 디스크는 재배포 때 지워져 `accounts.json` 전적이 사라진다 → 외부 무료 Postgres(`DATABASE_URL`)에 저장. 구글 없이도 쓰도록 자체 아이디·비밀번호.
+- **저장 백엔드**(`server/accounts.js`): `fileBackend(file)`(동기 `loadSync`, 전체 스냅샷 쓰기) / `pgBackend(pool)`(표 `mafia11_accounts(id text pk, data jsonb, updated_at)` 자동 생성, 바뀐 계정만 `unnest` 한 문장 upsert). `AccountStore({file|backend})` — `ready` Promise, `save(a)` = 바뀐 id 표시 → 1초 뒤 `flush()`(Postgres는 이전 쓰기 뒤에 이어 붙임, 실패하면 id를 되돌리고 5초 뒤 재시도), `close()`(종료 신호 때 기다림). **처음 읽기에 실패하면 `available=false`** — 계정 경로 503, `/api/config.passwordLogin=false`(로그인 칸 숨김), 쓰지 않음(빈 저장소로 덮어쓰기 방지), 30초마다 다시 읽어 성공하면 켜짐. 게임은 그대로. `index.js`: `DATABASE_URL`이 있으면 `pg` 동적 import, 기본 SSL 인증서 검증(localhost 제외, 주소에 `sslmode=`가 있으면 그것을 따름), 풀 3개.
+- **아이디·비밀번호**: 로그인 키 `pw:<소문자 아이디>`, 계정 필드 `username`·`pw{alg:'scrypt',N,r,p,s,h}`. 아이디 NFC 후 `^[\p{L}\p{N}_]{2,12}$`, 대소문자 무시 중복 불가, 표시 이름 = 아이디(게임 닉네임과 별개). 비밀번호 6~64자·아이디와 다르게. 해시는 비동기 `crypto.scrypt`(N 16384, 소금 16바이트) + `timingSafeEqual`, 없는 아이디도 더미 해시로 같은 시간. 실패 문구는 하나("아이디 또는 비밀번호가 맞지 않아요"). 같은 아이디 10분 안에 5번 틀리면 10분 잠금(429 `retrySec`). 가입 IP당 시간당 10번. 해시 await 뒤 중복을 다시 본다(동시 가입).
+- **경로**: `POST /api/auth/register{username,password}` → 200 `{token,me}` · 400 `{error:'username'|'password', reason}` · 409 taken. `POST /api/auth/password{username,password}` → 401 invalid · 429 locked. `POST /api/me/password{old,new}`(Bearer) → 바꾼 기기만 남기고 다른 토큰 전부 무효. `POST /api/admin/reset-password{username}` + 헤더 `x-admin-token`(env `ADMIN_TOKEN` 16자 이상일 때만 경로가 생김) → `{tempPassword}`, 모든 기기 로그아웃. `publicMe`에 `hasPassword`(해시는 절대 안 보냄).
+- **클라**(`account.js`, `#login-overlay`): 첫 화면 [로그인](`cfg.passwordLogin`) → 창(로그인/가입 탭 `.seg`, 아이디·비밀번호·확인, 가입 안내 "비밀번호를 잊으면 찾을 수 없어요…", `field-error`), Enter 제출, Esc·바깥 누르면 닫힘. 통계 창 아래 [비밀번호 바꾸기](`hasPassword`일 때만) → 같은 창의 바꾸기 모드. 오류 코드 → 한국어 문구(`errorText`).
+- **검사**: `test/accountsPassword.test.js`(규칙·가입/로그인·잠금·변경·관리자·파일·가짜 pg 풀·DB 장애·HTTP), cheat-test 계정 3항목(비번 대입 잠금·가입 폭주·이상한 본문), 실제 Postgres 16으로 가입 → 종료 → 재시작 → 로그인·토큰 유지 확인.
+
 ### 10.1 — 로고 그림 · 3/4 시점 맵
 - **로고** (`client/js/render/logo.js`): 글꼴이 아니라 직접 설계한 글자 도형(모서리 깎인 블록, 단위 높이 10)을 Canvas로 — 바깥 테두리 → 아래·오른쪽으로 뽑힌 두께(앞을 향한 변만, 면 방향별 명암) → 앞면 금속 세로 명암·광택 띠·이음새·리벳·긁힘·베벨, "11"은 앰버 금속, "I" 윗머리에 빨간 표시등 하나. `<canvas data-logo>`는 `main.js`가 `mountLogo`로 붙이고(CSS 높이에 맞춰 폭·DPR, ResizeObserver), 오프닝은 `mountLogo(…,{hidden})` → `play()`(글자가 하나씩 올라오고 마지막에 표시등이 한 번 켜짐, reduced-motion이면 즉시). 색은 `--logo-*` 토큰. 첫 화면·오프닝·로딩·대기실 머리 전부 같은 그림.
 - **3/4 시점 맵**(물리·충돌·시야 판정은 그대로, 그림만): 카메라가 남쪽 위에서 내려다본다.
@@ -465,6 +473,7 @@ citizen: { filler: 'citizen', special: [{ roleId: 'police', minPlayers: 6 }] },
 - [x] **10.5 — 전선 정리·전환 효과음**: 전선 아주 살짝 굵게 + 기호 삭제(색으로만), 게임 시작 → 인게임 사이 전환마다 효과음(출발·실루엣·카운트·직업 화음·동료·에어록), 지도·시트·도움말·체험·결과 무대·대기실 입퇴장 소리, 소리 없던 버튼에 클릭음
 - [x] **10.6 — 모바일 확대·소리 잠금·오프닝 소리**: 두 번 탭·핀치 확대 막기, 모바일에서 처음 몇 분 소리가 안 나던 문제(잠금 해제를 손 뗄 때·click에서도), 오프닝 "화면을 눌러 시작" 게이트 + 장면에 맞춘 효과음
 - [x] **10.7 — 회의 카드 깜빡임**: 표가 들어오거나 카드를 고를 때마다 카드 격자 전체가 사라졌다 다시 나타나던 문제(등장 애니메이션 재생) 수정 — 회의당 한 번만
+- [x] **10.8 — 아이디·비밀번호 로그인 · Postgres 저장**: 자체 가입/로그인(scrypt·잠금·가입 제한)·비밀번호 바꾸기·관리자 초기화, 계정 저장을 파일/Postgres 백엔드로 분리(`DATABASE_URL`, 바뀐 계정만 쓰기, DB 장애 시 계정 기능만 멈춤·자동 재시도)
 - [x] **8.1 — 아옵 판정·능력 버튼**: 배 속 사람을 소화 전까지 산 사람으로 집계(마피아는 소화시키거나 아옵을 잡고 나온 사람까지), 능력 버튼 = KILL 글자 / 권총·금색 권총 + 작은 KILL / 아이콘, 횟수 xN, 스파이 킬 이름 골드건, 휘슬 화살 다시 그림·팝업 문구 줄임
 
 ### 문서

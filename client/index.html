@@ -70,6 +70,7 @@
             </div>
           </div>
           <div id="account-out" class="account-out hidden">
+            <button id="btn-login" type="button" class="btn btn-secondary btn-sm hidden" data-icon="user">로그인</button>
             <div id="gsi-btn" class="gsi-btn hidden"></div>
             <button id="btn-dev-login" type="button" class="btn btn-secondary btn-sm hidden" data-icon="user">개발용 로그인</button>
             <span id="account-hint" class="account-hint"></span>
@@ -476,7 +477,32 @@
         <div id="stats-grid" class="stats-grid"></div>
         <h3 class="stats-sub">도전과제</h3>
         <ul id="achv-list" class="achv-list"></ul>
+        <div class="stats-foot"><button id="btn-change-pw" type="button" class="link-btn hidden">비밀번호 바꾸기</button></div>
       </div>
+    </div>
+    <!-- 아이디·비밀번호 로그인 / 가입 / 비밀번호 바꾸기 -->
+    <div id="login-overlay" class="overlay login-overlay hidden">
+      <form id="login-form" class="panel login-panel" role="dialog" aria-modal="true" aria-labelledby="login-head" novalidate>
+        <div class="panel-head">
+          <h2 id="login-head">로그인</h2>
+          <button type="button" class="icon-btn" id="btn-login-close" aria-label="닫기" data-icon="close"></button>
+        </div>
+        <div id="login-tabs" class="seg login-tabs">
+          <button type="button" data-mode="login" aria-pressed="true">로그인</button>
+          <button type="button" data-mode="register" aria-pressed="false">가입</button>
+        </div>
+        <label class="field" id="login-user-field"><span class="field-label">아이디</span>
+          <input id="login-user" class="input" name="username" type="text" maxlength="12" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="한글·영문·숫자 2~12자" /></label>
+        <label class="field hidden" id="login-old-field"><span class="field-label">지금 비밀번호</span>
+          <input id="login-old" class="input" name="old-password" type="password" maxlength="64" autocomplete="current-password" /></label>
+        <label class="field"><span class="field-label" id="login-pw-label">비밀번호</span>
+          <input id="login-pw" class="input" name="password" type="password" maxlength="64" autocomplete="current-password" /></label>
+        <label class="field hidden" id="login-pw2-field"><span class="field-label">비밀번호 확인</span>
+          <input id="login-pw2" class="input" name="password2" type="password" maxlength="64" autocomplete="new-password" /></label>
+        <p id="login-note" class="login-note hidden">비밀번호를 잊으면 찾을 수 없어요. 다른 곳에서 쓰는 비밀번호는 쓰지 마세요.</p>
+        <p id="login-error" class="field-error" role="alert"></p>
+        <button id="btn-login-submit" type="submit" class="btn btn-primary">로그인</button>
+      </form>
     </div>
     <div id="title-sheet" class="overlay hidden">
       <div class="panel title-sheet" role="dialog" aria-modal="true" aria-labelledby="title-sheet-head">

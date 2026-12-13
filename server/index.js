@@ -15,7 +15,7 @@ import { Lobby } from './lobby.js';
 import { loadMaps, getSerializedMap, listMapIds } from './map/index.js';
 import { attachNet, makeVerifyClient } from './net.js';
 import { log, metrics } from './log.js';
-import { AccountStore, mountAccountRoutes } from './accounts.js';
+import { AccountStore, fileBackend, mountAccountRoutes, pgBackend } from './accounts.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const env = process.env;
@@ -28,7 +28,10 @@ const MAX_CONN_PER_IP = intEnv('MAX_CONN_PER_IP', LIMITS.MAX_CONN_PER_IP);
 const ALLOWED_ORIGINS = String(env.ALLOWED_ORIGINS ?? '').split(',').map((s) => s.trim()).filter(Boolean);
 const STATS_TOKEN = env.STATS_TOKEN || '';
 const TRUST_PROXY = env.TRUST_PROXY !== '0';
-// 계정(선택): GOOGLE_CLIENT_ID가 있으면 첫 화면에 구글 로그인. 기록은 DATA_DIR/accounts.json
+// 계정(선택): 아이디·비밀번호 로그인은 늘 켜짐, GOOGLE_CLIENT_ID가 있으면 구글 로그인도.
+// 기록은 DATABASE_URL(Postgres)이 있으면 거기, 없으면 DATA_DIR/accounts.json (무료 호스팅은 재배포 때 지워짐)
+const DATABASE_URL = String(env.DATABASE_URL ?? '').trim();
+const ADMIN_TOKEN = String(env.ADMIN_TOKEN ?? '').trim(); // 비밀번호 초기화용 (16자 이상일 때만 켜짐)
 const GOOGLE_CLIENT_ID = String(env.GOOGLE_CLIENT_ID ?? '').trim();
 const DEV_LOGIN = DEV && env.MAFIA_DEV_LOGIN === '1'; // 개발 전용: 구글 없이 이름만으로 로그인
 const DATA_DIR = env.DATA_DIR ? path.resolve(env.DATA_DIR) : path.join(root, 'data'); // 호스팅(프록시) 뒤라면 X-Forwarded-For로 실제 IP를 본다
@@ -109,9 +112,20 @@ app.get('/api/roles', (_req, res) => {
 // 개발 전용 시간 배속(테스트·soak용): MAFIA_TIME_SCALE=10 이면 회의·쿨타임이 10배 빠르다. 운영에선 무시
 const TIME_SCALE = DEV ? Math.min(100, Math.max(1, Number(env.MAFIA_TIME_SCALE) || 1)) : 1;
 const lobby = new Lobby({ dev: DEV, timeScale: TIME_SCALE, log, maxRooms: MAX_ROOMS, version: VERSION });
-const accounts = new AccountStore({ file: path.join(DATA_DIR, 'accounts.json'), log });
+async function accountBackend() {
+  if (!DATABASE_URL) return fileBackend(path.join(DATA_DIR, 'accounts.json'), log);
+  const { default: pg } = await import('pg');
+  const local = /@(localhost|127\.0\.0\.1)[:/]/.test(DATABASE_URL);
+  // 무료 Postgres(Neon 등)는 SSL 필수 → 기본은 인증서 검증하는 SSL. 주소에 sslmode=가 있으면 그 설정을 따른다
+  const ssl = /[?&]sslmode=/.test(DATABASE_URL) ? undefined : local ? false : { rejectUnauthorized: true };
+  const pool = new pg.Pool({ connectionString: DATABASE_URL, max: 3, ssl, connectionTimeoutMillis: 10000, idleTimeoutMillis: 30000 });
+  pool.on('error', (e) => log.error('accounts.pool', e));
+  return pgBackend(pool);
+}
+const accounts = new AccountStore({ backend: await accountBackend(), log });
+if (!(await accounts.ready)) log.warn('accounts.disabled', { reason: 'storage load failed — 계정 기능만 꺼지고 게임은 그대로' });
 lobby.accounts = accounts;
-mountAccountRoutes(app, { store: accounts, lobby, googleClientId: GOOGLE_CLIENT_ID, devLogin: DEV_LOGIN, log });
+mountAccountRoutes(app, { store: accounts, lobby, googleClientId: GOOGLE_CLIENT_ID, devLogin: DEV_LOGIN, adminToken: ADMIN_TOKEN, log });
 app.get('/api/rooms', (_req, res) => {
   res.set('Cache-Control', 'no-store');
   res.json({ rooms: lobby.listOpenRooms() });
@@ -170,9 +184,10 @@ for (const sig of ['SIGTERM', 'SIGINT']) {
   process.on(sig, () => {
     log.info('server.stop', { signal: sig });
     clearInterval(housekeep);
-    accounts.flush();
     wss.close();
-    server.close(() => process.exit(0));
     setTimeout(() => process.exit(0), 3000).unref();
+    // 남은 기록을 다 쓴 뒤 끝낸다 (DB면 비동기)
+    Promise.resolve(accounts.close()).catch((e) => log.error('accounts.close', e))
+      .finally(() => server.close(() => process.exit(0)));
   });
 }

@@ -45,7 +45,16 @@ MAFIA 11은 **서버 프로세스 하나**(Node.js)가 웹 페이지와 실시�
 - **재배포·재시작하면 진행 중인 방이 사라진다**(메모리에만 저장). 게임 중에는 push하지 말 것. 접속해 있던 사람은 "방이 사라졌어요" 안내와 함께 첫 화면으로 돌아간다.
 - WebSocket은 Render 웹 서비스에서 별도 설정 없이 된다. 같은 주소의 `wss://`를 쓴다.
 - **구글 로그인(선택)**: Environment에 `GOOGLE_CLIENT_ID`를 넣으면 첫 화면에 작은 로그인 버튼이 생긴다. 만드는 법: Google Cloud Console → (프로젝트 만들기) → API 및 서비스 → OAuth 동의 화면(외부, 앱 이름·지원 이메일) → 사용자 인증 정보 → 사용자 인증 정보 만들기 → OAuth 클라이언트 ID → 유형 "웹 애플리케이션" → **승인된 JavaScript 원본**에 `https://<이름>.onrender.com` → 만들어진 "클라이언트 ID"(…apps.googleusercontent.com)만 복사. 클라이언트 보안 비밀은 쓰지 않는다. (콘솔 화면 이름은 바뀔 수 있음 — 확인 필요)
-- **계정 기록은 파일(`DATA_DIR/accounts.json`)에 저장된다. Render 무료 웹 서비스의 디스크는 재배포·재시작 때 지워지므로 전적이 초기화된다**(확인 필요 — 플랜 정책은 바뀔 수 있다). 남기려면 유료 플랜의 Persistent Disk를 붙이고 `DATA_DIR`을 그 마운트 경로로 하거나, 외부 DB로 옮겨야 한다.
+- **계정(아이디·비밀번호 로그인) 기록 남기기 — 무료 Postgres 연결**: Environment에 `DATABASE_URL`이 없으면 기록은 파일(`DATA_DIR/accounts.json`)에 쓰이는데, **Render 무료 웹 서비스의 디스크는 재배포·재시작 때 지워진다**(확인 필요). 그래서 무료 외부 Postgres를 붙인다.
+  1. [Neon](https://neon.tech)(추천 — 무료 플랜, 인증서가 일반 공인 인증서라 설정이 필요 없음)에 가입 → 프로젝트 만들기(지역은 Render 서비스와 가까운 곳, 예: 싱가포르) → 대시보드의 **Connection string**(`postgresql://사용자:비밀번호@…neon.tech/neondb?sslmode=require`)을 복사. (화면 이름은 바뀔 수 있음 — 확인 필요)
+  2. Render → 서비스 → **Environment** → `DATABASE_URL` = 복사한 주소. **이 주소에는 비밀번호가 들어 있으니 채팅·깃허브·스크린샷에 붙이지 말고 Environment에만 넣는다.**
+  3. (선택) `ADMIN_TOKEN` = 길고 무작위한 값(16자 이상, 예: 비밀번호 생성기로 32자). 누가 비밀번호를 잊으면 아래처럼 임시 비밀번호를 만들어 줄 수 있다. 없으면 초기화 기능 자체가 꺼진다.
+  4. Save → 재배포. 로그에 `"accounts.load" … "backend":"pg"`가 보이면 성공. 표(`mafia11_accounts`)는 서버가 처음 켜질 때 알아서 만든다.
+  - Supabase도 된다. 다만 연결 풀러 인증서가 Node 기본 인증서 목록에 없어 연결이 거부되면, 주소 끝의 `sslmode=require`를 `sslmode=no-verify`로 바꾼다(암호화는 되지만 인증서 확인은 건너뜀 — 그래서 Neon을 추천).
+  - DB에 못 붙으면 게임은 그대로 되고 **계정 기능만 잠시 꺼진다**(첫 화면 로그인 버튼이 안 보임, 30초마다 다시 시도). 빈 저장소로 덮어쓰는 일은 없다.
+  - Neon 무료 DB는 한동안 안 쓰면 잠들었다가 첫 요청에 1초쯤 걸려 깬다 — 서버는 켜질 때 한 번 다 읽어 메모리에 두므로 게임 중에는 영향이 없다.
+  - 비밀번호 초기화(관리자): `curl -X POST https://<주소>/api/admin/reset-password -H "x-admin-token: <ADMIN_TOKEN>" -H "content-type: application/json" -d '{"username":"아이디"}'` → `{"tempPassword":"…"}`를 그 사람에게 전하고, 로그인 뒤 통계 창의 [비밀번호 바꾸기]로 바꾸게 한다. 그 계정의 모든 기기는 로그아웃된다.
+  - 이메일을 받지 않으므로 비밀번호를 잊으면 스스로 찾을 수 없다(가입 화면에 안내가 있다).
 - 새 버전이 배포되면 이미 열린 화면에는 "새 버전이 있어요 · 새로고침" 띠가 뜬다(강제 새로고침은 하지 않는다).
 
 ### 다른 호스팅

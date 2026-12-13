@@ -6,7 +6,8 @@
 // 각 항목은 ① 기대한 거부/무시가 일어났는지 ② 게임 상태가 바뀌지 않았는지 ③ 서버가 계속 응답하는지를 본다.
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { writeFileSync } from 'node:fs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import WebSocket from 'ws';
 import { C2S, S2C, PHASE, WORLD, ERR } from '../shared/constants.js';
@@ -19,7 +20,7 @@ const SCALE = 10;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const server = spawn(process.execPath, [path.join(root, 'server/index.js')], {
-  env: { ...process.env, PORT: String(PORT), NODE_ENV: 'development', MAFIA_TIME_SCALE: String(SCALE), MAX_CONN_PER_IP: '60' },
+  env: { ...process.env, PORT: String(PORT), NODE_ENV: 'development', MAFIA_TIME_SCALE: String(SCALE), MAX_CONN_PER_IP: '60', DATA_DIR: mkdtempSync(path.join(os.tmpdir(), 'm11cheat-')), DATABASE_URL: '' },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
 let serverOut = '';
@@ -407,6 +408,29 @@ async function main() {
     c.ws.close();
     return { ok: blocked, detail: blocked ? '차단됨' : '차단 안 됨' };
   });
+
+  /* ───── 계정(아이디·비밀번호) ───── */
+  const post = (p, body, headers = {}) => fetch(`${BASE}${p}`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
+  await post('/api/auth/register', { username: '피해자', password: 'real-pass-1' });
+  await check('계정', '한 아이디에 비밀번호 마구 넣기(7번)', '5번 틀리면 잠금(429) · 맞는 비밀번호도 잠시 거부', async () => {
+    const codes = [];
+    for (let k = 0; k < 6; k++) codes.push((await post('/api/auth/password', { username: '피해자', password: `guess-${k}` })).status);
+    const right = (await post('/api/auth/password', { username: '피해자', password: 'real-pass-1' })).status;
+    return { ok: codes.slice(0, 5).every((c) => c === 401) && codes[5] === 429 && right === 429, detail: `${codes.join(',')} → 맞는 비번 ${right}` };
+  });
+  await check('계정', '가입 폭주(같은 IP 12번)', '시간당 10번 넘으면 429', async () => {
+    const codes = [];
+    for (let k = 0; k < 12; k++) codes.push((await post('/api/auth/register', { username: `봇${k}`, password: 'spam-pass-1' })).status);
+    return { ok: codes.filter((c) => c === 429).length >= 2, detail: codes.join(',') };
+  });
+  await check('계정', '이상한 본문(배열·숫자·긴 아이디·5KB) · 관리자 경로', '400/413 · 관리자 경로 없음(404)', async () => {
+    const r1 = (await post('/api/auth/password', { username: ['a'], password: 1 })).status;
+    const r2 = (await post('/api/auth/password', { username: 'x'.repeat(200), password: 'aaaaaa' })).status;
+    const r3 = (await fetch(`${BASE}/api/auth/password`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'a', password: 'x'.repeat(5000) }) })).status;
+    const r4 = (await post('/api/admin/reset-password', { username: '피해자' }, { 'x-admin-token': '' })).status;
+    return { ok: r1 === 400 && r2 === 400 && r3 === 413 && r4 === 404, detail: `${r1},${r2},${r3},${r4}` };
+  });
+
   for (const c of [...players, a]) c.ws.close();
   await sleep(300);
   const crashed = /uncaught|unhandled|TypeError|ReferenceError/i.test(serverOut);
@@ -435,6 +459,7 @@ ${rows.join('\n')}
 - **빈도**: 일반 메시지 초당 20개(초과 누적 10번이면 종료), 이동 입력은 토큰 버킷(초당 40, 순간 60, 초과분은 조용히 버림), 채팅 1초 1개, 방 코드 틀림 IP당 분당 20번.
 - **값·권한·페이즈**: \`server/lobby.js\`·\`server/systems/*\` — 방장 전용 동작, 페이즈별 허용, 생존 여부, 대상 존재·사거리·벽, 쿨타임, 투표 1회.
 - **이동 속도**: 입력 1개 = 1/30초 분량, 벡터는 길이 1로 정규화, 서버 대기열 45개(1.5초) — 많이 보내도 빨라지지 않는다.
+- **계정**: 비밀번호는 scrypt 해시로만 저장, 같은 아이디 5번 틀리면 10분 잠금(없는 아이디도 같은 시간·같은 답), 가입 IP당 시간당 10번, 로그인 IP당 분당 30번, 본문 4KB, 관리자 초기화는 \`ADMIN_TOKEN\`(16자 이상)이 있을 때만.
 - **정보**: 직업은 \`getVisibleRoleInfo\` 경유, 스냅샷은 받는 사람 시야 기준, 유령 채팅은 유령에게만.
 - **채팅 표시**: 서버는 제어·서식 문자(\`\\p{C}\`)만 지우고 글자는 그대로 보낸다. 클라는 사용자 텍스트를 항상 \`textContent\`로 넣어 HTML로 해석되지 않는다. CSP \`script-src 'self'\`가 한 겹 더 막는다.
 `;
