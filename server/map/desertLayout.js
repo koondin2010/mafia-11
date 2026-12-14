@@ -33,7 +33,7 @@ export default {
   rooms: [
     /* ── 기지 ── */
     {
-      id: 'ds_quarters', rect: { x: 6, y: 6, w: 16, h: 12 }, cut: 2, tint: '#C99A6B',
+      id: 'ds_quarters', rect: { x: 6, y: 6, w: 16, h: 12 }, cut: 0, tint: '#C99A6B',
       deco: { floor: 'carpet', wall: ['poster', 'lamp', 'shelf', 'clock', 'lamp', 'calendar'], items: [['boots', 6, 9], ['rug', 6, 4, 3, 2], ['helmet', 13, 9], ['books', 2, 9]] },
       props: [
         { kind: 'bunk', x: 1, y: 1, w: 2, h: 3, solid: true },
@@ -45,7 +45,7 @@ export default {
       stations: { 'ds_bunk_vent:0': [8, 6] },
     },
     {
-      id: 'ds_mess', rect: { x: 28, y: 8, w: 15, h: 12 }, cut: 2, tint: '#D08A4E',
+      id: 'ds_mess', rect: { x: 28, y: 8, w: 15, h: 12 }, cut: 0, tint: '#D08A4E',
       deco: { floor: 'tile', wall: ['shelf', 'coffee', 'lamp', 'vending', 'clock', 'poster'], items: [['chair', 2, 3], ['chair', 6, 3], ['chair', 9, 3], ['chair', 13, 3], ['chair', 2, 6], ['chair', 6, 6], ['chair', 9, 6], ['bin', 1, 10], ['mug', 4, 10]] },
       props: [
         { kind: 'console', x: 6, y: 0, w: 5, h: 1, solid: true },
@@ -56,7 +56,7 @@ export default {
       stations: { 'ds_ration:0': [7, 7] },
     },
     {
-      id: 'ds_med', rect: { x: 48, y: 10, w: 12, h: 10 }, cut: 2, tint: '#5FB8A6',
+      id: 'ds_med', rect: { x: 48, y: 10, w: 12, h: 10 }, cut: 0, tint: '#5FB8A6',
       deco: { floor: 'tile', wall: ['cross', 'screen', 'firstaid', 'lamp', 'shelf'], items: [['ivstand', 3, 4], ['scale', 9, 7], ['bin', 1, 7]] },
       props: [
         { kind: 'bed', x: 1, y: 1, w: 2, h: 3, solid: true },
@@ -66,7 +66,7 @@ export default {
       stations: { 'ds_med_spin:0': [6, 6] },
     },
     {
-      id: 'ds_power', rect: { x: 6, y: 30, w: 14, h: 14 }, cut: 3, tint: '#C2B04A',
+      id: 'ds_power', rect: { x: 6, y: 30, w: 14, h: 14 }, cut: 0, tint: '#C2B04A',
       deco: { floor: 'grate', edge: 'hazard', wall: ['gauge', 'cable', 'lamp', 'switch', 'extinguisher'], items: [['cables', 3, 10, 4], ['toolbox', 9, 10], ['cone', 11, 6]] },
       props: [
         { kind: 'generator', x: 2, y: 6, w: 4, h: 3, solid: true },
@@ -77,7 +77,7 @@ export default {
       sabotage: { ds_blackout: [9, 0] }, // 기지 정전 수리(퓨즈함, 벽)
     },
     {
-      id: 'ds_water', rect: { x: 27, y: 33, w: 13, h: 12 }, cut: 2, tint: '#4F9BD1',
+      id: 'ds_water', rect: { x: 27, y: 33, w: 13, h: 12 }, cut: 0, tint: '#4F9BD1',
       deco: { floor: 'grate', wall: ['pipe', 'gauge', 'lamp', 'pipe', 'clipboard'], items: [['hose', 3, 9], ['spill', 7, 9], ['bucket', 10, 3]] },
       props: [
         { kind: 'watertank', x: 1, y: 1, w: 3, h: 3, solid: true },
@@ -98,7 +98,7 @@ export default {
       stations: { 'ds_hub_signal:0': [11, 2], 'ds_wreck_data:1': [5, 11] },
     },
     {
-      id: 'ds_garage', rect: { x: 14, y: 54, w: 20, h: 14 }, cut: 2, tint: '#B07A50',
+      id: 'ds_garage', rect: { x: 14, y: 54, w: 20, h: 14 }, cut: 0, tint: '#B07A50',
       deco: { floor: 'lanes', edge: 'hazard', wall: ['tools', 'lamp', 'rack', 'sign', 'tools', 'extinguisher'], items: [['spill', 9, 10], ['toolbox', 15, 3], ['tape', 3, 11, 5], ['tire', 17, 10], ['cone', 2, 4]] },
       props: [
         { kind: 'rover', x: 5, y: 3, w: 5, h: 4, solid: true },

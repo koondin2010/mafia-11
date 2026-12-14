@@ -136,7 +136,7 @@ test('누수 없음: 실제 로비 흐름에서 시민은 자기 직업만, 마�
   const { lobby, clients, host, clock } = setupRoom(Lobby, 8, { rand: seededRand(7) });
   clients.forEach((c) => c.clear());
   lobby.handle(host, { t: 'startGame' });
-  clock.advance(10_000); // ROLE_REVEAL → PLAYING
+  clock.advance(12_000); // ROLE_REVEAL → PLAYING
   const game = lobby.roomOf(host).game;
   const mafiaIds = game.playerList().filter((p) => p.roleId === 'mafia').map((p) => p.id);
   assert.equal(mafiaIds.length, 2);

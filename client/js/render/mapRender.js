@@ -24,6 +24,19 @@ export function chamferPath(g, x, y, w, h, c) {
   g.closePath();
 }
 
+/** 방 윤곽: 둥근 방(shape 'round', 온실)은 초타원(buildMap.outsideRound와 같은 지수), 아니면 모서리 깎은 팔각형 */
+export function roomPath(g, r, x, y, w, h, c) {
+  if (r.shape !== 'round') { chamferPath(g, x, y, w, h, c); return; }
+  const cx = x + w / 2, cy = y + h / 2, n = 48, e = 2 / 2.3;
+  g.beginPath();
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
+    const px = cx + (w / 2) * Math.sign(ca) * Math.abs(ca) ** e, py = cy + (h / 2) * Math.sign(sa) * Math.abs(sa) ** e;
+    if (i) g.lineTo(px, py); else g.moveTo(px, py);
+  }
+  g.closePath();
+}
+
 /* ───────── 소품 ───────── */
 
 /* ───────── 3/4 시점 공통 ─────────
@@ -286,8 +299,37 @@ const LOOK_HELPERS = { box3, cylinder, drawSolidBase };
 
 function drawHub(g, map, ts, C) {
   const cx = map.emergency.x * ts, cy = map.emergency.y * ts;
-  g.strokeStyle = C.line; g.lineWidth = 2;
-  for (const r of [3.4, 5.6, 7.6]) { g.beginPath(); g.ellipse(cx, cy, r * ts, r * ts, 0, 0, Math.PI * 2); g.stroke(); }
+  if (map.look === 'greenhouse') { // 돔 바닥: 분수를 둘러싼 꽃잎 모자이크(디딤돌 12장 + 이끼 고리)
+    g.strokeStyle = withAlpha(C.mapFoliage, 0.55); g.lineWidth = 3;
+    g.beginPath(); g.arc(cx, cy, 6.9 * ts, 0, Math.PI * 2); g.stroke();
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      g.save(); g.translate(cx + Math.cos(a) * 4.6 * ts, cy + Math.sin(a) * 4.6 * ts); g.rotate(a);
+      g.fillStyle = withAlpha(C.mapPathStone, 0.75); g.beginPath(); g.ellipse(0, 0, 1.05 * ts, 0.42 * ts, 0, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = withAlpha(C.mapFoliageDark, 0.6); g.lineWidth = 1.5; g.stroke();
+      g.restore();
+      const b = a + Math.PI / 12;
+      g.fillStyle = withAlpha([C.mgPetal1, C.mgPetal3, C.mgPetal5][i % 3], 0.8);
+      g.beginPath(); g.arc(cx + Math.cos(b) * 6.9 * ts, cy + Math.sin(b) * 6.9 * ts, 0.22 * ts, 0, Math.PI * 2); g.fill();
+    }
+  } else if (map.look === 'desert') { // 관제 센터 바닥: 모래색 타일에 새긴 8방위 나침반(태양 바늘)
+    g.save(); g.translate(cx, cy);
+    g.strokeStyle = withAlpha(C.mapRockSeam, 0.7); g.lineWidth = 2;
+    for (const r of [4.2, 7.2]) { g.beginPath(); g.arc(0, 0, r * ts, 0, Math.PI * 2); g.stroke(); }
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 - Math.PI / 2, long = i % 2 === 0 ? 7 : 5.2;
+      g.fillStyle = withAlpha(i % 2 === 0 ? C.mapRockFace : C.mapRockTop, 0.55);
+      g.beginPath(); g.moveTo(Math.cos(a) * long * ts, Math.sin(a) * long * ts);
+      g.lineTo(Math.cos(a + 0.24) * 2.9 * ts, Math.sin(a + 0.24) * 2.9 * ts); g.lineTo(Math.cos(a - 0.24) * 2.9 * ts, Math.sin(a - 0.24) * 2.9 * ts);
+      g.closePath(); g.fill();
+    }
+    g.fillStyle = withAlpha(C.mgSun, 0.9); // 북쪽 바늘 끝 = 태양 표식
+    g.beginPath(); g.arc(0, -7.5 * ts, 0.32 * ts, 0, Math.PI * 2); g.fill();
+    g.restore();
+  } else {
+    g.strokeStyle = C.line; g.lineWidth = 2;
+    for (const r of [3.4, 5.6, 7.6]) { g.beginPath(); g.ellipse(cx, cy, r * ts, r * ts, 0, 0, Math.PI * 2); g.stroke(); }
+  }
   if (map.look === 'greenhouse') { // 돔 가운데 분수: 돌 테두리 + 물(테이블이 물 위에 선 모양)
     g.fillStyle = C.mapPathStone; g.beginPath(); g.arc(cx, cy, 2.75 * ts, 0, Math.PI * 2); g.fill();
     g.fillStyle = C.mgWaterDeep; g.beginPath(); g.arc(cx, cy, 2.45 * ts, 0, Math.PI * 2); g.fill();
@@ -848,7 +890,7 @@ function renderChunk(map, cx, cy, res) {
     if (!hits(r.x, r.y, r.w, r.h)) continue;
     if (r.outdoor) { drawOutdoorRoomEdge(g, r, ts, C); continue; }
     g.strokeStyle = withAlpha(r.tint, 0.55); g.lineWidth = 2;
-    chamferPath(g, (r.x + 0.75) * ts, (r.y + 0.75) * ts, (r.w - 1.5) * ts, (r.h - 1.5) * ts, Math.max(0, r.cut - 0.4) * ts);
+    roomPath(g, r, (r.x + 0.75) * ts, (r.y + 0.75) * ts, (r.w - 1.5) * ts, (r.h - 1.5) * ts, Math.max(0, r.cut - 0.4) * ts);
     g.stroke();
   }
   if (map.rooms.some((r) => r.id === map.hubRoomId && hits(r.x, r.y, r.w, r.h))) drawHub(g, map, ts, C);

@@ -11,7 +11,7 @@ import { AccountStore, createGoogleVerifier, publicMe } from '../server/accounts
 import { Lobby } from '../server/lobby.js';
 import { fakeClient, fakeClock, quietLog } from './_helpers.js';
 
-const START = TIMING.ROLE_REVEAL_COUNTDOWN_MS + TIMING.ROLE_REVEAL_SHOW_MS;
+const START = TIMING.ROLE_REVEAL_COUNTDOWN_MS + TIMING.ROLE_REVEAL_SHOW_MS + TIMING.MAP_INTRO_MS;
 
 test('진행도: 레벨 곡선 · 경험치(패배 < 팀 승리 < 중립 승리)', () => {
   assert.deepEqual(levelInfo(0), { level: 1, into: 0, need: 100 });

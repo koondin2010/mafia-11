@@ -10,6 +10,12 @@ export function inChamfer(dx, dy, w, h, cut) {
   return dx + dy < cut || (w - 1 - dx) + dy < cut || dx + (h - 1 - dy) < cut || (w - 1 - dx) + (h - 1 - dy) < cut;
 }
 
+/** 둥근 방(shape 'round', 온실): 타일 중심이 초타원(지수 2.3) 밖이면 바닥이 아니다 — 팔각형 방(우주선)과 다른 둥근 꼬투리 모양 */
+export function outsideRound(dx, dy, w, h) {
+  const nx = Math.abs((dx + 0.5 - w / 2) / (w / 2)), ny = Math.abs((dy + 0.5 - h / 2) / (h / 2));
+  return nx ** 2.3 + ny ** 2.3 > 1.04;
+}
+
 /** 점(px, py)이 다각형 안인가 (짝홀 규칙) */
 export function inPolygon(poly, px, py) {
   let inside = false;
@@ -36,14 +42,14 @@ export function buildMap(layout, { maxPlayers = 15 } = {}) {
     const { x, y, w, h } = r.rect;
     for (let dy = 0; dy < h; dy++) {
       for (let dx = 0; dx < w; dx++) {
-        if (inChamfer(dx, dy, w, h, r.cut)) continue;
+        if (r.shape === 'round' ? outsideRound(dx, dy, w, h) : inChamfer(dx, dy, w, h, r.cut)) continue;
         if (!inside(x + dx, y + dy)) { problems.push(`${r.id}: 맵 밖`); continue; }
         if (roomGrid[at(x + dx, y + dy)] !== -1) problems.push(`${r.id}: 다른 방과 겹침`);
         tiles[at(x + dx, y + dy)] = T.ROOM;
         roomGrid[at(x + dx, y + dy)] = idx;
       }
     }
-    return { id: r.id, name: loc?.name ?? r.id, x, y, w, h, cut: r.cut ?? 0, tint: r.tint ?? '#4A4E57', deco: r.deco ?? null, index: idx, outdoor: !!loc?.outdoor };
+    return { id: r.id, name: loc?.name ?? r.id, x, y, w, h, cut: r.cut ?? 0, shape: r.shape ?? null, tint: r.tint ?? '#4A4E57', deco: r.deco ?? null, index: idx, outdoor: !!loc?.outdoor };
   });
 
   // 복도: 빈 공간만 복도 바닥으로 (방 바닥은 유지)
@@ -242,7 +248,7 @@ export function serializeMap(map) {
     id: map.id, name: map.name, width: map.width, height: map.height, tileSize: map.tileSize,
     tiles: Array.from(map.tiles, (t) => String(t)).join(''),
     roomGrid: Array.from(map.roomGrid, (i) => (i < 0 ? '.' : String.fromCharCode(97 + i))).join(''),
-    rooms: map.rooms.map(({ id, name, x, y, w, h, cut, tint, deco, outdoor }) => ({ id, name, x, y, w, h, cut, tint, deco, outdoor })), // deco = 꾸밈(표시 전용)
+    rooms: map.rooms.map(({ id, name, x, y, w, h, cut, shape, tint, deco, outdoor }) => ({ id, name, x, y, w, h, cut, shape, tint, deco, outdoor })), // deco = 꾸밈(표시 전용)
     corridors: map.corridors,
     props: map.props,
     objects: map.objects,

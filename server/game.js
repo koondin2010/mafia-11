@@ -207,8 +207,8 @@ export class Game extends EventEmitter {
       assignLovers(this); // 특수: 연인 한 쌍(설정 loversPairs)
       this.callHookAll('onAssigned');
       this.emit('rolesAssigned', {});
-      this.timer.start(this.scaled(TIMING.ROLE_REVEAL_COUNTDOWN_MS + TIMING.ROLE_REVEAL_SHOW_MS), () => this.transition(PHASE.PLAYING));
-      return { countdownMs: TIMING.ROLE_REVEAL_COUNTDOWN_MS, showMs: TIMING.ROLE_REVEAL_SHOW_MS };
+      this.timer.start(this.scaled(TIMING.ROLE_REVEAL_COUNTDOWN_MS + TIMING.ROLE_REVEAL_SHOW_MS + TIMING.MAP_INTRO_MS), () => this.transition(PHASE.PLAYING));
+      return { countdownMs: TIMING.ROLE_REVEAL_COUNTDOWN_MS, showMs: TIMING.ROLE_REVEAL_SHOW_MS, introMs: TIMING.MAP_INTRO_MS };
     },
 
     [PHASE.PLAYING](prev) {

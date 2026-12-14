@@ -10,7 +10,7 @@ import { checkWin } from '../server/systems/winCheck.js';
 import { fakeClock, quietLog, seededRand, setupRoom } from './_helpers.js';
 
 const TS = WORLD.TILE;
-const START = TIMING.ROLE_REVEAL_COUNTDOWN_MS + TIMING.ROLE_REVEAL_SHOW_MS;
+const START = TIMING.ROLE_REVEAL_COUNTDOWN_MS + TIMING.ROLE_REVEAL_SHOW_MS + TIMING.MAP_INTRO_MS;
 const put = (p, tx, ty) => { p.x = tx * TS; p.y = ty * TS; };
 
 /** n명 게임을 PLAYING까지 진행. 결정적 배정 대신 직업을 직접 지정한다 */

@@ -9,6 +9,7 @@ import { reducedMotion } from '../audio.js';
 import { sfx } from '../sound.js';
 import { teamColor } from '../hud.js';
 import { iconSvg } from '../icons.js';
+import { playMapIntro } from '../mapIntro.js';
 
 let timers = [];
 let heroRaf = 0;
@@ -100,6 +101,11 @@ export function enter(ctx) {
     cd.classList.remove('is-tick'); arc.classList.remove('is-tick'); void cd.offsetWidth; cd.classList.add('is-tick'); arc.classList.add('is-tick');
   }, i * 1000));
   timers.push(setTimeout(() => showCard(ctx), countdownMs));
+  // 직업 카드가 끝나면 맵 시작 연출(맵 이름) → PLAYING이 오면 main.js가 페이드아웃
+  const showMs = ctx.state.phaseInfo?.data?.showMs ?? TIMING.ROLE_REVEAL_SHOW_MS;
+  if ((ctx.state.phaseInfo?.data?.introMs ?? TIMING.MAP_INTRO_MS) > 0) {
+    timers.push(setTimeout(() => playMapIntro(ctx.state.settings?.map ?? ctx.state.room?.settings?.map ?? 'ship'), countdownMs + showMs));
+  }
 }
 
 export function leave() {

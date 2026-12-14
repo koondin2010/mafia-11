@@ -86,6 +86,7 @@ function noise(a, { dur = 0.2, v = 0.3, at = 0, freq = 1200, q = 0.8, type = 'ba
   const t = a.currentTime + at;
   const src = a.createBufferSource();
   src.buffer = noiseBuf;
+  src.loop = true; // 1초 버퍼 — 긴 바람 소리도 끊기지 않게
   const f = a.createBiquadFilter();
   f.type = type; f.Q.value = q;
   f.frequency.setValueAtTime(freq, t);
@@ -311,6 +312,33 @@ const SOUNDS = {
   // 결과 무대에 한 명씩 올라설 때
   stand: (a, o) => tone(a, { f0: 330 + (o?.i ?? 0) * 45, f1: 400 + (o?.i ?? 0) * 45, dur: 0.08, type: 'triangle', v: 0.08 }),
   rolePop: (a) => tone(a, { f0: 880, f1: 1320, dur: 0.08, type: 'triangle', v: 0.1 }),
+  // 대기실에서 맵을 바꿨을 때(짧게): 우주선 = 음파 탐지음 · 온실 = 물방울 + 두 음 · 사막 = 바람 한 줄기 + 낮은 북
+  mapShip: (a) => { tone(a, { f0: 1320, dur: 0.8, type: 'sine', v: 0.07 }); tone(a, { f0: 660, dur: 0.3, type: 'sine', v: 0.05 }); tone(a, { f0: 1320, dur: 0.5, type: 'sine', v: 0.025, at: 0.32 }); },
+  mapGreenhouse: (a) => { tone(a, { f0: 900, f1: 1500, dur: 0.07, type: 'sine', v: 0.1 }); [659, 988].forEach((f, i) => tone(a, { f0: f, dur: 0.45, type: 'sine', v: 0.08, at: 0.1 + i * 0.12, attack: 0.01 })); },
+  mapDesert: (a) => { noise(a, { dur: 0.7, v: 0.1, freq: 400, sweep: 1300, q: 0.7, type: 'lowpass', attack: 0.2 }); tone(a, { f0: 80, f1: 45, dur: 0.35, type: 'sine', v: 0.22, at: 0.15 }); },
+  // 맵 시작 연출(mapIntro.js) — o.letters = 글자마다 거의 다 나온 초, 화면 시간표와 같은 초에 오디오 시계로 한 번에 예약
+  introShip: (a, o) => {
+    noise(a, { dur: 1.4, v: 0.16, freq: 3500, sweep: 250, q: 0.8 }); // 워프에서 빠져나오는 쉬익
+    tone(a, { f0: 660, f1: 70, dur: 1.4, type: 'sawtooth', v: 0.045 });
+    tone(a, { f0: 90, f1: 40, dur: 0.5, type: 'sine', v: 0.3, at: 1.35 }); noise(a, { dur: 0.3, v: 0.12, freq: 400, q: 1, type: 'lowpass', at: 1.35 }); // 도착 쿵
+    tone(a, { f0: 70, dur: 1.8, type: 'sawtooth', v: 0.035, at: 0.8, attack: 0.5 }); // 배가 지나가는 낮은 웅
+    (o?.letters ?? []).forEach((at) => { tone(a, { f0: 1400, f1: 900, dur: 0.04, type: 'square', v: 0.05, at }); noise(a, { dur: 0.05, v: 0.09, freq: 5000, q: 2, at }); }); // 철판 글자 딸깍
+    tone(a, { f0: 1320, dur: 1.4, type: 'sine', v: 0.08, at: 2.35 }); tone(a, { f0: 1980, dur: 0.9, type: 'sine', v: 0.03, at: 2.35 }); // 음파 핑
+  },
+  introGreenhouse: (a, o) => {
+    tone(a, { f0: 900, f1: 1500, dur: 0.07, type: 'sine', v: 0.12, at: 0.55 }); // 씨앗이 떨어지는 물방울 소리
+    [262, 330, 392].forEach((f) => tone(a, { f0: f, dur: 2.8, type: 'sine', v: 0.055, at: 0.6, attack: 1.0 })); // 차오르는 화음
+    noise(a, { dur: 0.9, v: 0.04, freq: 300, sweep: 900, q: 1, type: 'lowpass', at: 0.7 }); // 싹이 자라는 사각임
+    (o?.letters ?? []).forEach((at, i) => { const f = [523, 659, 784, 1047][i % 4]; tone(a, { f0: f, dur: 0.5, type: 'sine', v: 0.09, at, attack: 0.01 }); tone(a, { f0: f * 2, dur: 0.25, type: 'triangle', v: 0.025, at }); });
+    [0, 0.11, 0.22].forEach((d) => tone(a, { f0: 2200, f1: 3100, dur: 0.08, type: 'sine', v: 0.05, at: 2.6 + d })); // 외계 새
+  },
+  introDesert: (a, o) => {
+    noise(a, { dur: 1.8, v: 0.14, freq: 300, sweep: 1100, q: 0.7, type: 'lowpass', attack: 0.6 }); // 바람이 일고
+    noise(a, { dur: 1.6, v: 0.1, freq: 1100, sweep: 350, q: 0.7, type: 'lowpass', at: 1.8 }); // 잦아듦
+    tone(a, { f0: 70, f1: 38, dur: 0.7, type: 'sine', v: 0.38, at: 1.2 }); noise(a, { dur: 0.25, v: 0.2, freq: 200, q: 1, type: 'lowpass', at: 1.2 }); // 큰 북
+    (o?.letters ?? []).forEach((at) => { tone(a, { f0: 110, f1: 50, dur: 0.25, type: 'sine', v: 0.22, at }); noise(a, { dur: 0.14, v: 0.1, freq: 600, q: 1, type: 'lowpass', at }); }); // 돌 글자가 모래에서 솟는 둔탁함
+    tone(a, { f0: 1760, dur: 0.9, type: 'triangle', v: 0.06, at: 2.7 }); tone(a, { f0: 2640, dur: 0.6, type: 'sine', v: 0.03, at: 2.7 }); // 햇빛 반짝
+  },
   win: (a) => [523, 659, 784, 1047, 1319].forEach((f, i) => tone(a, { f0: f, dur: 0.35, type: 'triangle', v: 0.16, at: i * 0.11 })),
   lose: (a) => [392, 349, 311, 262].forEach((f, i) => tone(a, { f0: f, dur: 0.45, type: 'triangle', v: 0.16, at: i * 0.18 })),
 };

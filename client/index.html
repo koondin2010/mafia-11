@@ -17,6 +17,8 @@
 <body>
   <div id="app">
     <canvas id="stars" class="stars" aria-hidden="true"></canvas>
+    <!-- 맵 시작 연출(직업 카드 다음 → 게임으로 페이드아웃) -->
+    <canvas id="map-intro" class="map-intro hidden" aria-hidden="true"></canvas>
 
     <!-- 0. 오프닝 (탭 세션마다 한 번) -->
     <div id="intro" class="intro hidden" role="dialog" aria-label="MAFIA 11 오프닝">
@@ -176,6 +178,11 @@
           </div>
         </div>
         <div class="room-side">
+          <div class="room-map" id="room-map">
+            <span class="field-label">맵</span>
+            <canvas id="room-map-title" class="room-map-title" role="img" aria-label="맵 이름"></canvas>
+            <span id="room-map-name" class="room-map-name"></span>
+          </div>
           <div class="panel room-settings">
             <div class="panel-head">
               <h2>방 설정</h2>

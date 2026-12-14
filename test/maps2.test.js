@@ -12,7 +12,7 @@ import { solveNewPuzzle } from '../tools/minigameSolve.js';
 import { fakeClock, quietLog, seededRand } from './_helpers.js';
 
 const TS = WORLD.TILE;
-const START = TIMING.ROLE_REVEAL_COUNTDOWN_MS + TIMING.ROLE_REVEAL_SHOW_MS;
+const START = TIMING.ROLE_REVEAL_COUNTDOWN_MS + TIMING.ROLE_REVEAL_SHOW_MS + TIMING.MAP_INTRO_MS;
 const NEW_TYPES = ['water', 'prune', 'bloom', 'seeds', 'nutrient', 'pipes', 'solar', 'signal', 'rover', 'balance', 'fuses', 'crank'];
 
 /** 맵의 단계·위기에서 그 유형의 params를 전부 모은다 */

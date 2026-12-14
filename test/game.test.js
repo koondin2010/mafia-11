@@ -33,7 +33,7 @@ test('전체 흐름: LOBBY → ROLE_REVEAL → PLAYING → 회의 3단계 → PL
   let ended = false;
   game.on('ended', () => { ended = true; });
   game.start();
-  clock.advance(TIMING.ROLE_REVEAL_COUNTDOWN_MS + TIMING.ROLE_REVEAL_SHOW_MS);
+  clock.advance(TIMING.ROLE_REVEAL_COUNTDOWN_MS + TIMING.ROLE_REVEAL_SHOW_MS + TIMING.MAP_INTRO_MS);
   game.callMeeting('report', 'a');
   clock.advance(DEFAULT_SETTINGS.discussTime * 1000 + DEFAULT_SETTINGS.voteTime * 1000 + TIMING.MEETING_RESULT_MS);
   game.endGame('citizen', 'debug');

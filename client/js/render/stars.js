@@ -5,10 +5,14 @@ import { canvasDpr, getPref } from '../prefs.js';
 import { colors } from './palette.js';
 import { drawCharacterPose, colorHex } from './character.js';
 import { reducedMotion } from '../audio.js';
+import { drawMapScene } from './mapScenes.js';
 
 let cv, g, stars = [], raf = 0, running = false, last = 0, time = 0, mode = 'room';
 let floaters = [];
 let ship = { x: -1, y: 0, next: 4 };
+// 대기실(mode 'room'): 방 설정의 맵 장면(mapScenes.js) — 맵이 바뀌면 0.7초 교차 페이드
+let sceneMap = 'ship', prevMap = null, fadeT = 1;
+const FADE_S = 0.7;
 
 function seedStars(w, h) {
   const n = Math.round((w * h) / 9000);
@@ -65,6 +69,16 @@ function draw(dt) {
   const C = colors();
   time += dt;
   g.clearRect(0, 0, w, h);
+  if (mode === 'room') {
+    fadeT = Math.min(1, fadeT + dt / FADE_S);
+    const lite = getPref('lowSpec');
+    if (prevMap && fadeT < 1) drawMapScene(g, prevMap, w, h, time, { lite });
+    g.globalAlpha = prevMap ? fadeT : 1;
+    drawMapScene(g, sceneMap, w, h, time, { lite });
+    g.globalAlpha = 1;
+    if (fadeT >= 1) prevMap = null;
+    return;
+  }
   g.fillStyle = C.text1;
   for (const s of stars) {
     s.x -= dt * (s.layer ? 3 : 1.2);
@@ -102,6 +116,14 @@ function loop(t) {
 export function initStars(canvas) {
   cv = canvas; g = cv.getContext('2d');
   new ResizeObserver(resize).observe(cv);
+}
+
+/** 대기실 배경 맵 장면 — 바뀌면 교차 페이드(reduced-motion·저사양이면 바로 바뀐 그림 한 장) */
+export function setStarsMap(mapId) {
+  const id = mapId ?? 'ship';
+  if (id === sceneMap) return;
+  prevMap = sceneMap; sceneMap = id; fadeT = 0;
+  if (!running && cv) { fadeT = 1; prevMap = null; draw(0); }
 }
 
 /** on: 보이기 · m: 'title'(행성·떠도는 승무원·지나가는 배) | 'room'(별만) */

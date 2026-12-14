@@ -9,7 +9,7 @@ import { countAliveByCamp } from '../server/systems/winCheck.js';
 import { ICON_NAMES } from '../client/js/icons.js';
 import { setupRoom, seededRand } from './_helpers.js';
 
-const START = TIMING.ROLE_REVEAL_COUNTDOWN_MS + TIMING.ROLE_REVEAL_SHOW_MS;
+const START = TIMING.ROLE_REVEAL_COUNTDOWN_MS + TIMING.ROLE_REVEAL_SHOW_MS + TIMING.MAP_INTRO_MS;
 const ROLES = listRoles();
 
 /** 6명 게임을 시작하고 PLAYING까지. 직업은 나중에 덮어쓴다 */

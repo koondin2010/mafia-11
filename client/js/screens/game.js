@@ -14,6 +14,7 @@ import { updateCrisisHud, drawFixPoint, drawEmergencyGlass, drawDoors, renderSab
 import { drawVentLid, ventAnimFor, lidOpen, crouch, VENT_ANIM_MS } from '../render/ventAnim.js';
 import { createCamera, fitCamera, updateCamera, applyCamera, worldToScreen } from '../render/camera.js';
 import { createMapRenderer, drawStation } from '../render/mapRender.js';
+import { drawMapFx } from '../render/mapFx.js';
 import { drawPlayer, drawBody, drawTargetRing, drawSplat, SPLAT_MS, drawInfectAura, drawBodyInfectMark, drawShot, SHOT_MS } from '../render/playerRender.js';
 import { colors, setMapLook, withAlpha } from '../render/palette.js';
 import { buildAbilityButtons, abilityGroups, setButtonAbility, pickTarget, pickBody, paintAbilityButton, NO_TARGET } from '../abilities.js';
@@ -556,6 +557,8 @@ function frame(t) {
 
   // 미션 스테이션 (상태는 내 목록 기준. 화면 근처만)
   const vw = cam.viewW / cam.scale / 2 + ts * 2, vh = cam.viewH / cam.scale / 2 + ts * 2;
+  // 맵별 움직이는 요소(분수 물결·팬·연기·모래 바람 …) — 안개가 나중에 덮는다
+  drawMapFx(g, world.map, { x0: cam.x - vw, y0: cam.y - vh, x1: cam.x + vw, y1: cam.y + vh }, ts, time, C, { lite: !fx.particles, still: reducedMotion() });
   for (const st of stationById.values()) {
     if (Math.abs(st.x * ts - cam.x) > vw || Math.abs(st.y * ts - cam.y) > vh) continue;
     drawStation(g, st, ts, stationStatus.get(st.stationId) ?? 'idle', time, C);

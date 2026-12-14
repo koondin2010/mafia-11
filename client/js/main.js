@@ -5,6 +5,7 @@ import { $, show } from './dom.js';
 import { hydrateIcons, setIcon } from './icons.js';
 import { initOrientation, toggleFullscreen, isFullscreen, onLayoutChange } from './orientation.js';
 import { initStars, setStarsActive } from './render/stars.js';
+import { endMapIntro, mapIntroActive } from './mapIntro.js';
 import * as title from './screens/title.js';
 import * as room from './screens/room.js';
 import * as roleReveal from './screens/roleReveal.js';
@@ -108,9 +109,10 @@ function route() {
   if (next !== state.current) {
     // 화면 전환 소리: 직업 공개 → 게임 = 에어록, 첫 화면 → 대기실 = 도킹 (재접속 복구는 조용히)
     if (!state.phaseInfo?.resumed) {
-      if (state.current === 'roleReveal' && next === 'game') sfx('enterGame');
+      if (state.current === 'roleReveal' && next === 'game') { if (!mapIntroActive()) sfx('enterGame'); }
       else if (state.current === 'title' && next === 'room') sfx('dock');
     }
+    if (next === 'game') endMapIntro(); else endMapIntro({ instant: true }); // 맵 시작 연출: 게임으로 갈 때 페이드아웃
     SCREENS[state.current]?.leave?.(ctx);
     for (const [name, node] of Object.entries(SCREEN_NODES)) show(node, name === next);
     state.current = next;

@@ -44,7 +44,7 @@ function playingGame(settings = DEFAULT_SETTINGS) {
   const snaps = new Map();
   game.on('snapshot', ({ playerId, msg }) => snaps.set(playerId, msg));
   game.start();
-  clock.advance(TIMING.ROLE_REVEAL_COUNTDOWN_MS + TIMING.ROLE_REVEAL_SHOW_MS);
+  clock.advance(TIMING.ROLE_REVEAL_COUNTDOWN_MS + TIMING.ROLE_REVEAL_SHOW_MS + TIMING.MAP_INTRO_MS);
   return { game, clock, snaps };
 }
 
@@ -83,7 +83,7 @@ test('스냅샷 누수 검사: 직업·시야 밖 좌표가 JSON에 문자열로
   const clock = fakeClock();
   const { lobby, clients, host, room } = setupRoom(Lobby, 6, { clock, rand: seededRand(5) });
   lobby.handle(host, { t: 'startGame' });
-  clock.advance(TIMING.ROLE_REVEAL_COUNTDOWN_MS + TIMING.ROLE_REVEAL_SHOW_MS);
+  clock.advance(TIMING.ROLE_REVEAL_COUNTDOWN_MS + TIMING.ROLE_REVEAL_SHOW_MS + TIMING.MAP_INTRO_MS);
   const game = room.game;
   const ps = game.playerList();
   // 한 명을 멀리 화물칸 구석으로 (정수가 아닌 특이한 좌표로 → 문자열 검색이 확실하도록)

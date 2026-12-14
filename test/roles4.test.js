@@ -9,7 +9,7 @@ import { checkWin } from '../server/systems/winCheck.js';
 import { fakeClock, quietLog, seededRand, setupRoom } from './_helpers.js';
 
 const TS = WORLD.TILE;
-const START = TIMING.ROLE_REVEAL_COUNTDOWN_MS + TIMING.ROLE_REVEAL_SHOW_MS;
+const START = TIMING.ROLE_REVEAL_COUNTDOWN_MS + TIMING.ROLE_REVEAL_SHOW_MS + TIMING.MAP_INTRO_MS;
 const put = (p, tx, ty) => { p.x = tx * TS; p.y = ty * TS; };
 
 function playing({ n = 6, settings = {}, roles } = {}) {

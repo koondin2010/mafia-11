@@ -72,7 +72,7 @@ function startedGame() {
     log: quietLog(),
   });
   game.start();
-  clock.advance(TIMING.ROLE_REVEAL_COUNTDOWN_MS + TIMING.ROLE_REVEAL_SHOW_MS);
+  clock.advance(TIMING.ROLE_REVEAL_COUNTDOWN_MS + TIMING.ROLE_REVEAL_SHOW_MS + TIMING.MAP_INTRO_MS);
   assert.equal(game.phase, PHASE.PLAYING);
   return { game, clock };
 }

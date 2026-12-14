@@ -1,0 +1,256 @@
+// 맵 장면 — 대기실 배경(고른 맵)과 맵 시작 연출(mapIntro.js)이 같이 쓰는 그림.
+//   ship       : 별 두 겹 · 오른쪽 아래 고리 행성 · 지나가는 우주선 (연출: 워프 별줄기가 점으로 줄며 도착 → 배가 들어옴)
+//   greenhouse : 보랏빛 외계 밤하늘 · 큰 달과 작은 초록 달 · 언덕 · 유리 돔 · 흔들리는 외계 식물(끝에 빛나는 봉오리) · 떠오르는 포자
+//                (연출: 돔 뼈대가 그려지고 · 씨앗이 떨어져 싹이 자라고 · 봉오리가 차례로 켜짐)
+//   desert     : 노을 하늘 · 줄무늬 해 · 모래 언덕 세 겹 · 왼쪽 언덕 위 기지 실루엣(도는 레이더·빨간 표시등) · 날리는 모래
+//                (연출: 해가 언덕 뒤에서 떠오르고 · 바람이 한 번 크게 분다)
+// drawMapScene(g, mapId, w, h, t, { intro?: 초, lite?: 저사양 }) — 매 프레임 전체를 칠한다. 색은 전부 토큰.
+import { colors, withAlpha } from './palette.js';
+
+let seed = 1;
+const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+const clamp01 = (v) => Math.max(0, Math.min(1, v));
+const ease = (p) => 1 - (1 - clamp01(p)) ** 3;
+const easeIO = (p) => { const x = clamp01(p); return x < 0.5 ? 4 * x * x * x : 1 - (-2 * x + 2) ** 3 / 2; };
+
+/* ───── 우주선 ───── */
+function drawShipSilhouette(g, C, x, y, s, t) {
+  g.save(); g.translate(x, y); g.scale(s, s);
+  // 엔진 불꽃(단색 삼각형, 천천히 길이만 바뀜)
+  const fl = 14 + Math.sin(t * 5) * 3;
+  g.fillStyle = withAlpha(C.sceneShipWarp, 0.55);
+  g.beginPath(); g.moveTo(-60, -5); g.lineTo(-60 - fl, 0); g.lineTo(-60, 5); g.closePath(); g.fill();
+  g.fillStyle = C.accent;
+  g.beginPath(); g.moveTo(-60, -3); g.lineTo(-60 - fl * 0.55, 0); g.lineTo(-60, 3); g.closePath(); g.fill();
+  // 선체
+  g.fillStyle = C.mapHull; g.strokeStyle = C.mapHullEdge; g.lineWidth = 1.5 / s;
+  g.beginPath(); g.moveTo(-62, -6); g.lineTo(-48, -11); g.lineTo(-12, -12); g.lineTo(-5, -21); g.lineTo(12, -21); g.lineTo(17, -12); g.lineTo(46, -9); g.lineTo(66, 0);
+  g.lineTo(46, 8); g.lineTo(10, 11); g.lineTo(4, 17); g.lineTo(-14, 17); g.lineTo(-18, 11); g.lineTo(-48, 10); g.lineTo(-62, 6); g.closePath();
+  g.fill(); g.stroke();
+  g.strokeStyle = C.mapHullSeam; g.lineWidth = 1 / s;
+  for (const sx of [-30, 0, 28]) { g.beginPath(); g.moveTo(sx, -11); g.lineTo(sx + 2, 10); g.stroke(); }
+  // 창문 줄(불 켜짐)
+  g.fillStyle = C.mapLamp;
+  for (let i = -40; i < 40; i += 9) g.fillRect(i, -4, 5, 3);
+  // 함교 창
+  g.fillStyle = C.sceneShipWarp; g.fillRect(-1, -18, 9, 4);
+  // 항법등(왼쪽 빨강 · 오른쪽 초록, 1초에 한 번 바뀜 — 깜빡임 3회/초 미만)
+  const on = Math.floor(t) % 2 === 0;
+  g.fillStyle = on ? C.ttlSpaceNavL : withAlpha(C.ttlSpaceNavL, 0.3); g.beginPath(); g.arc(-8, 16, 2, 0, Math.PI * 2); g.fill();
+  g.fillStyle = !on ? C.ttlSpaceNavR : withAlpha(C.ttlSpaceNavR, 0.3); g.beginPath(); g.arc(8, -20, 2, 0, Math.PI * 2); g.fill();
+  g.restore();
+}
+
+function sceneShip(g, C, w, h, t, o) {
+  g.fillStyle = C.bg0; g.fillRect(0, 0, w, h);
+  const n = o.lite ? 60 : Math.round((w * h) / 6500);
+  const cx = w / 2, cy = h * 0.46;
+  const warp = o.intro != null ? clamp01(1 - o.intro / 1.4) : 0; // 1 → 0: 워프에서 빠져나옴
+  seed = 11;
+  for (let i = 0; i < n; i++) {
+    const layer = i % 3 === 0 ? 1 : 0;
+    const x0 = rnd() * w, y0 = rnd() * h;
+    const x = (((x0 - t * (layer ? 4 : 1.5)) % w) + w) % w, y = y0;
+    if (warp > 0) {
+      const dx = x - cx, dy = y - cy, d = Math.hypot(dx, dy) || 1;
+      const L = warp * warp * Math.min(w, h) * 0.35 * (0.4 + d / w);
+      g.strokeStyle = withAlpha(C.sceneShipWarp, 0.25 + 0.5 * layer);
+      g.lineWidth = layer ? 1.6 : 1;
+      g.beginPath(); g.moveTo(x, y); g.lineTo(x + (dx / d) * L, y + (dy / d) * L); g.stroke();
+    }
+    g.fillStyle = C.text1; g.globalAlpha = layer ? 0.42 : 0.2;
+    g.fillRect(x, y, layer ? 1.4 : 1, layer ? 1.4 : 1);
+    g.globalAlpha = 1;
+  }
+  // 고리 행성(오른쪽 아래)
+  const r = Math.max(w, h) * 0.3, px = w * 0.96, py = h * 1.12;
+  g.fillStyle = C.sceneShipPlanet; g.beginPath(); g.arc(px, py, r, 0, Math.PI * 2); g.fill();
+  g.save(); g.beginPath(); g.arc(px, py, r, 0, Math.PI * 2); g.clip();
+  g.strokeStyle = C.sceneShipPlanetLine; g.lineWidth = 2;
+  for (const k of [0.5, 0.68, 0.84]) { g.beginPath(); g.ellipse(px, py, r * k, r * k * 0.22, -0.2, Math.PI, Math.PI * 2); g.stroke(); }
+  g.restore();
+  g.strokeStyle = C.lineStrong; g.lineWidth = 1.5; g.beginPath(); g.arc(px, py, r, Math.PI * 1.05, Math.PI * 1.6); g.stroke();
+  g.strokeStyle = C.accentLine; g.lineWidth = 1.2; g.beginPath(); g.ellipse(px, py, r * 1.35, r * 0.22, -0.2, Math.PI * 1.02, Math.PI * 1.98); g.stroke();
+  // 우주선
+  const s = Math.min(w, h) / 420;
+  if (o.intro != null) {
+    const p = easeIO((o.intro - 0.7) / 1.5);
+    if (o.intro > 0.7) drawShipSilhouette(g, C, -w * 0.2 + p * w * 0.62 + Math.max(0, o.intro - 2.2) * w * 0.02, h * 0.86 - p * h * 0.04, s * 1.5, t);
+  } else {
+    const per = 26, k = (t % per) / per;
+    drawShipSilhouette(g, C, w + 160 * s - k * (w + 320 * s), h * 0.2 + Math.sin(t * 0.7) * 3, s * 0.7, t);
+  }
+}
+
+/* ───── 외계 온실 ───── */
+function plant(g, C, x, base, hgt, sway, bulbOn, i) {
+  const tipX = x + sway, tipY = base - hgt;
+  g.strokeStyle = C.sceneGhPlant; g.lineWidth = Math.max(3, hgt * 0.05); g.lineCap = 'round';
+  g.beginPath(); g.moveTo(x, base); g.quadraticCurveTo(x - hgt * 0.15 + sway * 0.4, base - hgt * 0.55, tipX, tipY); g.stroke();
+  // 잎 두 장(위로 말린 프론드)
+  g.fillStyle = C.sceneGhPlant;
+  for (const [f, side] of [[0.42, -1], [0.62, 1]]) {
+    const lx = x + (tipX - x) * f * f, ly = base - hgt * f;
+    g.beginPath(); g.moveTo(lx, ly);
+    g.quadraticCurveTo(lx + side * hgt * 0.28, ly - hgt * 0.06, lx + side * hgt * 0.32, ly - hgt * 0.2);
+    g.quadraticCurveTo(lx + side * hgt * 0.14, ly - hgt * 0.05, lx, ly); g.fill();
+  }
+  // 끝의 봉오리(빛나는 대신 밝은 단색 + 테두리)
+  const r = Math.max(3, hgt * 0.045);
+  g.fillStyle = C.sceneGhPlant; g.beginPath(); g.arc(tipX, tipY, r * 1.35, 0, Math.PI * 2); g.fill();
+  if (bulbOn > 0) {
+    g.fillStyle = withAlpha(C.sceneGhBulb, 0.22 * bulbOn); g.beginPath(); g.arc(tipX, tipY, r * 2.4, 0, Math.PI * 2); g.fill();
+    g.fillStyle = withAlpha(C.sceneGhBulb, 0.95 * bulbOn); g.beginPath(); g.arc(tipX, tipY, r, 0, Math.PI * 2); g.fill();
+  }
+  g.lineCap = 'butt';
+  return i;
+}
+
+function sceneGreenhouse(g, C, w, h, t, o) {
+  const sky = g.createLinearGradient(0, 0, 0, h);
+  sky.addColorStop(0, C.sceneGhSkyTop); sky.addColorStop(1, C.sceneGhSkyBot);
+  g.fillStyle = sky; g.fillRect(0, 0, w, h);
+  const u = Math.min(w, h);
+  seed = 23;
+  g.fillStyle = C.text1;
+  for (let i = 0; i < (o.lite ? 30 : 70); i++) { g.globalAlpha = 0.1 + rnd() * 0.2; g.fillRect(rnd() * w, rnd() * h * 0.6, 1, 1); }
+  g.globalAlpha = 1;
+  // 달 두 개
+  const mx = w * 0.78, my = h * 0.24, mr = u * 0.13;
+  g.fillStyle = C.sceneGhMoon; g.beginPath(); g.arc(mx, my, mr, 0, Math.PI * 2); g.fill();
+  g.fillStyle = C.sceneGhMoonDark;
+  for (const [ax, ay, ar] of [[-0.35, -0.2, 0.22], [0.3, 0.25, 0.16], [0.05, 0.45, 0.1], [0.42, -0.35, 0.09]]) { g.beginPath(); g.arc(mx + ax * mr, my + ay * mr, ar * mr, 0, Math.PI * 2); g.fill(); }
+  g.fillStyle = withAlpha(C.sceneGhSkyTop, 0.35); g.beginPath(); g.arc(mx + mr * 0.35, my - mr * 0.1, mr * 0.95, 0, Math.PI * 2); g.fill(); // 그늘 진 쪽
+  g.fillStyle = C.sceneGhMoon2; g.beginPath(); g.arc(w * 0.62, h * 0.13, u * 0.028, 0, Math.PI * 2); g.fill();
+  // 먼 언덕
+  g.fillStyle = withAlpha(C.sceneGhHill, 0.75);
+  g.beginPath(); g.moveTo(0, h);
+  for (let x = 0; x <= w; x += 12) g.lineTo(x, h * 0.74 + Math.sin(x * 0.006 + 1) * h * 0.04 + Math.sin(x * 0.017) * h * 0.012);
+  g.lineTo(w, h); g.closePath(); g.fill();
+  // 유리 돔(오른쪽) — 연출에서는 뼈대가 차례로 그려진다
+  const dx = w * 0.8, dy = h * 0.9, rx = w * 0.16, ry = h * 0.26;
+  const build = o.intro != null ? ease((o.intro - 0.2) / 1.2) : 1;
+  g.fillStyle = withAlpha(C.sceneGhDome, 0.55 + 0.35 * build); g.beginPath(); g.ellipse(dx, dy, rx, ry, 0, Math.PI, Math.PI * 2); g.fill();
+  g.strokeStyle = C.sceneGhDomeLine; g.lineWidth = 1.5;
+  for (let i = 1; i < 6; i++) { // 세로 뼈대
+    const k = i / 6; if (k > build + 0.05) break;
+    g.beginPath(); g.ellipse(dx, dy, rx * Math.abs(Math.cos(k * Math.PI)), ry, 0, Math.PI, Math.PI * 2); g.stroke();
+  }
+  for (const k of [0.35, 0.65]) { g.beginPath(); g.ellipse(dx, dy - ry * k, rx * Math.sqrt(1 - k * k), ry * 0.06, 0, Math.PI, Math.PI * 2 * Math.min(1, build + 0.5)); g.stroke(); }
+  g.beginPath(); g.ellipse(dx, dy, rx, ry, 0, Math.PI, Math.PI + Math.PI * build); g.stroke();
+  seed = 5;
+  for (let i = 0; i < 7; i++) { // 불 켜진 창
+    const a = Math.PI + 0.3 + rnd() * (Math.PI - 0.6), rr = 0.3 + rnd() * 0.5;
+    g.fillStyle = withAlpha(C.sceneGhWindow, (0.35 + 0.3 * Math.sin(t * 0.8 + i) ** 2) * build);
+    g.fillRect(dx + Math.cos(a) * rx * rr, dy + Math.sin(a) * ry * rr, 4, 3);
+  }
+  // 외계 식물
+  const base = h * 0.98;
+  const plants = [[0.06, 0.36], [0.14, 0.24], [0.23, 0.42], [0.33, 0.2], [0.42, 0.3], [0.58, 0.26], [0.66, 0.4]];
+  plants.forEach(([fx, fh], i) => {
+    const sway = Math.sin(t * 0.7 + i * 1.7) * fh * h * 0.04;
+    const on = o.intro != null ? clamp01((o.intro - 1.0 - i * 0.12) / 0.3) : 0.75 + 0.25 * Math.sin(t * 0.9 + i) ** 2;
+    plant(g, C, w * fx, base, fh * h, sway, on, i);
+  });
+  // 연출: 가운데 씨앗이 떨어져 싹이 자란다
+  if (o.intro != null) {
+    const sx = w * 0.5, ground = h * 0.97;
+    const fall = clamp01(o.intro / 0.55);
+    if (o.intro < 0.62) { g.fillStyle = C.sceneGhBulb; g.beginPath(); g.ellipse(sx, h * 0.25 + (ground - h * 0.25) * fall * fall, 4, 5, 0, 0, Math.PI * 2); g.fill(); }
+    const grow = ease((o.intro - 0.6) / 1.1);
+    if (grow > 0) {
+      const hg = grow * h * 0.38, sway = Math.sin(t * 1.1) * 6;
+      g.strokeStyle = C.ttlSoulLo; g.lineWidth = Math.max(4, u * 0.012); g.lineCap = 'round';
+      g.beginPath(); g.moveTo(sx, ground); g.bezierCurveTo(sx + 30, ground - hg * 0.4, sx - 30, ground - hg * 0.7, sx + sway, ground - hg); g.stroke();
+      g.lineCap = 'butt';
+      const leafAt = (f, side) => {
+        const lx = sx + Math.sin(f * 3) * 18, ly = ground - hg * f, L = u * 0.06 * ease((grow - f) / 0.3);
+        if (L <= 0) return;
+        g.fillStyle = C.ttlSoul; g.beginPath(); g.moveTo(lx, ly);
+        g.quadraticCurveTo(lx + side * L * 0.5, ly - L * 0.4, lx + side * L, ly - L * 0.1);
+        g.quadraticCurveTo(lx + side * L * 0.5, ly + L * 0.1, lx, ly); g.fill();
+      };
+      leafAt(0.3, 1); leafAt(0.5, -1); leafAt(0.7, 1);
+      if (grow > 0.9) { g.fillStyle = C.ttlSoulBloom; g.beginPath(); g.arc(sx + sway, ground - hg, u * 0.012 * ease((grow - 0.9) / 0.1), 0, Math.PI * 2); g.fill(); }
+    }
+  }
+  // 바닥 띠 + 떠오르는 포자
+  g.fillStyle = C.sceneGhHill; g.fillRect(0, h * 0.97, w, h * 0.03 + 1);
+  seed = 77;
+  for (let i = 0; i < (o.lite ? 18 : 46); i++) {
+    const x0 = rnd() * w, sp = 8 + rnd() * 18, ph = rnd() * 100, r = 1 + rnd() * 2;
+    const y = h - (((t + (o.intro ?? 0) * 0.6) * sp + ph * 9) % (h * 1.1));
+    const x = x0 + Math.sin(t * 0.5 + ph) * 14;
+    g.fillStyle = withAlpha(C.sceneGhSpore, 0.25 + 0.45 * Math.sin(t * 0.8 + ph) ** 2);
+    g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+  }
+}
+
+/* ───── 사막 기지 ───── */
+function duneY(x, w, h, base, amp, f, ph) { return h * base + Math.sin(x * f / w * 6.283 + ph) * h * amp + Math.sin(x * f * 2.3 / w * 6.283 + ph * 1.7) * h * amp * 0.35; }
+
+function sceneDesert(g, C, w, h, t, o) {
+  const sky = g.createLinearGradient(0, 0, 0, h * 0.8);
+  sky.addColorStop(0, C.sceneDsSkyTop); sky.addColorStop(0.62, C.sceneDsSkyMid); sky.addColorStop(1, C.sceneDsSkyBot);
+  g.fillStyle = sky; g.fillRect(0, 0, w, h);
+  const u = Math.min(w, h);
+  seed = 31;
+  g.fillStyle = C.text1;
+  for (let i = 0; i < (o.lite ? 20 : 45); i++) { g.globalAlpha = 0.08 + rnd() * 0.2; g.fillRect(rnd() * w, rnd() * h * 0.35, 1, 1); }
+  g.globalAlpha = 1;
+  // 줄무늬 해 — 아래쪽으로 갈수록 가로 홈이 굵어짐
+  const horizon = h * 0.74, sr = u * 0.24;
+  const rise = o.intro != null ? easeIO(o.intro / 1.7) : 1;
+  const sy = horizon - sr * 0.3 + (1 - rise) * sr * 1.3;
+  g.save();
+  g.beginPath(); g.rect(0, 0, w, horizon + 2); g.clip();
+  g.fillStyle = C.sceneDsSun; g.beginPath(); g.arc(w * 0.5, sy, sr, 0, Math.PI * 2); g.fill();
+  g.fillStyle = C.sceneDsSunBand;
+  for (let i = 0; i < 7; i++) {
+    const by = sy - sr * 0.12 + i * sr * 0.15, bh = sr * (0.03 + i * 0.016);
+    g.fillRect(w * 0.5 - sr, by, sr * 2, bh);
+  }
+  g.restore();
+  // 모래 언덕 세 겹(뒤 → 앞, 조금씩 다른 속도로 흐름)
+  const layers = [[C.sceneDsDune1, 0.72, 0.03, 1.3, 3], [C.sceneDsDune2, 0.8, 0.035, 0.9, 7], [C.sceneDsDune3, 0.9, 0.03, 0.7, 13]];
+  layers.forEach(([col, base, amp, f, spd], li) => {
+    const off = t * spd + (o.intro != null ? (1 - rise) * 40 * (li + 1) : 0);
+    g.fillStyle = col; g.beginPath(); g.moveTo(0, h);
+    for (let x = 0; x <= w + 10; x += 10) g.lineTo(x, duneY(x + off, w, h, base, amp, f, li * 2));
+    g.lineTo(w, h); g.closePath(); g.fill();
+    // 바람 맞은 능선 밝은 줄
+    g.strokeStyle = withAlpha(C.sceneDsSand, 0.18); g.lineWidth = 1.5;
+    g.beginPath(); for (let x = 0; x <= w + 10; x += 10) g.lineTo(x, duneY(x + off, w, h, base, amp, f, li * 2) + 1); g.stroke();
+    if (li === 1) { // 가운데 언덕 위 기지 실루엣
+      const bx = w * 0.2, by = duneY(bx + off, w, h, base, amp, f, li * 2) + 4, s = u / 300;
+      g.fillStyle = C.sceneDsBase;
+      g.fillRect(bx - 34 * s, by - 16 * s, 30 * s, 16 * s); g.fillRect(bx - 6 * s, by - 24 * s, 26 * s, 24 * s); g.fillRect(bx + 20 * s, by - 12 * s, 22 * s, 12 * s);
+      g.fillRect(bx + 4 * s, by - 46 * s, 3 * s, 22 * s); // 탑
+      const dw = Math.abs(Math.cos(t * 0.8)) * 10 * s + 2 * s; // 도는 레이더 접시
+      g.beginPath(); g.ellipse(bx + 5.5 * s, by - 48 * s, dw, 5 * s, 0, 0, Math.PI * 2); g.fill();
+      g.fillRect(bx + 30 * s, by - 34 * s, 1.5 * s, 22 * s); // 안테나
+      const on = Math.floor(t) % 2 === 0;
+      g.fillStyle = on ? C.sceneDsLight : withAlpha(C.sceneDsLight, 0.25); g.beginPath(); g.arc(bx + 30.7 * s, by - 35 * s, 2.2 * s, 0, Math.PI * 2); g.fill();
+      g.fillStyle = withAlpha(C.sceneGhWindow, 0.7); g.fillRect(bx - 28 * s, by - 11 * s, 4 * s, 3 * s); g.fillRect(bx + 2 * s, by - 18 * s, 4 * s, 3 * s); // 창 불빛
+    }
+  });
+  // 날리는 모래 줄(오른쪽 → 왼쪽). 연출 중간에 한 번 크게 분다
+  const gust = o.intro != null ? Math.max(0, Math.sin(clamp01((o.intro - 0.5) / 1.4) * Math.PI)) : 0;
+  seed = 57;
+  const n = (o.lite ? 14 : 34) + Math.round(gust * 40);
+  for (let i = 0; i < n; i++) {
+    const y = h * (0.55 + rnd() * 0.45), sp = (90 + rnd() * 160) * (1 + gust * 2), len = 8 + rnd() * 26 + gust * 30;
+    const x = w + 40 - ((t * sp + rnd() * 2000) % (w + 80));
+    g.strokeStyle = withAlpha(C.sceneDsSand, 0.18 + rnd() * 0.25 + gust * 0.2); g.lineWidth = 1;
+    g.beginPath(); g.moveTo(x, y); g.lineTo(x + len, y - len * 0.05); g.stroke();
+  }
+}
+
+export function drawMapScene(g, mapId, w, h, t, o = {}) {
+  const C = colors();
+  g.save();
+  if (mapId === 'greenhouse') sceneGreenhouse(g, C, w, h, t, o);
+  else if (mapId === 'desert') sceneDesert(g, C, w, h, t, o);
+  else sceneShip(g, C, w, h, t, o);
+  g.restore();
+}

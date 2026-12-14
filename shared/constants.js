@@ -128,7 +128,8 @@ export const TEAMS = Object.freeze(Object.values(TEAM));
 
 export const TIMING = Object.freeze({
   ROLE_REVEAL_COUNTDOWN_MS: 3000, // "3, 2, 1" 카운트다운
-  ROLE_REVEAL_SHOW_MS: 4000, // "당신은 ○○입니다" 노출 시간
+  ROLE_REVEAL_SHOW_MS: 3400, // "당신은 ○○입니다" 노출 시간
+  MAP_INTRO_MS: 3800, // 직업 카드 다음 맵 시작 연출(맵 이름 로고) — 끝나면 PLAYING, 클라는 그 순간 페이드아웃
   MEETING_RESULT_MS: 7000, // 추방 결과 노출 시간 (RESULT_SHOW_MS)
   VOTE_EARLY_END_MS: 2000, // 산 사람 전원이 투표하면 이만큼 뒤 결과로
   HEARTBEAT_MS: 25000, // 서버 ping 간격 — 무료 호스팅/프록시의 유휴 연결 끊김(보통 30~60초)보다 짧게

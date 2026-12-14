@@ -8,7 +8,7 @@ import { assignRoles, getRole, serializeRole } from '../server/roles/index.js';
 import { fakeClock, quietLog, seededRand } from './_helpers.js';
 
 const TS = WORLD.TILE;
-const START = TIMING.ROLE_REVEAL_COUNTDOWN_MS + TIMING.ROLE_REVEAL_SHOW_MS;
+const START = TIMING.ROLE_REVEAL_COUNTDOWN_MS + TIMING.ROLE_REVEAL_SHOW_MS + TIMING.MAP_INTRO_MS;
 const put = (p, tx, ty) => { p.x = tx * TS; p.y = ty * TS; };
 
 function playing({ n = 6, settings = {}, roles } = {}) {

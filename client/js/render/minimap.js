@@ -3,7 +3,7 @@
 // 미션 마커: 내 현재 단계 스테이션만(drawMissionMarkers).
 import { colors } from './palette.js';
 import { colorHex } from './character.js';
-import { chamferPath } from './mapRender.js';
+import { roomPath } from './mapRender.js';
 
 function layout(map, w, h, pad) {
   const s = Math.min((w - pad * 2) / map.width, (h - pad * 2) / map.height);
@@ -31,7 +31,7 @@ function renderSchematic(map, w, h, { names, pad, fontPx }) {
   for (const c of map.corridors) g.fillRect(c.x * s, c.y * s, c.w * s, c.h * s);
   // 방: 사각형 + 이름
   for (const r of map.rooms) {
-    chamferPath(g, r.x * s, r.y * s, r.w * s, r.h * s, r.cut * s);
+    roomPath(g, r, r.x * s, r.y * s, r.w * s, r.h * s, r.cut * s);
     g.fillStyle = C.bg2; g.fill();
     g.strokeStyle = C.lineStrong; g.lineWidth = Math.max(1, s * 0.25); g.stroke();
   }

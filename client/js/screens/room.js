@@ -5,6 +5,29 @@ import { characterCanvas, colorHex } from '../render/character.js';
 import { iconSvg } from '../icons.js';
 import { sfx } from '../sound.js';
 import { preferredColor, COLOR_KEY } from './title.js';
+import { mountMapTitle, mapTitleText } from '../render/mapTitles.js';
+import { setStarsMap } from '../render/stars.js';
+import { reducedMotion } from '../audio.js';
+import { getPref } from '../prefs.js';
+
+/* ───── 맵 띠: 고른 맵의 이름 로고 + 배경 장면(대기실이 어느 맵인지 한눈에) ───── */
+const MAP_SFX = { ship: 'mapShip', greenhouse: 'mapGreenhouse', desert: 'mapDesert' };
+let mapTitle = null, shownMap = null, shownRoom = null;
+function renderMap(state) {
+  const id = state.settings?.map ?? state.room?.settings?.map ?? 'ship';
+  mapTitle ??= mountMapTitle($('room-map-title'), { still: () => reducedMotion() || getPref('lowSpec') });
+  const first = shownRoom !== state.room?.code;
+  if (!first && shownMap === id) return;
+  const opt = SETTINGS_SCHEMA.map.options.find((o) => o.value === id);
+  $('room-map-name').textContent = opt?.label ?? '';
+  $('room-map-title').setAttribute('aria-label', `${mapTitleText(id)} · ${opt?.label ?? ''}`);
+  mapTitle.setMap(id, { play: true });
+  setStarsMap(id);
+  if (!first) sfx(MAP_SFX[id] ?? 'mapShip'); // 처음 들어온 순간은 도킹 소리가 대신
+  shownMap = id; shownRoom = state.room?.code;
+}
+/** 대기실을 떠날 때: 로고 움직임 멈춤 */
+export function leave() { mapTitle?.stop(); }
 
 const rows = {}; // 설정 key → { row, render(value, editable) }
 let activeGroup = SETTINGS_GROUPS[0].id;
@@ -137,6 +160,7 @@ function renderSettings(state) {
 
 export function onSettings(ctx, msg) {
   renderSettings(ctx.state);
+  renderMap(ctx.state);
   for (const key of msg.corrected ?? []) {
     const row = rows[key]?.row;
     if (!row) continue;
@@ -288,6 +312,7 @@ export function init(ctx) {
 
 export function enter(ctx) {
   onChat(ctx, { history: true });
+  mapTitle?.resume();
 }
 
 export function render(ctx) {
@@ -310,4 +335,5 @@ export function render(ctx) {
   renderColors(ctx);
   renderActions(state);
   renderSettings(state);
+  renderMap(state);
 }

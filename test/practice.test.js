@@ -9,7 +9,7 @@ import { getMission } from '../shared/theme.js';
 import { getMissionType } from '../server/missions/index.js';
 import { fakeClock, fakeClient, quietLog, seededRand, answerFor, answerWaitMs } from './_helpers.js';
 
-const START = TIMING.ROLE_REVEAL_COUNTDOWN_MS + TIMING.ROLE_REVEAL_SHOW_MS;
+const START = TIMING.ROLE_REVEAL_COUNTDOWN_MS + TIMING.ROLE_REVEAL_SHOW_MS + TIMING.MAP_INTRO_MS;
 
 function practice() {
   const clock = fakeClock();

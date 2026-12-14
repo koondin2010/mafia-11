@@ -6,7 +6,7 @@ import { Lobby } from '../server/lobby.js';
 import { sweepDead } from '../server/net.js';
 import { fakeClock, fakeClient, quietLog, seededRand, setupRoom } from './_helpers.js';
 
-const START = TIMING.ROLE_REVEAL_COUNTDOWN_MS + TIMING.ROLE_REVEAL_SHOW_MS;
+const START = TIMING.ROLE_REVEAL_COUNTDOWN_MS + TIMING.ROLE_REVEAL_SHOW_MS + TIMING.MAP_INTRO_MS;
 
 /** 끊고 새 연결로 resume — 새 fakeClient(새 연결 id)를 돌려준다 */
 function reconnect(lobby, oldClient) {

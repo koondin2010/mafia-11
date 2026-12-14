@@ -228,7 +228,7 @@ test('게임 → 대기실 복귀: 설정 유지, 준비 초기화', () => {
   lobby.handle(host, { t: 'setSettings', settings: { killCooldown: 45, emergencyCooldown: 60, mafiaWinMode: 'wipeout' } });
   clients.slice(1).forEach((c) => lobby.handle(c, { t: 'setReady', ready: true }));
   lobby.handle(host, { t: 'startGame' });
-  clock.advance(TIMING.ROLE_REVEAL_COUNTDOWN_MS + TIMING.ROLE_REVEAL_SHOW_MS);
+  clock.advance(TIMING.ROLE_REVEAL_COUNTDOWN_MS + TIMING.ROLE_REVEAL_SHOW_MS + TIMING.MAP_INTRO_MS);
   assert.equal(room.phase, PHASE.PLAYING);
 
   // 게임 중에는 방장만 복귀 가능
@@ -249,7 +249,7 @@ test('게임 → 대기실 복귀: 설정 유지, 준비 초기화', () => {
 test('게임 종료 화면에서는 누구나 대기실로 복귀 가능', () => {
   const { lobby, clients, host, room, clock } = setupRoom(Lobby, 4);
   lobby.handle(host, { t: 'startGame' });
-  clock.advance(10_000);
+  clock.advance(12_000);
   lobby.handle(host, { t: 'debug', action: 'winMafia' });
   assert.equal(room.phase, PHASE.GAME_OVER);
   lobby.handle(clients[3], { t: 'backToLobby' });

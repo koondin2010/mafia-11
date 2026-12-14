@@ -11,7 +11,7 @@ import { applyInput } from '../server/systems/movement.js';
 import { fakeClock, quietLog, seededRand, setupRoom, answerFor, answerWaitMs } from './_helpers.js';
 
 const TS = WORLD.TILE;
-const START = TIMING.ROLE_REVEAL_COUNTDOWN_MS + TIMING.ROLE_REVEAL_SHOW_MS;
+const START = TIMING.ROLE_REVEAL_COUNTDOWN_MS + TIMING.ROLE_REVEAL_SHOW_MS + TIMING.MAP_INTRO_MS;
 
 function playing({ n = 6, settings = {}, roles } = {}) {
   const clock = fakeClock(0);
