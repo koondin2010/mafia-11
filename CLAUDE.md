@@ -142,7 +142,7 @@ mafia-11/
 │     ├─ practice.js    체험 모드 HUD: [체험] [직업](목록 → practiceRole) [봇 리셋] [나가기]
 │     ├─ music.js       배경 음악(WebAudio 실시간 연주) setMusic({active, mode})
 │     ├─ mapIntro.js    맵별 게임 시작 연출(장면 + 맵 이름 로고 → 페이드아웃) playMapIntro/endMapIntro
-│     ├─ render/        logo.js(MAFIA 11 철판 글자 로고), mapTitles.js(맵 이름 로고 SPACE·SOUL·MINDS), mapScenes.js(대기실·시작 연출 맵 장면), mapFx.js(인게임 맵별 움직이는 요소), mapLooks.js(맵별 바깥·벽·바닥·고유 소품·스테이션 그림), mapDecor.js(벽 생활 소품·바닥 소품·테이블 위 잡동사니·방 이름 자리), character.js, playerRender.js, mapRender.js(청크), camera.js, fog.js, minimap.js, stars.js, palette.js, ventAnim.js(벤트 뚜껑·웅크리기)
+│     ├─ render/        logo.js(MAFIA 11 철판 글자 로고), mapTitles.js(맵 이름 로고 SPACE·TIMES·MINDS), mapScenes.js(대기실·시작 연출 맵 장면), mapFx.js(인게임 맵별 움직이는 요소), mapLooks.js(맵별 바깥·벽·바닥·고유 소품·스테이션 그림), mapDecor.js(벽 생활 소품·바닥 소품·테이블 위 잡동사니·방 이름 자리), character.js, playerRender.js, mapRender.js(청크), camera.js, fog.js, minimap.js, stars.js, palette.js, ventAnim.js(벤트 뚜껑·웅크리기)
 │     └─ screens/       title.js, room.js, roleReveal.js, game.js, meeting.js(게임 화면 위 회의 오버레이), victory.js(결과: 승리한 사람 줄 세우기 + 도전과제)
 ├─ shared/              서버·클라 공용 ES 모듈
 │  ├─ constants.js      메시지 타입, 페이즈·전환표, 설정 스키마(기본/최소/최대), 색상, 에러 코드, 제한값, WORLD(타일·속도·틱)
@@ -348,7 +348,7 @@ PLAYING ──report / emergency──▶ MEETING_DISCUSS ──discussTime(0이
 - **긴급 버튼 잠금**: 위기(정전·산소)가 진행 중이면 긴급 버튼 불가(`crisisBlocksEmergency` = 위기 있음, 문 닫기는 해당 없음, 시체 신고는 가능). 클라는 HUD 칩 "긴급 회의 잠김"(`.is-locked`, `--alarm`) — "가능"을 띄우지 않음, 버튼 앞 안내 "긴급 회의 · 사보타주 중", 버튼 위에 유리 상자(`sabotageUi.drawEmergencyGlass`, 매 프레임, 3/4 시점 윗면·정면·뒷모서리·반사광).
 - **산소 경보음**: 제한 시간 위기 중 2초마다 `crisisSiren`("빰 빰" — 220Hz 톱니 + 110Hz 사각·사인, 0.27초 두 번, 끝이 살짝 처짐). 첫 경보는 시작 알림 0.7초 뒤. `sabotageUi.updateCrisisHud`가 낸다.
 - **속도·시야**: `BASE_SPEED_TILES` 4.2 → 3.7. `visionCrew`/`visionMafia`는 `float`(0.5 단위) 5.5/6.5.
-- **패치 내역 창**: 새 소식은 열 때 설정 창 내용으로 높이를 재서 고정(`openSheet(..., {heightOf})`, `offsetHeight`라 강제 회전과 무관) → 안쪽 목록만 스크롤. 줄 높이 38px. 작은 패치는 묶어서 한 버전으로, **표시 버전은 빈 번호 없이 이어서** 붙인다(문서의 단계 번호와 다름): 10.2 = 10.2~10.3 · 10.3 = 10.4~10.5 · 10.4 = 10.6~10.7 · 10.5 = 10.8 · 10.6 = 10.9 · 10.7 = 10.10. 10.8 = 10.11 · 10.9 = 10.12. 다음 배포는 표시 10.10부터.
+- **패치 내역 창**: 새 소식은 열 때 설정 창 내용으로 높이를 재서 고정(`openSheet(..., {heightOf})`, `offsetHeight`라 강제 회전과 무관) → 안쪽 목록만 스크롤. 줄 높이 38px. 작은 패치는 묶어서 한 버전으로, **표시 버전은 빈 번호 없이 이어서** 붙인다(문서의 단계 번호와 다름): 10.2 = 10.2~10.3 · 10.3 = 10.4~10.5 · 10.4 = 10.6~10.7 · 10.5 = 10.8 · 10.6 = 10.9 · 10.7 = 10.10. 10.8 = 10.11 · 10.9 = 10.12 · 10.10 = 온실 로고 TIMES. 다음 배포는 표시 10.11부터.
 
 ### 10.11 — 새 맵: 외계 온실 · 사막 기지 (표시 버전 10.8)
 - **맵 고르기**: 방 설정 `map`(enum `ship`|`greenhouse`|`desert`, 대기실 설정 "진행" 탭 첫 줄). 체험 모드는 첫 화면 "혼자 체험하기" 옆 맵 칩(`createPractice{map}`, localStorage `mafia11.practiceMap`). 맵마다 장소·미션·위기(사보타주)·`minOutdoor`가 `shared/theme*.js`·`SABOTAGE.CRISES[*].mapId`로 갈린다. 장소·미션 id는 맵 사이에서도 겹치지 않는다(`gh_`·`ds_`).
@@ -362,7 +362,7 @@ PLAYING ──report / emergency──▶ MEETING_DISCUSS ──discussTime(0이
 
 ### 10.12 — 맵 아이덴티티 · 맵 이름 로고 · 시작 연출 (표시 10.9)
 - **구조**: 방 속성 `shape: 'round'`(buildMap `outsideRound` — 초타원 지수 2.3)면 둥근 방. 온실 14곳 전부 둥근 돔 + 굽은 흙길(복도를 둘로 꺾음), 사막 실내 6곳은 `cut: 0` 각진 흙벽돌(관제 센터만 cut 3). 직렬화 맵 `rooms[].shape`, 클라 `mapRender.roomPath`(외곽선·미니맵 공용). 허브 바닥은 맵마다(온실 꽃잎 디딤돌 + 분수, 사막 8방위 나침반, 우주선 동심원).
-- **맵 이름 로고**(`render/mapTitles.js`, 글꼴 없이 도형): 우주선 **SPACE**(각진 철판·궤도 고리·위성·항법등), 온실 **SOUL**(덩굴 줄기·잎·이슬·꽃), 사막 **MINDS**(사암 슬랩 세리프·지층·균열·모래 둔덕). `drawMapTitle(g, id, cx, cy, capH, {reveal, t})` · `mountMapTitle(canvas)`(대기실). 색 `--ttl-space-*`/`--ttl-soul-*`/`--ttl-minds-*`.
+- **맵 이름 로고**(`render/mapTitles.js`, 글꼴 없이 도형): 우주선 **SPACE**(각진 철판·궤도 고리·위성·항법등), 온실 **TIMES**(덩굴 줄기·잎·이슬·I 머리의 꽃 — 표시 10.10에서 SOUL → TIMES), 사막 **MINDS**(사암 슬랩 세리프·지층·균열·모래 둔덕). `drawMapTitle(g, id, cx, cy, capH, {reveal, t})` · `mountMapTitle(canvas)`(대기실). 색 `--ttl-space-*`/`--ttl-soul-*`/`--ttl-minds-*`.
 - **대기실**: 오른쪽 위 "맵" 칸에 로고 + 한국어 이름, 배경(`stars.js` room 모드 → `render/mapScenes.js drawMapScene`)이 맵 장면으로 0.7초 교차 페이드 — 우주선(별·행성·가끔 지나가는 배) / 온실(달 두 개·유리 돔·흔들리는 외계 식물·포자) / 사막(띠 태양·모래 언덕 셋·레이더 도는 기지·모래 바람). 설정에서 맵을 바꾸면 `mapShip/mapGreenhouse/mapDesert` 소리. 색 `--scene-*`.
 - **시작 연출**(`client/js/mapIntro.js`, `#map-intro` 캔버스): ROLE_REVEAL = 카운트다운 + 직업 공개(`ROLE_REVEAL_SHOW_MS` 3400) + **`MAP_INTRO_MS` 3800**(서버 타이머·`phaseChange.introMs`). 직업 공개가 끝나면 맵 장면(우주선 워프 → 배 도착 / 씨앗 → 새싹 → 꽃 / 해 뜨는 사막) 위에 로고 글자가 하나씩, 그다음 한국어 이름 → PLAYING에서 0.7초 페이드아웃. 소리 `introShip/introGreenhouse/introDesert`(글자 시각 `letters`에 맞춤). reduced-motion이면 정지 화면. 체험 직업 바꾸기·봇 리셋에는 없음.
 - **인게임 움직이는 요소**(`render/mapFx.js drawMapFx`, 매 프레임·화면 안만, 시체·플레이어 아래 → 안개가 덮음): 우주선 원자로 맥동·엔진 불빛·콘솔 표시등 / 온실 분수·연못 물결·팬 회전·반딧불 포자 / 사막 발전기 연기·레이더 고리·태양광 반짝임·펌프잭·모래 바람 줄·모래 회오리. 저사양은 입자 줄임, reduced-motion은 정지. 깜빡임 1Hz 이하.
@@ -514,7 +514,7 @@ citizen: { filler: 'citizen', special: [{ roleId: 'police', minPlayers: 6 }] },
 - [x] **10.9 — 화면 확대·1회용 능력·효과음·패치 내역**: 카메라 18 → 13타일·시야 6/7, 1회용 능력은 다 쓰면 쿨타임 없이 비활성, 군기 호루라기(본인만)·총소리 탕, 체험 결과 [로비로 가기], 새 소식을 버전별 펼치는 패치 내역으로
 - [x] **10.10 — 위기 중 긴급 잠금·산소 경보음·속도·시야**: 정전·산소 중 긴급 버튼 잠금(유리 상자·"잠김" 칩), 산소 위기 2초마다 "빰 빰" 경보, 이동 속도 4.2 → 3.7, 시야 5.5/6.5, 패치 내역 창 높이 = 설정 창·작은 버전 묶음
 - [x] **10.11 — 새 맵 두 개**(표시 10.8): 외계 온실·사막 기지(바깥 = 산소통 시간 제한, 바깥 미션 최소 2개), 맵별 미니게임 12종·위기 4종(조명 차단·포자 폭발·기지 정전·모래폭풍), 맵별 그림(바깥·벽·바닥·고유 소품), 대기실·체험 맵 선택, 산소통 HUD, 맵별 방 잡음
-- [x] **10.12 — 맵 아이덴티티**(표시 10.9): 온실 둥근 돔 방·굽은 길, 사막 각진 흙벽돌, 허브 맵별, 맵 이름 로고 SPACE·SOUL·MINDS, 대기실 배경·로고가 맵에 따라 바뀜, 맵별 시작 연출·소리(직업 공개 뒤 3.8초), 인게임 맵별 움직이는 요소
+- [x] **10.12 — 맵 아이덴티티**(표시 10.9): 온실 둥근 돔 방·굽은 길, 사막 각진 흙벽돌, 허브 맵별, 맵 이름 로고 SPACE·TIMES·MINDS, 대기실 배경·로고가 맵에 따라 바뀜, 맵별 시작 연출·소리(직업 공개 뒤 3.8초), 인게임 맵별 움직이는 요소
 - [x] **8.1 — 아옵 판정·능력 버튼**: 배 속 사람을 소화 전까지 산 사람으로 집계(마피아는 소화시키거나 아옵을 잡고 나온 사람까지), 능력 버튼 = KILL 글자 / 권총·금색 권총 + 작은 KILL / 아이콘, 횟수 xN, 스파이 킬 이름 골드건, 휘슬 화살 다시 그림·팝업 문구 줄임
 
 ### 문서

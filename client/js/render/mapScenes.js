@@ -159,7 +159,7 @@ function sceneGreenhouse(g, C, w, h, t, o) {
     if (o.intro < 0.62) { g.fillStyle = C.sceneGhBulb; g.beginPath(); g.ellipse(sx, h * 0.25 + (ground - h * 0.25) * fall * fall, 4, 5, 0, 0, Math.PI * 2); g.fill(); }
     const grow = ease((o.intro - 0.6) / 1.1);
     if (grow > 0) {
-      const hg = grow * h * 0.38, sway = Math.sin(t * 1.1) * 6;
+      const hg = grow * h * 0.33, sway = Math.sin(t * 1.1) * 6;
       g.strokeStyle = C.ttlSoulLo; g.lineWidth = Math.max(4, u * 0.012); g.lineCap = 'round';
       g.beginPath(); g.moveTo(sx, ground); g.bezierCurveTo(sx + 30, ground - hg * 0.4, sx - 30, ground - hg * 0.7, sx + sway, ground - hg); g.stroke();
       g.lineCap = 'butt';

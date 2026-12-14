@@ -1,14 +1,14 @@
 // 맵 이름 로고 — 게임 로고(logo.js)처럼 글꼴 없이 직접 설계한 글자 도형을 Canvas로 그린다(에셋 없음).
 //   SPACE (우주선)    : 넓은 각진 강철 글자 · 스텐실 이음새 · 청록 테두리선 · 글자를 감싸고 도는 궤도 고리(뒤 반은 글자 뒤, 앞 반은 앞)
 //                       + 위성 점 · 좌우 항법등(빨강/초록) · 왼쪽 속도선
-//   SOUL  (외계 온실) : 굵은 줄기로 그린 둥근 글자 · 잎맥 · 끝에서 돋은 잎 · L 머리의 꽃 · 이슬 · 떠도는 포자
+//   TIMES (외계 온실) : 굵은 줄기로 그린 둥근 글자 · 잎맥 · 끝에서 돋은 잎 · I 머리의 꽃 · 이슬 · 떠도는 포자
 //   MINDS (사막 기지) : 무거운 슬래브 세리프 사암 글자 · 지층 줄 · 금 · 발치에 쌓인 모래 둔덕
 // 단위: 글자 높이 10. drawMapTitle(g, mapId, cx, cy, capH, { reveal(i) → 0..1, t(초) }) — (cx, cy) = 글자 묶음 가운데.
-// 등장 방식도 맵마다 다르다: SPACE = 오른쪽에서 미끄러져 들어옴 · SOUL = 아래에서 자라남 · MINDS = 모래 속에서 솟아오름.
+// 등장 방식도 맵마다 다르다: SPACE = 오른쪽에서 미끄러져 들어옴 · TIMES = 아래에서 자라남 · MINDS = 모래 속에서 솟아오름.
 // 색은 전부 토큰(--ttl-*, --logo-outline).
 import { colors } from './palette.js';
 
-const TEXT = { ship: 'SPACE', greenhouse: 'SOUL', desert: 'MINDS' };
+const TEXT = { ship: 'SPACE', greenhouse: 'TIMES', desert: 'MINDS' };
 export const mapTitleText = (id) => TEXT[id] ?? TEXT.ship;
 const kindOf = (id) => (TEXT[id] ? id : 'ship');
 
@@ -28,22 +28,24 @@ const MINDS_G = {
     holes: [[[3, 2.2], [5.4, 2.2], [6.6, 3.4], [6.8, 5], [6.6, 6.6], [5.4, 7.8], [3, 7.8]]] },
   S: { w: 8.6, outer: [[1.6, 0], [8.4, 0], [8.4, 3], [6.8, 3], [6.6, 2.1], [3, 2.1], [2.6, 2.6], [3, 3.2], [7.4, 4.2], [8.6, 5.4], [8.6, 8.4], [7, 10], [0.2, 10], [0.2, 7], [1.8, 7], [2, 7.9], [5.8, 7.9], [6.2, 7.3], [5.8, 6.8], [1.4, 5.8], [0.2, 4.6], [0.2, 1.4]] },
 };
-// SOUL: 줄기 중심선(굵은 둥근 선으로 그림) + 잎 자리 [x, y, 각도, 크기]
-const SOUL_G = {
+// TIMES: 줄기 중심선(굵은 둥근 선으로 그림) + 잎 자리 [x, y, 각도, 크기] · dew 이슬 · bloom 꽃(I 머리)
+const TIMES_G = {
+  T: { w: 8.4, path: (p) => { p.moveTo(0.9, 1.9); p.bezierCurveTo(2.6, 0.7, 5.8, 0.7, 7.5, 1.9); p.moveTo(4.2, 1.3); p.lineTo(4.2, 7.2); p.bezierCurveTo(4.2, 9.2, 5.7, 9.3, 6.1, 8.0); },
+    leaves: [[0.9, 1.9, Math.PI + 0.5, 1.8], [7.5, 1.9, -0.5, 1.8]], dew: [[4.2, 5.2]] },
+  I: { w: 4.0, path: (p) => { p.moveTo(2.1, 2.7); p.lineTo(2.1, 8.85); },
+    leaves: [[2.1, 6.0, 0.5, 1.5]], dew: [], bloom: [2.1, 0.5] },
+  M: { w: 10, path: (p) => { p.moveTo(1.2, 8.85); p.lineTo(1.2, 2.9); p.bezierCurveTo(1.2, 0.6, 4.9, 0.6, 5, 3.7); p.bezierCurveTo(5.1, 0.6, 8.8, 0.6, 8.8, 2.9); p.lineTo(8.8, 8.85); },
+    leaves: [[1.2, 6.4, Math.PI + 0.45, 1.5], [8.8, 8.85, -0.35, 1.7]], dew: [[3.1, 1.35], [6.9, 1.35]] },
+  E: { w: 7.8, path: (p) => { p.moveTo(6.9, 1.15); p.lineTo(2.6, 1.15); p.bezierCurveTo(1.2, 1.15, 1.2, 1.15, 1.2, 2.6); p.lineTo(1.2, 7.4); p.bezierCurveTo(1.2, 8.85, 1.2, 8.85, 2.6, 8.85); p.lineTo(6.9, 8.85); p.moveTo(1.2, 5); p.lineTo(5.4, 5); },
+    leaves: [[6.9, 1.15, -0.6, 1.9], [5.4, 5, 0.3, 1.5]], dew: [[4.2, 8.85]] },
   S: { w: 8.4, path: (p) => { p.moveTo(7.1, 2.4); p.bezierCurveTo(6, 1.0, 1.4, 0.9, 1.3, 3.1); p.bezierCurveTo(1.2, 5.2, 7.2, 4.7, 7.2, 6.9); p.bezierCurveTo(7.2, 9.2, 2.2, 9.3, 1.2, 7.6); },
     leaves: [[7.1, 2.4, -0.7, 2.3], [1.2, 7.6, 2.5, 1.6]], dew: [[4.4, 4.9]] },
-  O: { w: 8.6, path: (p) => { p.moveTo(7.45, 5); p.ellipse(4.3, 5, 3.15, 3.85, 0, 0, Math.PI * 2); },
-    leaves: [[4.3 + 3.15 * Math.cos(-0.75), 5 + 3.85 * Math.sin(-0.75), -0.75, 1.9]], dew: [[1.4, 6.2]], seed: [4.3, 5] },
-  U: { w: 8.4, path: (p) => { p.moveTo(1.2, 1.15); p.lineTo(1.2, 5.6); p.bezierCurveTo(1.2, 9.6, 7.2, 9.6, 7.2, 5.6); p.lineTo(7.2, 1.15); },
-    leaves: [[7.2, 1.15, -1.1, 2.1], [1.2, 3.2, Math.PI + 0.5, 1.4]], dew: [[5.6, 8.1]] },
-  L: { w: 8.8, path: (p) => { p.moveTo(1.2, 1.15); p.lineTo(1.2, 8.85); p.lineTo(5.4, 8.85); p.bezierCurveTo(7.4, 8.85, 7.6, 6.4, 6.0, 6.5); },
-    leaves: [[1.2, 5.2, 0.4, 1.5]], dew: [[3.6, 8.85]], bloom: [1.2, 0.2] },
 };
-const SOUL_STROKE = 2.3;
+const TIMES_STROKE = 2.3;
 
 const GAP = { ship: 1.3, greenhouse: 0.7, desert: 0.9 };
 const DEPTH = { ship: { x: 0.55, y: 1.0 }, greenhouse: { x: 0.35, y: 0.9 }, desert: { x: 0.5, y: 1.35 } };
-const GLYPHS = { ship: SPACE_G, greenhouse: SOUL_G, desert: MINDS_G };
+const GLYPHS = { ship: SPACE_G, greenhouse: TIMES_G, desert: MINDS_G };
 
 const LAYOUTS = {};
 function layoutOf(kind) {
@@ -145,7 +147,7 @@ function drawSpace(g, ox, oy, k, C, reveal, t) {
   g.globalAlpha = 1;
 }
 
-/* ───── SOUL ───── */
+/* ───── TIMES (온실) ───── */
 function stemPath(g, gl, ox, oy, k) {
   g.beginPath();
   const p = { moveTo: (x, y) => g.moveTo(ox + x * k, oy + y * k), lineTo: (x, y) => g.lineTo(ox + x * k, oy + y * k),
@@ -187,13 +189,13 @@ function drawSoul(g, ox, oy, k, C, reveal, t) {
     g.beginPath(); g.rect(lx - 3 * k, ly + 11.5 * k - grow * 15 * k, (a.g.w + 6) * k, grow * 15 * k + k); g.clip();
     // 테두리 + 두께(뒤에서 앞으로 같은 줄기를 겹쳐 그림)
     const steps = Math.max(2, Math.ceil(Math.hypot(dx, dy)));
-    g.strokeStyle = C.logoOutline; g.lineWidth = (SOUL_STROKE + 0.85) * k;
+    g.strokeStyle = C.logoOutline; g.lineWidth = (TIMES_STROKE + 0.85) * k;
     stemPath(g, a.g, lx + dx, ly + dy, k); g.stroke(); stemPath(g, a.g, lx, ly, k); g.stroke();
-    g.strokeStyle = C.ttlSoulSide; g.lineWidth = SOUL_STROKE * k;
+    g.strokeStyle = C.ttlSoulSide; g.lineWidth = TIMES_STROKE * k;
     for (let s = steps; s >= 1; s--) { stemPath(g, a.g, lx + (dx * s) / steps, ly + (dy * s) / steps, k); g.stroke(); }
     const grad = g.createLinearGradient(0, ly, 0, ly + 10 * k);
     grad.addColorStop(0, C.ttlSoulHi); grad.addColorStop(0.45, C.ttlSoul); grad.addColorStop(1, C.ttlSoulLo);
-    g.strokeStyle = grad; g.lineWidth = SOUL_STROKE * k; stemPath(g, a.g, lx, ly, k); g.stroke();
+    g.strokeStyle = grad; g.lineWidth = TIMES_STROKE * k; stemPath(g, a.g, lx, ly, k); g.stroke();
     // 잎맥(가운데 밝은 줄) + 윗쪽 광택 줄
     g.strokeStyle = C.ttlSoulVein; g.lineWidth = 0.32 * k; stemPath(g, a.g, lx - 0.25 * k, ly - 0.3 * k, k); g.stroke();
     g.restore();
@@ -212,7 +214,7 @@ function drawSoul(g, ox, oy, k, C, reveal, t) {
         g.fillStyle = C.ttlSoulBloomCore; g.beginPath(); g.ellipse(lx + x * k, sy, 0.7 * k, 1 * k, 0, 0, Math.PI * 2); g.fill();
         g.fillStyle = C.ttlSoulLeafDark; g.beginPath(); g.ellipse(lx + (x + 0.15) * k, sy + 0.2 * k, 0.32 * k, 0.6 * k, 0, 0, Math.PI * 2); g.fill();
       }
-      if (a.g.bloom) { // L 머리의 꽃: 다섯 꽃잎이 벌어짐
+      if (a.g.bloom) { // I 머리의 꽃: 다섯 꽃잎이 벌어짐
         const [x, y] = a.g.bloom, fx = lx + x * k, fy = ly + y * k, open = ease(bud);
         for (let i = 0; i < 5; i++) {
           const an = (i / 5) * Math.PI * 2 - Math.PI / 2 + t * 0.15;

@@ -329,7 +329,7 @@ const SOUNDS = {
     tone(a, { f0: 900, f1: 1500, dur: 0.07, type: 'sine', v: 0.12, at: 0.55 }); // 씨앗이 떨어지는 물방울 소리
     [262, 330, 392].forEach((f) => tone(a, { f0: f, dur: 2.8, type: 'sine', v: 0.055, at: 0.6, attack: 1.0 })); // 차오르는 화음
     noise(a, { dur: 0.9, v: 0.04, freq: 300, sweep: 900, q: 1, type: 'lowpass', at: 0.7 }); // 싹이 자라는 사각임
-    (o?.letters ?? []).forEach((at, i) => { const f = [523, 659, 784, 1047][i % 4]; tone(a, { f0: f, dur: 0.5, type: 'sine', v: 0.09, at, attack: 0.01 }); tone(a, { f0: f * 2, dur: 0.25, type: 'triangle', v: 0.025, at }); });
+    (o?.letters ?? []).forEach((at, i) => { const f = [523, 659, 784, 880, 1047][i % 5]; tone(a, { f0: f, dur: 0.5, type: 'sine', v: 0.09, at, attack: 0.01 }); tone(a, { f0: f * 2, dur: 0.25, type: 'triangle', v: 0.025, at }); });
     [0, 0.11, 0.22].forEach((d) => tone(a, { f0: 2200, f1: 3100, dur: 0.08, type: 'sine', v: 0.05, at: 2.6 + d })); // 외계 새
   },
   introDesert: (a, o) => {
