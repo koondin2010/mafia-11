@@ -881,7 +881,7 @@ export async function enter() {
   input.setEnabled(true);
   let map;
   try {
-    map = await loadMap(DEFAULT_MAP_ID);
+    map = await loadMap(ctx.state.settings?.map ?? DEFAULT_MAP_ID);
   } catch {
     ctx.toast('맵을 불러오지 못했어요. 새로고침해 주세요');
     return;

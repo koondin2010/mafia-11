@@ -1,5 +1,6 @@
 // 테스트 공용 도우미 (파일명이 *.test.js가 아니라서 테스트로 실행되지 않음)
 import { needleAt } from '../shared/needle.js';
+import { solveNewPuzzle } from '../tools/minigameSolve.js';
 
 /** 가짜 시계: now/setTimeout/clearTimeout + advance(ms) */
 export function fakeClock(start = 1_000_000) {
@@ -99,6 +100,8 @@ export function answerFor(type, pz) {
     }
     return { taps };
   }
+  const n = solveNewPuzzle(type, pz);
+  if (n) return n.answer;
   throw new Error(type);
 }
 /** 그 답을 보내기 전 최소로 기다려야 하는 시간(ms) — 바늘 맞추기는 마지막 탭 시각 이후 */

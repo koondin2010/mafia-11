@@ -6,7 +6,7 @@
 // 메시지의 "모양"은 net.js가 이미 검증했고, 여기서는 값의 범위·권한·페이즈를 검증한다.
 import { randomInt, randomBytes } from 'node:crypto';
 import {
-  C2S, S2C, PHASE, ERR, ERR_MSG, LIMITS, COLOR_IDS, DEFAULT_SETTINGS, MEETING_CAUSE, DEBUG_ACTION, TIMING, RESUME_FAIL_MSG, DEFAULT_MAP_ID,
+  C2S, S2C, PHASE, ERR, ERR_MSG, LIMITS, COLOR_IDS, DEFAULT_SETTINGS, MEETING_CAUSE, DEBUG_ACTION, TIMING, RESUME_FAIL_MSG,
 } from '../shared/constants.js';
 import { publicList } from './systems/missions.js';
 import { sanitizeSettings } from './settings.js';
@@ -17,7 +17,8 @@ import { WIN_REASON_LABEL } from './systems/winCheck.js';
 import { discussSkipNeeded } from './systems/meeting.js';
 import { markVisibleTo } from './systems/marks.js';
 import { loverInfoFor } from './systems/lovers.js';
-import { getMap } from './map/index.js';
+import { getMap, mapIdOf } from './map/index.js';
+import { MAP_IDS } from '../shared/theme.js';
 import { makeGrid } from '../shared/physics.js';
 import { makePractice, practiceBotCount, practiceStartRole, changePracticeRole, resetPracticeBots, practiceSettings, PRACTICE_BOT_NAMES } from './practice.js';
 
@@ -509,11 +510,11 @@ export class Lobby {
     const room = new Room(this.generateCode());
     room.practice = true;
     room.locked = true;
-    room.settings = practiceSettings(room.settings);
+    room.settings = practiceSettings(room.settings, typeof msg.map === 'string' && MAP_IDS.includes(msg.map) ? msg.map : undefined);
     room.lastActive = this.now();
     this.rooms.set(room.code, room);
     this.addPlayer(room, client, name, msg.token, msg.account, { quiet: true });
-    const map = getMap(DEFAULT_MAP_ID);
+    const map = getMap(mapIdOf(room.settings));
     const n = practiceBotCount(map, makeGrid(map));
     for (let i = 0; i < n; i++) {
       const id = `bot-${room.code}-${i + 1}`;

@@ -47,7 +47,7 @@ export function stepMovement(game, dt, now = 0) {
       const inp = q.shift();
       p.moveBudget -= INPUT_STEP;
       const bx = p.x, by = p.y;
-      stepPlayer(grid, p, inp.dx, inp.dy, INPUT_STEP, game.settings.moveSpeed, !p.alive);
+      stepPlayer(grid, p, inp.dx, inp.dy, INPUT_STEP, game.settings.moveSpeed * (p.speedMul ?? 1), !p.alive);
       if (Math.hypot(p.x - bx, p.y - by) > 0.05) p.lastMovedAt = now;
       if (inp.dx < -0.01) p.facing = -1;
       else if (inp.dx > 0.01) p.facing = 1;

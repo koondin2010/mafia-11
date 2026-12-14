@@ -13,9 +13,9 @@ import { randomInt } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { performance } from 'node:perf_hooks';
 import { metrics } from './log.js';
-import { PHASE, PHASE_TRANSITIONS, TIMING, MEETING_CAUSE, WORLD, DEFAULT_MAP_ID, S2C, SHOT, SABOTAGE } from '../shared/constants.js';
+import { PHASE, PHASE_TRANSITIONS, TIMING, MEETING_CAUSE, WORLD, S2C, SHOT, SABOTAGE } from '../shared/constants.js';
 import { makeGrid } from '../shared/physics.js';
-import { getMap } from './map/index.js';
+import { getMap, mapIdOf } from './map/index.js';
 import { applyInput, stepMovement, placeAtSpawns, initMovementState } from './systems/movement.js';
 import { canSee, visionRadiusTiles } from './systems/vision.js';
 import { PhaseTimer } from './phaseTimer.js';
@@ -23,7 +23,8 @@ import { assignRoles, getRole, callRoleHook } from './roles/index.js';
 import { initEmergency, onMeetingEnded, canCallEmergency, canReportBody, emergencyRemainingMs } from './emergency.js';
 import { checkWin, countAliveByCamp, countTotalByCamp } from './systems/winCheck.js';
 import { initAbilityCooldowns, useAbility, cooldownRemaining, resetAbilityCooldowns, usesLeft, pauseCooldowns, resumeCooldowns, unlockAbility } from './systems/abilities.js';
-import { initSabotage, tickSabotage, cancelSabotageForMeeting, afterMeetingSabotage, sabotageSnapshot, requestSabotage, blackoutVisionMul } from './systems/sabotage.js';
+import { initSabotage, tickSabotage, cancelSabotageForMeeting, afterMeetingSabotage, sabotageSnapshot, requestSabotage, visionMulOf } from './systems/sabotage.js';
+import { initAir, tickAir, airVisionMul, airSnapshot, speedMulOf } from './systems/air.js';
 import { clearMarks, markVisibleTo, isMuted } from './systems/marks.js';
 import { performKill, clearBodies, killPlayer } from './systems/kill.js';
 import { swallow, tickBelly, releaseBelly, digestAll, bellyGroup, isActive } from './systems/belly.js';
@@ -59,7 +60,7 @@ export class Game extends EventEmitter {
     this.timer = new PhaseTimer(clock);
     this.timer.onError = (e) => this.fail(e, 'timer');
     this.tickErrors = 0; // 연속 틱 오류 수 — 계속 터지면 방을 정리한다
-    this.map = map ?? getMap(DEFAULT_MAP_ID);
+    this.map = map ?? getMap(mapIdOf(settings));
     this.grid = makeGrid(this.map);
     this.tickNo = 0;
     this.tickHandle = null;
@@ -232,6 +233,7 @@ export class Game extends EventEmitter {
       this.shotFx = [];
       this.round += 1;
       placeAtSpawns(this); // 라운드 시작마다 허브 긴급 버튼 둘레에 원형 배치
+      initAir(this); // 산소통은 라운드마다 가득(사막 기지)
       this.practice?.place(this); // 체험 모드: 봇은 제자리, 나는 반대편 봇과 마주 보게
       this.callHookAll('onRoundStart', { round: this.round });
       this.startTicker();
@@ -443,6 +445,11 @@ export class Game extends EventEmitter {
     return isMuted(this, playerId);
   }
 
+  /** 빈 산소통 시야 배율 (systems/air.js — sabotage.visionMulOf가 쓴다) */
+  airVisionMul(p) {
+    return airVisionMul(this, p);
+  }
+
   kill(killer, victim, ability) {
     return performKill(this, killer, victim, ability);
   }
@@ -512,7 +519,9 @@ export class Game extends EventEmitter {
     const now = this.now();
     const dt = Math.min(WORLD.MAX_DT, Math.max(0, (now - this.lastTickAt) / 1000));
     this.lastTickAt = now;
+    for (const p of this.players.values()) p.speedMul = speedMulOf(this, p); // 포자·빈 산소통 (클라 예측도 self.speedMul)
     stepMovement(this, dt, now);
+    tickAir(this, dt);
     tickBelly(this); // 배 속 사람은 삼킨 사람을 따라간다
     tickMissionSessions(this, now);
     tickSabotage(this, now);
@@ -541,7 +550,7 @@ export class Game extends EventEmitter {
     const eye = viewer.eatenBy ? this.getPlayer(viewer.eatenBy) ?? viewer : viewer;
     const role = this.getRoleOf(eye);
     const baseRadius = role ? visionRadiusTiles(role, this.settings) : 0;
-    const dim = blackoutVisionMul(this, eye); // 정전: 시민 시야만 줄어든다
+    const dim = visionMulOf(this, eye); // 시야 위기(시민만) × 빈 산소통(바깥)
     const radius = dim < 1 ? Math.max(SABOTAGE.BLACKOUT_MIN_TILES, baseRadius * dim) : baseRadius;
     const others = [];
     for (const p of this.players.values()) {
@@ -595,6 +604,7 @@ export class Game extends EventEmitter {
         ...(viewer.eatenBy ? { eatenBy: viewer.eatenBy, visionTiles: baseRadius } : {}),
         ...(this.bellySizeOf(viewer.id) ? { belly: this.bellySizeOf(viewer.id) } : {}), // 삼킨 사람에게만: 배 속 인원 // 배 속 — 클라는 나를 그리지 않고 삼킨 사람을 따라간다
         ...(viewer.unlocked ? { unlocked: Object.keys(viewer.unlocked) } : {}),
+        ...airSnapshot(this, viewer),
       },
       others,
       bodies,

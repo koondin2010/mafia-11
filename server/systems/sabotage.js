@@ -11,6 +11,7 @@
 //     닫히는 순간 문 타일에 걸친 사람은 가장 가까운 빈 칸으로 밀어낸다. 유령은 원래 벽을 통과한다.
 //   스냅샷: 모두에게 { sabotage: {kind, leftMs?} | 없음, doorsClosed: [doorId] }, 시야가 줄어든 사람에게 { blackout: 배율 }, canSabotage 직업에게만 { sabotageReadyMs, doorReadyMs{doorId} }.
 import { PHASE, SABOTAGE, WORLD } from '../../shared/constants.js';
+import { isOutdoorTile } from '../map/buildMap.js';
 
 export function initSabotage(game, now = game.now()) {
   const doorReady = now + SABOTAGE.DOOR_INITIAL_MS / game.timeScale;
@@ -101,7 +102,7 @@ export function requestSabotage(game, playerId, { kind, doorId } = {}) {
     return { ok: true };
   }
   const def = SABOTAGE.CRISES[kind];
-  if (!def) return { ok: false, reason: 'badRoom' };
+  if (!def || !(game.map.crises ?? []).includes(kind)) return { ok: false, reason: 'badRoom' }; // 이 맵의 위기만
   if (s.crisis || s.suspended) return { ok: false, reason: 'active' };
   if (now < s.readyAt) return { ok: false, reason: 'cooldown', remainingMs: Math.ceil(s.readyAt - now) };
   s.crisis = newCrisis(game, kind, now);
@@ -154,11 +155,33 @@ export const crisisActive = (game) => !!game.sabotage?.crisis;
 /** 긴급 버튼을 막는가 — 위기(정전·산소)가 진행 중이면 언제나(10.10). 문 닫기는 해당 없음 */
 export const crisisBlocksEmergency = (game) => !!game.sabotage?.crisis;
 
-/** 정전 중 이 사람의 시야 배율(1 = 그대로). 직업 속성 canSabotage(마피아팀)는 영향 없음 · 유령은 시야 제한 자체가 없다 */
+/**
+ * 시야 위기(정전·조명·기지 정전·모래폭풍) 중 이 사람의 시야 배율(1 = 그대로). 직업 속성 canSabotage(마피아팀)는 영향 없음 · 유령은 시야 제한 자체가 없다.
+ * 정의의 zone이 'indoor'면 기지 안(바깥 아닌 칸)에서만, 'outdoor'면 바깥에서만.
+ */
 export function blackoutVisionMul(game, viewer) {
   const c = game.sabotage?.crisis;
-  if (!c || !SABOTAGE.CRISES[c.kind].blackout || !viewer.alive) return 1;
-  return game.getRoleOf(viewer)?.canSabotage ? 1 : SABOTAGE.BLACKOUT_VISION;
+  const def = c && SABOTAGE.CRISES[c.kind];
+  if (!def?.blackout || !viewer.alive) return 1;
+  if (game.getRoleOf(viewer)?.canSabotage) return 1;
+  if (def.zone) {
+    const out = isOutdoorTile(game.map, Math.floor(viewer.x / WORLD.TILE), Math.floor(viewer.y / WORLD.TILE));
+    if ((def.zone === 'outdoor') !== out) return 1;
+  }
+  return def.visionMul ?? SABOTAGE.BLACKOUT_VISION;
+}
+
+/** 위기 slow(포자) 중 이동 속도 배율 — canSabotage는 영향 없음 */
+export function crisisSlowMul(game, p) {
+  const c = game.sabotage?.crisis;
+  const def = c && SABOTAGE.CRISES[c.kind];
+  if (!def?.slow || !p.alive || game.getRoleOf(p)?.canSabotage) return 1;
+  return def.slow;
+}
+
+/** 이 사람의 시야 배율 = 시야 위기 × 빈 산소통(바깥) */
+export function visionMulOf(game, p) {
+  return blackoutVisionMul(game, p) * (game.airVisionMul ? game.airVisionMul(p) : 1);
 }
 
 /** 스냅샷 조각 (수신자별) */
@@ -168,7 +191,8 @@ export function sabotageSnapshot(game, viewer, now = game.now()) {
   const out = {};
   if (s.crisis) out.sabotage = s.crisis.endsAt ? { kind: s.crisis.kind, leftMs: Math.max(0, Math.ceil(s.crisis.endsAt - now)) } : { kind: s.crisis.kind };
   const eye = viewer.eatenBy ? game.getPlayer(viewer.eatenBy) ?? viewer : viewer; // 배 속이면 삼킨 사람의 눈
-  if (blackoutVisionMul(game, eye) < 1) out.blackout = SABOTAGE.BLACKOUT_VISION; // 내 시야가 줄어든 상태(배율)
+  const dim = visionMulOf(game, eye);
+  if (dim < 1) out.blackout = dim; // 내 시야가 줄어든 상태(배율) — 시야 위기 × 빈 산소통
   const closed = [];
   for (const [id, st] of s.doors) if (st.closedUntil) closed.push(id);
   if (closed.length) out.doorsClosed = closed;

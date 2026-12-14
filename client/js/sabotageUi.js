@@ -6,7 +6,7 @@ import { iconSvg } from './icons.js';
 import { sfx } from './sound.js';
 import { withAlpha } from './render/palette.js';
 
-const CRISIS_ICON = { power: 'bolt', oxygen: 'oxygen' };
+const CRISIS_ICON = { power: 'bolt', oxygen: 'oxygen', gh_lights: 'bulb', gh_spores: 'spore', ds_blackout: 'bolt', ds_storm: 'storm' };
 
 /** 남은 ms (스냅샷 사이에도 매끄럽게) */
 export function crisisLeftMs(world, now) {
@@ -166,12 +166,13 @@ export function renderSabotageLayer(world, map, fullMap, now, send) {
   const crisis = world.sabotage;
   const readyMs = Math.max(0, (world.sabotageReadyMs ?? 0) - (now - world.sabotageAt));
   const doorReady = world.doorReadyMs ?? {};
-  const key = `${layer.clientWidth}x${layer.clientHeight}`;
+  const key = `${map.id}:${layer.clientWidth}x${layer.clientHeight}`;
   if (key !== layerKey) {
     layerKey = key;
     layer.classList.toggle('is-compact', layer.clientWidth < 820);
     const btns = [];
-    for (const [kind, def] of Object.entries(SABOTAGE.CRISES)) {
+    for (const kind of map.crises ?? ['power', 'oxygen']) {
+      const def = SABOTAGE.CRISES[kind];
       const r = map.rooms.find((rr) => rr.id === def.roomId);
       if (!r) continue;
       const p = fullMap.toCss(r.x + r.w / 2, btnY(r));

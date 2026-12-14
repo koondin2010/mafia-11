@@ -468,6 +468,15 @@ kbd { font-family: inherit; font-size: 0.9em; font-weight: var(--fw-semi); color
 .mg-cal-dot.is-done { border-color: var(--ok-line); background: var(--ok); }
 .mg-cal.is-miss .mg-gauge { animation: shake 220ms ease-out; }
 
+/* 캔버스 미니게임(외계 온실·사막 기지 — minigames/stage.js) */
+.mg-stage-box { display: flex; align-items: center; justify-content: center; gap: var(--s4); width: 100%; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.mg-stage-main { display: flex; flex-direction: column; align-items: center; gap: var(--s2); width: min(100%, max(300px, calc(var(--u) * 58))); }
+.mg-stage { display: block; width: 100%; max-width: calc(var(--vh1) * 56 * var(--mg-ratio, 1.6)); height: auto; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--bg-0); touch-action: none; cursor: pointer; }
+.mg-stage-hint { margin: 0; text-align: center; }
+.mg-stage-box.is-complete .mg-stage { border-color: var(--ok-line); }
+.mg-stage-box.is-miss .mg-stage { animation: shake 220ms ease-out; }
+@media (max-height: 420px) { .mg-stage { max-width: calc(var(--vh1) * 50 * var(--mg-ratio, 1.6)); } .mg-stage-hint { display: none; } }
+
 /* oxygen — 필터 카트리지 + 압력 펌프 (산소 생성실 전용) */
 .mg-o2 { display: flex; align-items: stretch; gap: var(--s5); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .mg-o2-left, .mg-o2-right { display: flex; flex-direction: column; gap: var(--s3); }

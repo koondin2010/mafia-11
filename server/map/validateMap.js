@@ -2,7 +2,7 @@
 // ① 허브에서 모든 방/미션 지점/스폰 도달 ② 스폰·오브젝트가 벽 위가 아님 ③ 허브 정중앙
 // ④ 통로 폭 최소 3타일 ⑤ 장소 15곳 전부 존재 ⑥ 미션 단계 지점(단계마다 1개·방 안·도달·방마다 1개 이상) ⑦ 벤트 연결(양방향)·위치 ⑧ 사보타주 수리 지점·문 (+ 이동 시간 통계)
 import { WORLD } from '../../shared/constants.js';
-import { LOCATIONS, allSteps } from '../../shared/theme.js';
+import { locationsOf, allSteps } from '../../shared/theme.js';
 import { T } from './buildMap.js';
 
 const MIN_PASSAGE = 3;
@@ -64,12 +64,13 @@ export function validateMap(map) {
   const { width: W, height: H, tiles } = map;
   const tileAt = (x, y) => tiles[Math.floor(y) * W + Math.floor(x)];
 
-  // ⑤ 장소 15곳
+  // ⑤ 장소: 테마의 장소 전부(우주선 15곳)
+  const LOCATIONS = locationsOf(map.id);
   const ids = new Set(map.rooms.map((r) => r.id));
   for (const loc of LOCATIONS) if (!ids.has(loc.id)) errors.push(`⑤ 장소 누락: ${loc.name}(${loc.id})`);
   if (map.rooms.length !== LOCATIONS.length) errors.push(`⑤ 방 개수 ${map.rooms.length} ≠ 장소 ${LOCATIONS.length}`);
   // ⑥ 미션 단계 지점: 모든 단계에 정확히 하나, 지정한 방 안(②에서 확인), 도달 가능(①), 방마다 최소 1개
-  for (const st of allSteps()) {
+  for (const st of allSteps(map.id)) {
     const n = map.objects.filter((o) => o.stationId === st.stationId).length;
     if (n !== 1) errors.push(`⑥ 미션 단계 지점 ${st.stationId}: ${n}개 (정확히 1개여야 함)`);
   }

@@ -11,7 +11,7 @@
 //   - 퍼즐은 publicPuzzle만 보낸다. secret은 서버에만.
 //   - 다른 사람에게는 스냅샷의 busy(세션 중) 하나만 — 진짜/가짜 동일.
 import { MISSION, PHASE, S2C, WORLD, SABOTAGE } from '../../shared/constants.js';
-import { MISSIONS, getMission, getLocation, stationIdOf } from '../../shared/theme.js';
+import { getMission, getLocation, stationIdOf, missionsOf, themeOf, isOutdoorMission } from '../../shared/theme.js';
 import { hasLineOfSight } from '../../shared/physics.js';
 import { randomInt } from 'node:crypto';
 import { callRoleHook } from '../roles/index.js';
@@ -31,14 +31,26 @@ export function missionKindOf(role) {
   return fake ? 'fake' : null;
 }
 
-/** 서로 다른 미션 count개 (첫 단계 방 쏠림 제한). 풀보다 많이 요구하면 풀 크기로 보정 */
-export function pickMissions(count, rand, pool = MISSIONS) {
+/**
+ * 서로 다른 미션 count개 (첫 단계 방 쏠림 제한). 풀보다 많이 요구하면 풀 크기로 보정.
+ * minOutdoor: 바깥(outdoor 장소) 미션을 먼저 이만큼 넣는다(사막 기지 — 테마 minOutdoor)
+ */
+export function pickMissions(count, rand, pool = missionsOf('ship'), { minOutdoor = 0 } = {}) {
   const n = Math.min(count, pool.length);
   const order = pool.map((m) => m.id);
   for (let i = order.length - 1; i > 0; i--) { const j = rand(i + 1); [order[i], order[j]] = [order[j], order[i]]; }
   const picked = [];
   const perRoom = new Map();
   for (const id of order) {
+    if (picked.length >= Math.min(minOutdoor, n)) break;
+    if (!isOutdoorMission(id)) continue;
+    const room = getMission(id).steps[0].roomId;
+    if ((perRoom.get(room) ?? 0) >= 1) continue; // 바깥 필수 미션은 서로 다른 곳으로
+    picked.push(id);
+    perRoom.set(room, (perRoom.get(room) ?? 0) + 1);
+  }
+  for (const id of order) {
+    if (picked.includes(id)) continue;
     if (picked.length >= n) break;
     const room = getMission(id).steps[0].roomId;
     if ((perRoom.get(room) ?? 0) >= MAX_SAME_ROOM) continue;
@@ -54,6 +66,8 @@ export function pickMissions(count, rand, pool = MISSIONS) {
 export function assignMissions(game) {
   const rand = randOf(game);
   const count = game.settings.missionsPerPlayer;
+  const theme = themeOf(game.map.id);
+  const pool = missionsOf(game.map.id);
   let total = 0;
   for (const p of game.players.values()) {
     const kind = missionKindOf(game.getRoleOf(p));
@@ -62,7 +76,7 @@ export function assignMissions(game) {
     p.missionStarts = [];
     if (!kind || p.bot) continue; // 체험 모드 봇은 미션 없음
     const extra = game.getRoleOf(p)?.extraMissions ?? 0; // 직업 속성: 미션을 더 받는다(스파이)
-    for (const missionId of pickMissions(count + extra, rand)) {
+    for (const missionId of pickMissions(count + extra, rand, pool, { minOutdoor: theme.minOutdoor ?? 0 })) {
       p.missions.push({ missionId, stepIndex: 0, doneSteps: 0, fake: kind === 'fake' });
       if (kind === 'real') total += getMission(missionId).steps.length;
     }

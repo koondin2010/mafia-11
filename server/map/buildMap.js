@@ -1,7 +1,7 @@
 // 레이아웃 데이터 → 런타임 맵(타일 그리드, 방 룩업, 오브젝트, 스폰).
 // 모든 좌표는 타일 단위(소수 가능). 물리 계산은 px(= 타일 × TILE)로 변환해서 쓴다.
-import { WORLD, SABOTAGE } from '../../shared/constants.js';
-import { LOCATIONS, MINIGAME_TYPES, allSteps } from '../../shared/theme.js';
+import { WORLD, SABOTAGE, crisesOfMap } from '../../shared/constants.js';
+import { locationsOf, MINIGAME_TYPES, allSteps } from '../../shared/theme.js';
 
 export const T = Object.freeze({ VOID: 0, WALL: 1, ROOM: 2, HALL: 3, PROP: 4 });
 
@@ -29,8 +29,9 @@ export function buildMap(layout, { maxPlayers = 15 } = {}) {
   const inside = (x, y) => x >= 0 && y >= 0 && x < W && y < H;
   const problems = [];
 
+  const LOCS = locationsOf(layout.id);
   const rooms = layout.rooms.map((r, idx) => {
-    const loc = LOCATIONS.find((l) => l.id === r.id);
+    const loc = LOCS.find((l) => l.id === r.id);
     if (!loc) problems.push(`theme.js에 없는 장소: ${r.id}`);
     const { x, y, w, h } = r.rect;
     for (let dy = 0; dy < h; dy++) {
@@ -42,7 +43,7 @@ export function buildMap(layout, { maxPlayers = 15 } = {}) {
         roomGrid[at(x + dx, y + dy)] = idx;
       }
     }
-    return { id: r.id, name: loc?.name ?? r.id, x, y, w, h, cut: r.cut ?? 0, tint: r.tint ?? '#4A4E57', deco: r.deco ?? null, index: idx };
+    return { id: r.id, name: loc?.name ?? r.id, x, y, w, h, cut: r.cut ?? 0, tint: r.tint ?? '#4A4E57', deco: r.deco ?? null, index: idx, outdoor: !!loc?.outdoor };
   });
 
   // 복도: 빈 공간만 복도 바닥으로 (방 바닥은 유지)
@@ -60,6 +61,11 @@ export function buildMap(layout, { maxPlayers = 15 } = {}) {
     for (const [px, py, pw, ph] of r.pillars ?? []) {
       for (let y = 0; y < ph; y++) for (let x = 0; x < pw; x++) tiles[at(r.rect.x + px + x, r.rect.y + py + y)] = T.WALL;
     }
+  }
+
+  // 바위·벽 덩어리(절대 좌표) — 바깥 모래밭 같은 넓은 바닥에 모양을 낸다
+  for (const [rx, ry, rw, rh] of layout.rocks ?? []) {
+    for (let y = ry; y < ry + rh; y++) for (let x = rx; x < rx + rw; x++) if (inside(x, y)) tiles[at(x, y)] = T.WALL;
   }
 
   // 바닥에 닿은 빈 공간 → 벽
@@ -87,10 +93,24 @@ export function buildMap(layout, { maxPlayers = 15 } = {}) {
         if (tiles[at(x, y)] === T.VOID) tiles[at(x, y)] = T.WALL;
       }
     }
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    // outdoorOutsideHull: 선체(기지 건물) 밖 바닥 = 바깥(사막). 아니면 선체 밖 바닥은 오류
+    if (!layout.outdoorOutsideHull) for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       const t = tiles[at(x, y)];
       if ((t === T.ROOM || t === T.HALL) && !inHull[at(x, y)]) problems.push(`선체 밖 바닥 (${x},${y})`);
     }
+  }
+  // 바깥 칸(공기 없음): 선체 밖 바닥. 바깥 장소의 방 칸도 바깥이다
+  const outdoor = new Uint8Array(W * H);
+  if (layout.outdoorOutsideHull && hull) {
+    for (let i = 0; i < W * H; i++) if ((tiles[i] === T.ROOM || tiles[i] === T.HALL) && !inHull[i]) outdoor[i] = 1;
+  }
+  rooms.forEach((rm) => {
+    if (!rm.outdoor) return;
+    for (let i = 0; i < W * H; i++) if (roomGrid[i] === rm.index) outdoor[i] = 1;
+  });
+  for (const rm of rooms) {
+    if (rm.outdoor || !layout.outdoorOutsideHull) continue;
+    for (let i = 0; i < W * H; i++) if (roomGrid[i] === rm.index && outdoor[i]) { problems.push(`${rm.id}: 기지 안 장소인데 선체 밖에 있음`); break; }
   }
   // 맵 가장자리는 무조건 막는다
   for (let x = 0; x < W; x++) { if (tiles[at(x, 0)] > T.WALL) problems.push('맵 위쪽 가장자리에 바닥'); if (tiles[at(x, H - 1)] > T.WALL) problems.push('맵 아래쪽 가장자리에 바닥'); }
@@ -120,7 +140,7 @@ export function buildMap(layout, { maxPlayers = 15 } = {}) {
   // 오브젝트: 긴급 버튼 + 미션 지점
   const objects = [{ id: 'emergency', type: 'emergency', x: layout.emergency.x, y: layout.emergency.y, roomId: layout.hubRoomId }];
   // 미션 단계 지점: stationId = "<missionId>:<stepIndex>"
-  const steps = new Map(allSteps().map((st) => [st.stationId, st]));
+  const steps = new Map(allSteps(layout.id).map((st) => [st.stationId, st]));
   for (const r of layout.rooms) {
     for (const [stationId, [sx, sy]] of Object.entries(r.stations ?? {})) {
       const st = steps.get(stationId);
@@ -150,12 +170,12 @@ export function buildMap(layout, { maxPlayers = 15 } = {}) {
   for (const r of layout.rooms) {
     for (const [kind, [sx, sy]] of Object.entries(r.sabotage ?? {})) {
       const def = SABOTAGE.CRISES[kind];
-      if (!def) { problems.push(`${r.id}: 알 수 없는 사보타주 ${kind}`); continue; }
+      if (!def || def.mapId !== layout.id) { problems.push(`${r.id}: 이 맵의 사보타주가 아님 ${kind}`); continue; }
       if (def.roomId !== r.id) problems.push(`사보타주 ${kind}: ${def.roomId} 방이어야 하는데 ${r.id}에 배치됨`);
       objects.push({ id: `fix:${kind}`, type: 'fix', kind, x: r.rect.x + sx + 0.5, y: r.rect.y + sy + 0.5, roomId: r.id });
     }
   }
-  for (const kind of Object.keys(SABOTAGE.CRISES)) if (!objects.some((o) => o.type === 'fix' && o.kind === kind)) problems.push(`사보타주 ${kind}: 수리 지점 없음`);
+  for (const kind of crisesOfMap(layout.id)) if (!objects.some((o) => o.type === 'fix' && o.kind === kind)) problems.push(`사보타주 ${kind}: 수리 지점 없음`);
 
   // 문: doorRooms의 출입구 = 그 방 바닥(4방향)에 붙은 복도 타일. 이어진(8방향) 타일끼리 문 하나
   //   대각선으로만 방과 닿은 복도 타일은 양옆이 벽이거나 이미 문이라서 닫으면 틈이 없다
@@ -201,6 +221,10 @@ export function buildMap(layout, { maxPlayers = 15 } = {}) {
     hubRoomId: layout.hubRoomId,
     emergency: { ...layout.emergency },
     hull: hull ? hull.map((pt) => [...pt]) : null,
+    outdoor, hasOutdoor: outdoor.some((v) => v === 1),
+    crises: crisesOfMap(layout.id),
+    look: layout.look ?? 'ship', // 그림 테마(바닥·벽·바깥 색) — 표시 전용
+    practiceRooms: layout.practiceRooms ?? null, // 체험 모드 봇이 설 방
     buildProblems: problems,
   };
 }
@@ -218,7 +242,7 @@ export function serializeMap(map) {
     id: map.id, name: map.name, width: map.width, height: map.height, tileSize: map.tileSize,
     tiles: Array.from(map.tiles, (t) => String(t)).join(''),
     roomGrid: Array.from(map.roomGrid, (i) => (i < 0 ? '.' : String.fromCharCode(97 + i))).join(''),
-    rooms: map.rooms.map(({ id, name, x, y, w, h, cut, tint, deco }) => ({ id, name, x, y, w, h, cut, tint, deco })), // deco = 꾸밈(표시 전용)
+    rooms: map.rooms.map(({ id, name, x, y, w, h, cut, tint, deco, outdoor }) => ({ id, name, x, y, w, h, cut, tint, deco, outdoor })), // deco = 꾸밈(표시 전용)
     corridors: map.corridors,
     props: map.props,
     objects: map.objects,
@@ -229,5 +253,14 @@ export function serializeMap(map) {
     emergency: map.emergency,
     hubRoomId: map.hubRoomId,
     hull: map.hull,
+    outdoor: map.hasOutdoor ? Array.from(map.outdoor, (v) => (v ? '1' : '0')).join('') : null, // 바깥 칸(공기 없음)
+    crises: map.crises,
+    look: map.look,
   };
+}
+
+/** 이 칸(타일 정수)이 바깥인가 */
+export function isOutdoorTile(map, tx, ty) {
+  if (!map.hasOutdoor || tx < 0 || ty < 0 || tx >= map.width || ty >= map.height) return false;
+  return map.outdoor[ty * map.width + tx] === 1;
 }

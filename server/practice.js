@@ -47,7 +47,7 @@ function spotInRoom(map, grid, room) {
 export function practiceBotSpots(map, grid) {
   const pts = spawnPoints(map, grid, 2).map((p) => ({ x: p.x / WORLD.TILE, y: p.y / WORLD.TILE }));
   const spots = [pts[1]];
-  for (const id of PRACTICE_BOT_ROOMS) {
+  for (const id of map.practiceRooms?.length ? map.practiceRooms : PRACTICE_BOT_ROOMS) {
     const room = map.rooms.find((r) => r.id === id);
     const s = room && spotInRoom(map, grid, room);
     if (s) spots.push(s);
@@ -135,8 +135,9 @@ export function resetPracticeBots(game) {
 }
 
 /** 체험 방 설정: 특수 직업·연인 없음(직업은 체험에서 직접 고른다) */
-export function practiceSettings(base) {
+export function practiceSettings(base, mapId) {
   const s = { ...base };
+  if (mapId) s.map = mapId;
   for (const k of Object.keys(s)) if (/^role[A-Z]/.test(k)) s[k] = 0;
   s.loversPairs = 0;
   return s;

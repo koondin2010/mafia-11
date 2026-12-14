@@ -34,7 +34,7 @@ export const MESSAGE_SCHEMA = Object.freeze({
   [C2S.PING]: { c: 'number' },
   [C2S.KICK]: { playerId: 'string' },
   [C2S.SET_LOCK]: { locked: 'boolean' },
-  [C2S.CREATE_PRACTICE]: { name: 'string', 'token?': 'string', 'account?': 'string' },
+  [C2S.CREATE_PRACTICE]: { name: 'string', 'token?': 'string', 'account?': 'string', 'map?': 'string' },
   [C2S.PRACTICE_ROLE]: { roleId: 'string' },
   [C2S.PRACTICE_RESET]: {},
 });

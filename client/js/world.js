@@ -112,7 +112,7 @@ export function predict(world, raw, dt, now, { send, moveSpeed, active }) {
     world.history.push({ seq: world.seq, dx, dy });
     if (world.history.length > 120) world.history.shift();
     const bx = world.self.x, by = world.self.y;
-    stepPlayer(world.map.grid, world.self, dx, dy, STEP, moveSpeed, !world.alive);
+    stepPlayer(world.map.grid, world.self, dx, dy, STEP, moveSpeed * (world.alive ? world.speedMul ?? 1 : 1), !world.alive);
     if (Math.hypot(world.self.x - bx, world.self.y - by) > 0.05) world.movedAt = now;
   }
   if (dx < -0.01) world.facing = -1; else if (dx > 0.01) world.facing = 1;
@@ -129,6 +129,10 @@ export function predict(world, raw, dt, now, { send, moveSpeed, active }) {
 export function applySnapshot(world, snap, now, moveSpeed) {
   if (snap.tick <= world.lastTick) return;
   world.lastTick = snap.tick;
+  // 포자·빈 산소통으로 느려진 배율 — 서버가 정한 값을 그대로 예측에도 쓴다
+  world.speedMul = snap.self?.speedMul ?? 1;
+  world.air = snap.self?.air ?? null; // 사막 기지: 남은 산소통(ms)
+  world.outdoor = !!snap.self?.outdoor;
 
   // 서버 시각 ↔ 로컬 시각 차이 추정: 가장 빨리 도착한 패킷 기준(지연 최소값), 천천히 위로 따라감
   const st = snap.st ?? snap.tick * (1000 / WORLD.TICK_HZ);
@@ -181,7 +185,7 @@ export function applySnapshot(world, snap, now, moveSpeed) {
   // ── 내 캐릭터: 서버 위치에서 ack 이후 입력을 다시 적용 (같은 STEP으로 계산하므로 보통 오차 0) ──
   const p = { x: snap.self.x, y: snap.self.y };
   world.history = world.history.filter((h) => h.seq > snap.ack);
-  for (const h of world.history) stepPlayer(world.map.grid, p, h.dx, h.dy, STEP, moveSpeed, !world.alive);
+  for (const h of world.history) stepPlayer(world.map.grid, p, h.dx, h.dy, STEP, moveSpeed * (world.alive ? world.speedMul : 1), !world.alive);
   if (!world.ready) {
     world.ready = true;
     world.offset.x = world.offset.y = 0;

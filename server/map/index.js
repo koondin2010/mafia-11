@@ -1,10 +1,12 @@
 // 맵 레지스트리. 새 맵 = 레이아웃 파일 1개 + LAYOUTS에 한 줄.
 import { buildMap, serializeMap } from './buildMap.js';
 import { validateMap } from './validateMap.js';
-import { SETTINGS_SCHEMA } from '../../shared/constants.js';
+import { SETTINGS_SCHEMA, DEFAULT_MAP_ID } from '../../shared/constants.js';
 import shipLayout from './shipLayout.js';
+import greenhouseLayout from './greenhouseLayout.js';
+import desertLayout from './desertLayout.js';
 
-const LAYOUTS = [shipLayout];
+const LAYOUTS = [shipLayout, greenhouseLayout, desertLayout];
 
 const maps = new Map();
 const serialized = new Map();
@@ -40,4 +42,11 @@ export function getSerializedMap(id) {
 export function listMapIds() {
   loadMaps();
   return [...maps.keys()];
+}
+
+/** 방 설정의 맵 id (등록된 맵이 아니면 기본 맵) */
+export function mapIdOf(settings) {
+  loadMaps();
+  const id = settings?.map;
+  return typeof id === 'string' && maps.has(id) ? id : DEFAULT_MAP_ID;
 }

@@ -9,8 +9,22 @@ import switches from './switches.js';
 import levers from './levers.js';
 import calibrate from './calibrate.js';
 import oxygen from './oxygen.js';
+// 외계 온실
+import water from './water.js';
+import prune from './prune.js';
+import bloom from './bloom.js';
+import seeds from './seeds.js';
+import nutrient from './nutrient.js';
+import pipes from './pipes.js';
+// 사막 기지
+import solar from './solar.js';
+import signal from './signal.js';
+import rover from './rover.js';
+import balance from './balance.js';
+import fuses from './fuses.js';
+import crank from './crank.js';
 
-const REGISTRY = new Map([hold, wires, switches, levers, calibrate, oxygen].map((m) => [m.id, m]));
+const REGISTRY = new Map([hold, wires, switches, levers, calibrate, oxygen, water, prune, bloom, seeds, nutrient, pipes, solar, signal, rover, balance, fuses, crank].map((m) => [m.id, m]));
 
 export function getMinigame(type) {
   return REGISTRY.get(type) ?? null;

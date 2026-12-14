@@ -217,7 +217,11 @@ export const MISSION = Object.freeze({
   SUBMIT_SLACK_TILES: 0.5, // 제출 시점 거리 여유
   SESSION_TIMEOUT_MS: 60_000, // 세션 자동 취소
   START_PER_SEC: 3, // missionStart 초당 최대
-  MIN_MS: { holdRatio: 0.9, wires: 1500, switchesBase: 600, switchesPer: 150, leversPer: 500, calibratePer: 600, oxygenBase: 1200, oxygenPer: 250 }, // 최소 소요 시간
+  MIN_MS: {
+    holdRatio: 0.9, wires: 1500, switchesBase: 600, switchesPer: 150, leversPer: 500, calibratePer: 600, oxygenBase: 1200, oxygenPer: 250,
+    waterPer: 700, prunePer: 250, bloomPer: 800, seedsPer: 300, nutrient: 2000, pipesPer: 120,
+    solarPer: 600, signal: 2000, roverPer: 90, balancePer: 300, fusesPer: 500, crankPer: 700,
+  }, // 최소 소요 시간
 });
 
 export const MISSION_BAR_MODE = Object.freeze({ ALWAYS: 'always', MEETING: 'meeting', HIDDEN: 'hidden' });
@@ -228,11 +232,21 @@ export const MISSION_BAR_MODE = Object.freeze({ ALWAYS: 'always', MEETING: 'meet
  * 문 닫기는 방(레이아웃 doorRooms)의 출입구 하나하나(문)를 잠시 벽으로 만든다. 쿨타임은 문마다.
  */
 export const SABOTAGE = Object.freeze({
+  // 위기 kind는 모든 맵에서 겹치지 않는다. mapId = 이 위기를 쓰는 맵(맵마다 시야 위기 1개 + 고유 위기 1개).
+  // 성격은 속성으로만 갈린다: timed(제한 시간 → 마피아 승리) · blackout(시야 축소, visionMul 배율 · zone 'indoor'|'outdoor'면 그 구역에서만) · slow(이동 속도 배율)
   CRISES: Object.freeze({
-    // 전력: 제한 시간 없음 — 켜져 있는 동안 시민 시야가 좁아진다(blackout). 배선판 두 개를 모두 이어야 발전기가 켜진다
-    power: Object.freeze({ roomId: 'power', name: '전력 차단', fixName: '발전기 재가동', fixDesc: '배선판 두 개를 모두 이어 발전기를 켜세요.', type: 'wires', params: Object.freeze({ count: 6, panels: 2 }), timed: false, blackout: true }),
-    // 산소: 제한 시간 안에 못 고치면 마피아 승리. 산소 생성실 전용 미니게임
-    oxygen: Object.freeze({ roomId: 'oxygen', name: '산소 공급 중단', fixName: '산소 공급 재개', fixDesc: '막힌 필터를 모두 뽑고 펌프 압력을 초록 구간에 맞추세요.', type: 'oxygen', params: Object.freeze({ slots: 8, clogged: 3, band: Object.freeze([70, 80]) }), timed: true }),
+    // 우주선 — 전력: 제한 시간 없음, 시민 시야 축소. 배선판 두 개를 모두 이어야 발전기가 켜진다
+    power: Object.freeze({ mapId: 'ship', roomId: 'power', name: '전력 차단', fixName: '발전기 재가동', fixDesc: '배선판 두 개를 모두 이어 발전기를 켜세요.', type: 'wires', params: Object.freeze({ count: 6, panels: 2 }), timed: false, blackout: true }),
+    // 우주선 — 산소: 제한 시간 안에 못 고치면 마피아 승리. 산소 생성실 전용 미니게임
+    oxygen: Object.freeze({ mapId: 'ship', roomId: 'oxygen', name: '산소 공급 중단', fixName: '산소 공급 재개', fixDesc: '막힌 필터를 모두 뽑고 펌프 압력을 초록 구간에 맞추세요.', type: 'oxygen', params: Object.freeze({ slots: 8, clogged: 3, band: Object.freeze([70, 80]) }), timed: true, alarm: true }),
+    // 외계 온실 — 조명: 돔 전체 생장등이 꺼져 시민 시야 축소
+    gh_lights: Object.freeze({ mapId: 'greenhouse', roomId: 'gh_lights', name: '조명 차단', fixName: '생장등 다시 켜기', fixDesc: '조명 스위치를 표시등과 똑같이 맞춰 다시 켜세요.', type: 'switches', params: Object.freeze({ count: 8 }), timed: false, blackout: true }),
+    // 외계 온실 — 포자: 덩굴이 포자를 뿜어 시민이 느려진다. 제한 시간 안에 공조실 덕트를 못 이으면 마피아 승리
+    gh_spores: Object.freeze({ mapId: 'greenhouse', roomId: 'gh_air', name: '포자 폭발', fixName: '환기 덕트 잇기', fixDesc: '덕트 조각을 돌려 환기 길을 끝까지 이으세요.', type: 'pipes', params: Object.freeze({ cols: 5, rows: 4 }), timed: true, slow: 0.7, alarm: true }),
+    // 사막 기지 — 기지 정전: 기지 안에서만 시야 축소(바깥은 햇빛)
+    ds_blackout: Object.freeze({ mapId: 'desert', roomId: 'ds_power', name: '기지 정전', fixName: '퓨즈함 복구', fixDesc: '끊어진 퓨즈를 같은 숫자의 새 퓨즈로 모두 바꾸세요.', type: 'fuses', params: Object.freeze({ slots: 8, blown: 3 }), timed: false, blackout: true, zone: 'indoor' }),
+    // 사막 기지 — 모래폭풍: 바깥 시야가 확 줄고, 제한 시간 안에 레이더 탑 방풍 셔터를 못 내리면 마피아 승리
+    ds_storm: Object.freeze({ mapId: 'desert', roomId: 'ds_radar', name: '모래폭풍', fixName: '방풍 셔터 내리기', fixDesc: '셔터 손잡이를 끝까지 돌려 레이더를 덮으세요.', type: 'crank', params: Object.freeze({ turns: 5 }), timed: true, blackout: true, zone: 'outdoor', visionMul: 0.45, alarm: true }),
   }),
   BLACKOUT_VISION: 0.38, // 정전 중 시민(canSabotage 아님) 시야 배율 — 발전기를 켤 때까지
   BLACKOUT_MIN_TILES: 2, // 정전 시야 하한(타일)
@@ -243,6 +257,20 @@ export const SABOTAGE = Object.freeze({
   ACTION_GAP_MS: 500, // 사보타주 요청 최소 간격
 });
 export const sabotageFixId = (kind) => `sabotage:${kind}`;
+/** 맵에서 쓸 수 있는 위기 kind 목록(정의 순서) */
+export const crisesOfMap = (mapId) => Object.keys(SABOTAGE.CRISES).filter((k) => SABOTAGE.CRISES[k].mapId === (mapId ?? DEFAULT_MAP_ID));
+
+/**
+ * 바깥 공기(사막 기지): 바깥(맵 outdoor 칸)에 있는 산 사람은 산소통(air)이 줄고, 기지 안에선 빨리 다시 찬다.
+ * 다 떨어지면 기지로 돌아올 때까지 느려지고 시야가 좁아진다(죽지 않는다). 유령은 해당 없음.
+ */
+export const AIR = Object.freeze({
+  MAX_MS: 50_000, // 가득 찬 산소통으로 바깥에 있을 수 있는 시간
+  REFILL_RATE: 4, // 기지 안에서 차는 속도(바깥에서 줄어드는 속도의 배수)
+  EMPTY_SPEED: 0.6, // 다 떨어졌을 때 이동 속도 배율
+  EMPTY_VISION: 0.5, // 다 떨어졌을 때 시야 배율
+  LOW_MS: 12_000, // 이 아래면 경고(클라 HUD 빨강·삑)
+});
 
 export const VENT = Object.freeze({
   ACTION_GAP_MS: 350, // 벤트 동작(들어가기/이동/나오기) 사이 최소 간격
@@ -310,6 +338,14 @@ export const MAFIA_WIN_MODE = Object.freeze({
 });
 
 export const SETTINGS_SCHEMA = Object.freeze({
+  map: {
+    type: 'enum', default: 'ship', label: '맵',
+    options: [
+      { value: 'ship', label: '우주선' },
+      { value: 'greenhouse', label: '외계 온실' },
+      { value: 'desert', label: '사막 기지' },
+    ],
+  },
   maxPlayers: { type: 'int', default: 10, min: 4, max: 15, step: 1, label: '최대 인원', unit: '명' },
   mafiaCount: {
     type: 'int', default: 0, min: 0, max: 7, step: 1, label: '마피아 수', unit: '명',
@@ -344,8 +380,8 @@ export const SETTINGS_SCHEMA = Object.freeze({
     type: 'int', default: 15, min: 0, max: 60, step: 5, label: '긴급 회의 초기 쿨타임', unit: '초',
     hint: '게임 시작 직후',
   },
-  sabotageTime: { type: 'int', default: 45, min: 30, max: 90, step: 5, label: '산소 제한 시간', unit: '초', hint: '산소 위기를 이 안에 못 고치면 마피아 승리 (정전은 제한 시간 없음)' },
-  sabotageCooldown: { type: 'int', default: 90, min: 30, max: 180, step: 10, label: '사보타주 쿨타임', unit: '초', hint: '전력·산소가 함께 쓰는 마피아팀 공용 쿨타임' },
+  sabotageTime: { type: 'int', default: 45, min: 30, max: 90, step: 5, label: '위기 제한 시간', unit: '초', hint: '산소·포자·모래폭풍을 이 안에 못 고치면 마피아 승리 (정전·조명은 제한 시간 없음)' },
+  sabotageCooldown: { type: 'int', default: 90, min: 30, max: 180, step: 10, label: '사보타주 쿨타임', unit: '초', hint: '위기 사보타주 두 개가 함께 쓰는 마피아팀 공용 쿨타임' },
   discussTime: { type: 'int', default: 45, min: 0, max: 180, step: 15, label: '토론 시간', unit: '초', hint: '0 = 바로 투표' },
   voteTime: { type: 'int', default: 30, min: 15, max: 120, step: 15, label: '투표 시간', unit: '초' },
   revealRoleOnEject: { type: 'bool', default: true, label: '추방 시 마피아 여부 공개', hint: '마피아였는지 + 남은 마피아 수' },
@@ -381,7 +417,7 @@ export const SETTINGS_SCHEMA = Object.freeze({
 
 /** 대기실 설정 패널의 그룹(탭) 구성 */
 export const SETTINGS_GROUPS = Object.freeze([
-  { id: 'flow', label: '진행', keys: ['maxPlayers', 'missionsPerPlayer', 'missionBarMode', 'ghostSeesRoles'] },
+  { id: 'flow', label: '진행', keys: ['map', 'maxPlayers', 'missionsPerPlayer', 'missionBarMode', 'ghostSeesRoles'] },
   {
     id: 'roles', label: '직업', keys: ['mafiaCount', 'roleGunner', 'rolePlague', 'roleSpy', 'roleDisciplinarian', 'roleGoose', 'roleMechanic', 'roleVigilante', 'roleUndertaker', 'rolePolitician', 'roleMedium', 'roleWhistle', 'rolePsycho', 'roleAop', 'loversPairs'],
     // 탭 안 소제목. 팀 특수 직업을 채우고 남은 자리는 일반 마피아 / 일반 시민. 중립은 시민팀 자리에서 뽑는다

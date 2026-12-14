@@ -10,8 +10,20 @@ import switches from './types/switches.js';
 import levers from './types/levers.js';
 import calibrate from './types/calibrate.js';
 import oxygen from './types/oxygen.js';
+import water from './types/water.js';
+import prune from './types/prune.js';
+import bloom from './types/bloom.js';
+import seeds from './types/seeds.js';
+import nutrient from './types/nutrient.js';
+import pipes from './types/pipes.js';
+import solar from './types/solar.js';
+import signal from './types/signal.js';
+import rover from './types/rover.js';
+import balance from './types/balance.js';
+import fuses from './types/fuses.js';
+import crank from './types/crank.js';
 
-const TYPES = new Map([hold, wires, switches, levers, calibrate, oxygen].map((t) => [t.id, t]));
+const TYPES = new Map([hold, wires, switches, levers, calibrate, oxygen, water, prune, bloom, seeds, nutrient, pipes, solar, signal, rover, balance, fuses, crank].map((t) => [t.id, t]));
 
 export function getMissionType(id) {
   const t = TYPES.get(id);

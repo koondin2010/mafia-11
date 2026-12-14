@@ -2,6 +2,9 @@
 // 맵(2단계)·미션(4단계)이 이 파일을 그대로 사용한다. 미션 지점의 위치는 server/map/shipLayout.js의 stations.
 // 학교 테마는 쓰지 않는다. 이름/설명은 전부 우주선 톤으로 통일.
 
+import { GREENHOUSE, GREENHOUSE_LOCATIONS, GREENHOUSE_MISSIONS, GREENHOUSE_CRISES } from './themeGreenhouse.js';
+import { DESERT, DESERT_LOCATIONS, DESERT_MISSIONS, DESERT_CRISES } from './themeDesert.js';
+
 export const SHIP = Object.freeze({
   id: 'ship',
   name: '우주선',
@@ -16,6 +19,20 @@ export const MINIGAME_TYPES = Object.freeze({
   levers: { id: 'levers', name: '레버 정렬', description: '레버를 끌어 초록 눈금 안에 맞추세요.' },
   calibrate: { id: 'calibrate', name: '바늘 맞추기', description: '바늘이 초록 구간에 들어왔을 때 누르세요.' },
   oxygen: { id: 'oxygen', name: '산소 재가압', description: '막힌 필터를 뽑고, 펌프로 압력을 초록 구간에 맞추세요.' },
+  // 외계 온실
+  water: { id: 'water', name: '물 주기', description: '물뿌리개를 누르고 있다가 표시선에서 떼세요.' },
+  prune: { id: 'prune', name: '가지치기', description: '시든 잎만 골라 잘라 내세요.' },
+  bloom: { id: 'bloom', name: '꽃 순서', description: '꽃이 피는 순서를 기억해 그대로 누르세요.' },
+  seeds: { id: 'seeds', name: '씨앗 분류', description: '씨앗을 같은 모양 서랍으로 옮기세요.' },
+  nutrient: { id: 'nutrient', name: '빛·양액 배합', description: '세 가지를 섞어 견본과 같은 색을 만드세요.' },
+  pipes: { id: 'pipes', name: '배관 돌리기', description: '배관 조각을 돌려 물길을 끝까지 이으세요.' },
+  // 사막 기지
+  solar: { id: 'solar', name: '패널 각도', description: '패널을 돌려 해를 똑바로 보게 하세요.' },
+  signal: { id: 'signal', name: '주파수 맞추기', description: '손잡이를 돌려 파형을 견본에 겹치세요.' },
+  rover: { id: 'rover', name: '경로 그리기', description: '바위를 피해 깃발까지 칸을 이어 그리세요.' },
+  balance: { id: 'balance', name: '저울 맞추기', description: '무게 추를 양쪽 접시에 나눠 수평을 맞추세요.' },
+  fuses: { id: 'fuses', name: '퓨즈 교체', description: '끊어진 퓨즈를 같은 숫자의 새 퓨즈로 바꾸세요.', wall: true },
+  crank: { id: 'crank', name: '손잡이 돌리기', description: '손잡이를 원을 그리며 끝까지 돌리세요.' },
 });
 // wall: true인 유형(배선·스위치)은 벽에 붙은 패널이다 — 지점이 방 위쪽 벽 바로 아래에 있고, 그림도 벽에 걸린다
 
@@ -108,25 +125,49 @@ export const MISSIONS = Object.freeze([
 /** 미션 단계 지점 id: "<missionId>:<stepIndex>" */
 export const stationIdOf = (missionId, stepIndex) => `${missionId}:${stepIndex}`;
 
+/**
+ * 맵별 테마 — 맵 id → { id, name, fullName, locations, missions, crises, minOutdoor }.
+ * 장소·미션 id는 모든 맵에서 겹치지 않는다(테스트가 검사) → getMission/getLocation은 맵 구분 없이 찾는다.
+ * crises = 그 맵에서 쓸 수 있는 위기 사보타주 kind(정의는 shared/constants.js SABOTAGE.CRISES).
+ */
+export const MAP_THEMES = Object.freeze({
+  ship: Object.freeze({ ...SHIP, locations: LOCATIONS, missions: MISSIONS, crises: Object.freeze(['power', 'oxygen']), minOutdoor: 0 }),
+  greenhouse: Object.freeze({ ...GREENHOUSE, locations: GREENHOUSE_LOCATIONS, missions: GREENHOUSE_MISSIONS, crises: GREENHOUSE_CRISES, minOutdoor: 0 }),
+  desert: Object.freeze({ ...DESERT, locations: DESERT_LOCATIONS, missions: DESERT_MISSIONS, crises: DESERT_CRISES }),
+});
+export const MAP_IDS = Object.freeze(Object.keys(MAP_THEMES));
+export const themeOf = (mapId) => MAP_THEMES[mapId] ?? MAP_THEMES.ship;
+export const missionsOf = (mapId) => themeOf(mapId).missions;
+export const locationsOf = (mapId) => themeOf(mapId).locations;
+
+const ALL_MISSIONS = new Map(Object.values(MAP_THEMES).flatMap((t) => t.missions.map((m) => [m.id, m])));
+const ALL_LOCATIONS = new Map(Object.values(MAP_THEMES).flatMap((t) => t.locations.map((l) => [l.id, l])));
+
 export function getMission(id) {
-  return MISSIONS.find((m) => m.id === id) ?? null;
+  return ALL_MISSIONS.get(id) ?? null;
 }
 
-/** 전체 단계 목록 [{ stationId, missionId, stepIndex, roomId, type, params }] */
-export function allSteps() {
-  return MISSIONS.flatMap((m) => m.steps.map((s, i) => ({ stationId: stationIdOf(m.id, i), missionId: m.id, stepIndex: i, roomId: s.roomId, type: s.type, params: s.params })));
+/** 바깥(outdoor 장소)에 단계가 하나라도 있는 미션인가 — 사막 기지 배정 규칙 */
+export function isOutdoorMission(id) {
+  const m = getMission(id);
+  return !!m && m.steps.some((s) => ALL_LOCATIONS.get(s.roomId)?.outdoor);
+}
+
+/** 맵의 전체 단계 목록 [{ stationId, missionId, stepIndex, roomId, type, params }] (기본 = 우주선) */
+export function allSteps(mapId = 'ship') {
+  return missionsOf(mapId).flatMap((m) => m.steps.map((s, i) => ({ stationId: stationIdOf(m.id, i), missionId: m.id, stepIndex: i, roomId: s.roomId, type: s.type, params: s.params })));
 }
 
 /** 긴급 회의 버튼이 있는 장소 */
 export const EMERGENCY_LOCATION_ID = 'hub';
 
 export function getLocation(id) {
-  return LOCATIONS.find((l) => l.id === id) ?? null;
+  return ALL_LOCATIONS.get(id) ?? null;
 }
 
-/** 이 장소에 지점이 있는 미션 (어느 단계든) */
+/** 이 장소에 지점이 있는 미션 (어느 단계든, 모든 맵) */
 export function missionsAt(locationId) {
-  return MISSIONS.filter((m) => m.steps.some((s) => s.roomId === locationId));
+  return [...ALL_MISSIONS.values()].filter((m) => m.steps.some((s) => s.roomId === locationId));
 }
 
 /** 화면 표시용 한 줄 요약. 예: "현재 맵: 우주선 (장소 15곳 · 미션 23개)" */

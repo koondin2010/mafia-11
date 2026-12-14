@@ -15,6 +15,7 @@
 //               스파이 봇은 가짜 미션을 전부 끝내 골드건이 풀릴 때까지 킬을 쓰지 않는다(스냅샷 self.unlocked 배열).
 // 봇은 서버가 보내 주는 정보(스냅샷 시야, 자기 직업 메타, 자기 미션 목록·퍼즐)만 쓴다 — 실제 클라와 같은 조건.
 import WebSocket from 'ws';
+import { solveNewPuzzle } from './minigameSolve.js';
 import { C2S, S2C, PHASE, WORLD, DEFAULT_MAP_ID, abilityRangeTiles, sabotageFixId } from '../shared/constants.js';
 import { makeGrid } from '../shared/physics.js';
 import { needleAt } from '../shared/needle.js';
@@ -29,6 +30,7 @@ const meetingsMode = flag('meetings');
 const flaky = flag('flaky');
 const randomRoles = flag('random-roles');
 const stay = flag('stay');
+const mapOpt = opt('map', null); // 방장 봇이 고를 맵 (ship | greenhouse | desert)
 const accountToken = opt('account'); // 선택: 방장 봇이 이 계정 토큰으로 입장 → 판이 끝나면 전적 기록(배포 서버 기록 점검용)
 const FAKE_LIMIT = 2; // 마피아 봇이 하는 척할 가짜 미션 수
 let room = (opt('room', '') ?? '').toUpperCase();
@@ -44,10 +46,11 @@ const results = { over: false };
 
 /* ───── 맵 + 타일 BFS (미션 모드) ───── */
 let mapData = null;
+let currentMapId = DEFAULT_MAP_ID; // 방 설정(settings.map)을 받으면 바뀐다
 async function loadMapData() {
   if (mapData) return mapData;
   const http = url.replace(/^ws/, 'http').replace(/\/ws$/, '');
-  const res = await fetch(`${http}/api/map/${DEFAULT_MAP_ID}`);
+  const res = await fetch(`${http}/api/map/${currentMapId}`);
   const m = await res.json();
   mapData = {
     ...m, grid: makeGrid(m), stationById: new Map(m.stations.map((s) => [s.stationId, s])),
@@ -102,7 +105,7 @@ function solvePuzzle(type, pz) {
     }
     return { answer: { taps }, waitMs: taps[taps.length - 1] + 150 };
   }
-  return null;
+  return solveNewPuzzle(type, pz); // 외계 온실·사막 기지 미니게임 (tools/minigameSolve.js)
 }
 
 function randomRoleSettings() {
@@ -210,8 +213,10 @@ function startBot(i, { host = false, onRoom } = {}) {
         break;
       case S2C.ROOM_STATE: {
         settings = m.settings;
+        if (settings?.map && settings.map !== currentMapId) { currentMapId = settings.map; mapData = null; }
         if (host && m.code && !room) {
           room = m.code; onRoom?.(room);
+          if (mapOpt) send(C2S.SET_SETTINGS, { settings: { map: mapOpt } });
           if (randomRoles) {
             const rs = randomRoleSettings();
             console.log(`직업 구성: ${JSON.stringify(rs)}`);
@@ -295,7 +300,8 @@ function startBot(i, { host = false, onRoom } = {}) {
         if (aggressive && missionsMode && alive && phase === PHASE.PLAYING && m.sabotageReadyMs !== undefined && Date.now() - sabotageAt > 4000) {
           sabotageAt = Date.now();
           if (!crisis && m.sabotageReadyMs === 0 && Math.random() < 0.4) {
-            const kind = Math.random() < 0.5 ? 'power' : 'oxygen';
+            const kinds = mapData?.crises ?? ['power', 'oxygen'];
+            const kind = kinds[Math.floor(Math.random() * kinds.length)];
             console.log(`${name}: 사보타주 ${kind}`);
             send(C2S.SABOTAGE, { kind });
           }
