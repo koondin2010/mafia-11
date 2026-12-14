@@ -64,7 +64,8 @@ export function playMapIntro(id) {
   t0 = performance.now();
   raf = requestAnimationFrame(tick);
   const letters = Array.from({ length: titleLetterCount(mapId) }, (_, i) => TITLE_AT + (titleLetterDelay(mapId, i) + TITLE_LETTER_DUR[mapId] * 0.62) / 1000);
-  sfx(SCORE[mapId], { letters });
+  const name = TITLE_AT + (titleLetterDelay(mapId, titleLetterCount(mapId) - 1) + TITLE_LETTER_DUR[mapId] * 0.6) / 1000; // 한글 이름이 뜨는 초
+  sfx(SCORE[mapId], { letters, name });
   // PLAYING이 오지 않는 경우(연결 문제 등)에도 화면을 가리고 남지 않게
   safety = setTimeout(() => endMapIntro(), 7000);
 }

@@ -23,8 +23,9 @@ import rover from './rover.js';
 import balance from './balance.js';
 import fuses from './fuses.js';
 import crank from './crank.js';
+import tank from './tank.js'; // 에어록 전용
 
-const REGISTRY = new Map([hold, wires, switches, levers, calibrate, oxygen, water, prune, bloom, seeds, nutrient, pipes, solar, signal, rover, balance, fuses, crank].map((m) => [m.id, m]));
+const REGISTRY = new Map([hold, wires, switches, levers, calibrate, oxygen, water, prune, bloom, seeds, nutrient, pipes, solar, signal, rover, balance, fuses, crank, tank].map((m) => [m.id, m]));
 
 export function getMinigame(type) {
   return REGISTRY.get(type) ?? null;

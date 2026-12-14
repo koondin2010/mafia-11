@@ -24,7 +24,7 @@ import { initEmergency, onMeetingEnded, canCallEmergency, canReportBody, emergen
 import { checkWin, countAliveByCamp, countTotalByCamp } from './systems/winCheck.js';
 import { initAbilityCooldowns, useAbility, cooldownRemaining, resetAbilityCooldowns, usesLeft, pauseCooldowns, resumeCooldowns, unlockAbility } from './systems/abilities.js';
 import { initSabotage, tickSabotage, cancelSabotageForMeeting, afterMeetingSabotage, sabotageSnapshot, requestSabotage, visionMulOf } from './systems/sabotage.js';
-import { initAir, tickAir, airVisionMul, airSnapshot, speedMulOf } from './systems/air.js';
+import { initAir, tickAir, airSnapshot, speedMulOf, inHatch } from './systems/air.js';
 import { clearMarks, markVisibleTo, isMuted } from './systems/marks.js';
 import { performKill, clearBodies, killPlayer } from './systems/kill.js';
 import { swallow, tickBelly, releaseBelly, digestAll, bellyGroup, isActive } from './systems/belly.js';
@@ -102,6 +102,9 @@ export class Game extends EventEmitter {
     this.round = 0;
     /** @type {Array<{id,playerId,color,x,y,roomId}>} 시체 (스냅샷엔 시야 안의 것만, 색·좌표만) */
     this.bodies = [];
+    this.sandPiles = []; // 질식 자리 모래 더미(사막 — 장식, 판 내내 남는다) [{id,x,y,at}]
+    this.sandSeq = 0;
+    this.hatchFx = []; // 에어록 해치 열림 연출 [{airlockId,side,x,y,at}]
     this.marks = new Map(); // 직업 표식 (systems/marks.js) — 군기 등
     this.bellyChat = new Map(); // 삼킨 사람 id → 배 속 채팅 기록 (systems/belly.js · 회의마다 비움)
     this.bodySeq = 0;
@@ -233,7 +236,7 @@ export class Game extends EventEmitter {
       this.shotFx = [];
       this.round += 1;
       placeAtSpawns(this); // 라운드 시작마다 허브 긴급 버튼 둘레에 원형 배치
-      initAir(this); // 산소통은 라운드마다 가득(사막 기지)
+      initAir(this); // 라운드 시작 = 모두 기지 안(사막 기지 — 산소통·에어록 통과 초기화)
       this.practice?.place(this); // 체험 모드: 봇은 제자리, 나는 반대편 봇과 마주 보게
       this.callHookAll('onRoundStart', { round: this.round });
       this.startTicker();
@@ -445,11 +448,6 @@ export class Game extends EventEmitter {
     return isMuted(this, playerId);
   }
 
-  /** 빈 산소통 시야 배율 (systems/air.js — sabotage.visionMulOf가 쓴다) */
-  airVisionMul(p) {
-    return airVisionMul(this, p);
-  }
-
   kill(killer, victim, ability) {
     return performKill(this, killer, victim, ability);
   }
@@ -521,7 +519,7 @@ export class Game extends EventEmitter {
     this.lastTickAt = now;
     for (const p of this.players.values()) p.speedMul = speedMulOf(this, p); // 포자·빈 산소통 (클라 예측도 self.speedMul)
     stepMovement(this, dt, now);
-    tickAir(this, dt);
+    tickAir(this, dt, now); // 에어록 통과 · 산소통 · 질식(사막)
     tickBelly(this); // 배 속 사람은 삼킨 사람을 따라간다
     tickMissionSessions(this, now);
     tickSabotage(this, now);
@@ -557,7 +555,7 @@ export class Game extends EventEmitter {
       // 연결이 끊긴 사람도 평소와 똑같이 보인다(그 자리에 멈춰 있을 뿐) — 끊김 여부는 정보로 새지 않는다
       if (p.id === viewer.id) continue;
       if (p.eatenBy) continue; // 배 속 사람은 아무에게도 보이지 않는다(유령에게도 — 자리가 삼킨 사람과 겹친다)
-      if (!ghostView && (!p.alive || p.vent || !canSee(this.grid, viewer, p, radius))) continue;
+      if (!ghostView && (!p.alive || p.vent || inHatch(this, p) || !canSee(this.grid, viewer, p, radius))) continue;
       const o = { id: p.id, x: r1(p.x), y: r1(p.y), facing: p.facing, moving: p.moving };
       if (!p.alive) o.ghost = true; // 유령 수신자에게만 도달한다
       if (p.vent) o.inVent = true; // 벤트 안 — 유령 수신자에게만 도달한다
@@ -576,6 +574,11 @@ export class Game extends EventEmitter {
       if (infectionVisibleTo(this, viewer, b)) out.infected = true; // 감염 표식은 감염시킨 팀에게만
       bodies.push(out);
     }
+    // 모래 더미(질식 자리 — 장식): 시체와 같은 시야 규칙, 쌓이는 연출용 age
+    const sand = [];
+    for (const s of this.sandPiles ?? []) if (ghostView || canSee(this.grid, viewer, s, radius)) sand.push({ id: s.id, x: r1(s.x), y: r1(s.y), age: Math.round(now - s.at) });
+    const hatchFx = [];
+    for (const f of this.hatchFx ?? []) if (ghostView || canSee(this.grid, viewer, f, radius)) hatchFx.push({ id: f.airlockId, side: f.side, age: Math.round(now - f.at) });
     const ventFx = [];
     for (const f of this.ventFx) {
       if (ghostView || canSee(this.grid, viewer, f, radius)) ventFx.push({ x: r1(f.x), y: r1(f.y), age: Math.round(now - f.at), kind: f.kind, id: f.id, color: f.color, facing: f.facing });
@@ -612,6 +615,8 @@ export class Game extends EventEmitter {
     };
     Object.assign(snap, sabotageSnapshot(this, viewer, now));
     if (ventFx.length) snap.ventFx = ventFx;
+    if (sand.length) snap.sandPiles = sand;
+    if (hatchFx.length) snap.hatchFx = hatchFx;
     if (shots.length) snap.shots = shots;
     const progress = progressForSnapshot(this); // missionBarMode에 따라 (숨김이면 없음)
     if (progress) snap.progress = progress;

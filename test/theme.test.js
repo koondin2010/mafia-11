@@ -30,7 +30,7 @@ test('미션: 단계 구조 · 장소/유형/params 범위 · 장소당 1~3개 �
   assert.ok(allSteps().length >= 25);
   // 미니게임이 골고루: 유형마다 어느 맵에선가 하나 이상, 숫자 입력(code)은 없다
   const every = MAP_IDS.flatMap((id) => allSteps(id));
-  for (const t of Object.keys(MINIGAME_TYPES)) assert.ok(every.some((s) => s.type === t), t);
+  for (const t of Object.keys(MINIGAME_TYPES)) if (!MINIGAME_TYPES[t].airlock) assert.ok(every.some((s) => s.type === t), t); // 에어록 전용(tank)은 미션이 아님
   assert.equal(MINIGAME_TYPES.code, undefined);
   for (const l of LOCATIONS) {
     const n = missionsAt(l.id).length;

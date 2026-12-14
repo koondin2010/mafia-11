@@ -10,7 +10,7 @@
 //   - 목록 payload는 본인에게만, 진짜/가짜 구분 필드 없음(같은 모양).
 //   - 퍼즐은 publicPuzzle만 보낸다. secret은 서버에만.
 //   - 다른 사람에게는 스냅샷의 busy(세션 중) 하나만 — 진짜/가짜 동일.
-import { MISSION, PHASE, S2C, WORLD, SABOTAGE } from '../../shared/constants.js';
+import { MISSION, PHASE, S2C, WORLD, SABOTAGE, AIR } from '../../shared/constants.js';
 import { getMission, getLocation, stationIdOf, missionsOf, themeOf, isOutdoorMission } from '../../shared/theme.js';
 import { hasLineOfSight } from '../../shared/physics.js';
 import { randomInt } from 'node:crypto';
@@ -18,6 +18,7 @@ import { callRoleHook } from '../roles/index.js';
 import { getMissionType } from '../missions/index.js';
 import { checkGameEnd } from './gameEnd.js';
 import { resolveCrisis } from './sabotage.js';
+import { beginTransit } from './air.js';
 
 const MAX_SAME_ROOM = 2; // 한 사람 배정 안에서 첫 단계 방이 같은 미션은 최대 2개
 
@@ -143,6 +144,29 @@ function startFix(game, p, kind, now) {
 }
 
 /**
+ * 에어록 작업 세션 (missionId 'airlock:<id>:out|in', 사막) — 산 사람만(팀 무관, 미션 배정과 무관).
+ * out = 산소 장비실에서 산소통 끼우기(AIR.EXIT) · in = 바깥 해치 앞에서 해치 열기(AIR.ENTER). 성공하면 해치 통과(air.js).
+ */
+function startAirlock(game, p, missionId, now) {
+  const obj = game.map.objects.find((o) => o.type === 'airlock' && o.id === missionId);
+  if (!obj) return { ok: false, reason: 'notAssigned' };
+  if (!p.alive) return { ok: false, reason: 'dead' };
+  const sx = obj.x * WORLD.TILE, sy = obj.y * WORLD.TILE;
+  if (Math.hypot(p.x - sx, p.y - sy) > MISSION.STATION_RANGE_TILES * WORLD.TILE) return { ok: false, reason: 'range' };
+  if (!hasLineOfSight(game.grid, p.x, p.y, sx, sy)) return { ok: false, reason: 'blocked' };
+  const def = obj.side === 'out' ? AIR.EXIT : AIR.ENTER;
+  const type = getMissionType(def.type);
+  const { publicPuzzle, secret } = type.generate(def.params, randOf(game));
+  p.missionSession = { missionId, stepIndex: 0, stationId: obj.id, type: def.type, params: def.params, secret, startedAt: now, x: sx, y: sy, airlock: obj };
+  p.inputQueue.length = 0;
+  p.lastSeq = p.lastQueuedSeq;
+  p.moveBudget = 0;
+  p.moving = false;
+  sendTo(game, p, { t: S2C.MISSION_PUZZLE, missionId, stepIndex: 0, type: def.type, puzzle: publicPuzzle, title: def.name, desc: def.desc, roomId: obj.roomId });
+  return { ok: true };
+}
+
+/**
  * missionStart 검증 → 퍼즐 생성. 실패 시 { ok:false, reason }.
  * reason: phase | noPlayer | rate | busy | notAssigned | done | range | blocked
  */
@@ -158,7 +182,9 @@ export function startMission(game, playerId, { missionId } = {}) {
   if (p.missionSession) return { ok: false, reason: 'busy' };
   if (p.vent) return { ok: false, reason: 'vent' };
   if (p.eatenBy) return { ok: false, reason: 'eaten' };
+  if (p.transit) return { ok: false, reason: 'busy' };
   if (typeof missionId === 'string' && missionId.startsWith('sabotage:')) return startFix(game, p, missionId.slice(9), now);
+  if (typeof missionId === 'string' && missionId.startsWith('airlock:')) return startAirlock(game, p, missionId, now);
   const entry = p.missions?.find((e) => e.missionId === missionId);
   if (!entry) return { ok: false, reason: 'notAssigned' };
   const mission = getMission(missionId);
@@ -204,6 +230,15 @@ export function submitMission(game, playerId, { answer } = {}) {
   if (!type.check(s.secret, answer)) return { ok: false, reason: 'wrong' }; // 같은 세션에서 재시도(퍼즐 유지)
   if (now - s.startedAt < type.minMs(s.params)) return { ok: false, reason: 'tooFast' };
 
+  if (s.airlock) {
+    endSession(p);
+    if (!p.alive) return { ok: false, reason: 'noSession', closed: true };
+    const airlock = game.map.airlocks.find((a) => a.id === s.airlock.airlockId);
+    beginTransit(game, p, airlock, s.airlock.side, now);
+    const result = { ok: true, closed: true, missionId: s.missionId, stepIndex: 0, missionDone: true, airlock: s.airlock.side };
+    sendTo(game, p, { t: S2C.MISSION_RESULT, ...result });
+    return result;
+  }
   if (s.fix) {
     endSession(p);
     if (!resolveCrisis(game, s.fix, now)) return { ok: false, reason: 'noSession', closed: true };

@@ -1,6 +1,6 @@
 // 레이아웃 데이터 → 런타임 맵(타일 그리드, 방 룩업, 오브젝트, 스폰).
 // 모든 좌표는 타일 단위(소수 가능). 물리 계산은 px(= 타일 × TILE)로 변환해서 쓴다.
-import { WORLD, SABOTAGE, crisesOfMap } from '../../shared/constants.js';
+import { WORLD, SABOTAGE, crisesOfMap, airlockMissionId } from '../../shared/constants.js';
 import { locationsOf, MINIGAME_TYPES, allSteps } from '../../shared/theme.js';
 
 export const T = Object.freeze({ VOID: 0, WALL: 1, ROOM: 2, HALL: 3, PROP: 4 });
@@ -138,6 +138,29 @@ export function buildMap(layout, { maxPlayers = 15 } = {}) {
       }
     }
   }
+  // 에어록 해치(고체 소품): 안쪽 = 방 기준, 바깥 = 절대 좌표. 통과는 서버가 사람을 옮긴다(air.js)
+  const airlocks = [];
+  for (const a of layout.airlocks ?? []) {
+    const r = layout.rooms.find((rr) => rr.id === a.room);
+    if (!r) { problems.push(`에어록 ${a.id}: 없는 방 ${a.room}`); continue; }
+    const hin = { kind: 'hatch', x: r.rect.x + a.hatch[0], y: r.rect.y + a.hatch[1], w: 1, h: a.hatch[2], solid: true, roomId: r.id, airlockId: a.id };
+    const hout = { kind: 'hatchOut', x: a.outHatch[0], y: a.outHatch[1], w: 1, h: a.outHatch[2], solid: true, roomId: null, airlockId: a.id };
+    for (const pr of [hin, hout]) {
+      props.push(pr);
+      for (let y = pr.y; y < pr.y + pr.h; y++) {
+        const t = tiles[at(pr.x, y)];
+        if (t !== T.ROOM && t !== T.HALL) problems.push(`에어록 ${a.id}: 해치가 바닥 밖 (${pr.x},${y})`);
+        else tiles[at(pr.x, y)] = T.PROP;
+      }
+    }
+    airlocks.push({
+      id: a.id, roomId: r.id,
+      inside: { x: r.rect.x + a.station[0] + 0.5, y: r.rect.y + a.station[1] + 0.5 }, // 산소통 끼우는 곳(= 돌아오면 서는 곳)
+      outside: { x: a.outside[0] + 0.5, y: a.outside[1] + 0.5 }, // 바깥 해치 앞(= 나가면 서는 곳 · 들어가는 작업 지점)
+      hatchIn: { x: hin.x + 0.5, y: hin.y + hin.h / 2 }, hatchOut: { x: hout.x + 0.5, y: hout.y + hout.h / 2 },
+    });
+  }
+
   // 긴급 버튼 테이블
   const [tx, ty, tw, th] = layout.emergencyTable;
   for (let y = ty; y < ty + th; y++) for (let x = tx; x < tx + tw; x++) tiles[at(x, y)] = T.PROP;
@@ -170,6 +193,12 @@ export function buildMap(layout, { maxPlayers = 15 } = {}) {
     const vent = { id: v.id, type: 'vent', x: r.rect.x + v.at[0] + 0.5, y: r.rect.y + v.at[1] + 0.5, roomId: r.id, links: [...v.links] };
     vents.push(vent);
     objects.push(vent);
+  }
+
+  // 에어록 작업 지점: 비고체 오브젝트 { type:'airlock', airlockId, side:'out'(안 → 밖) | 'in'(밖 → 안) }
+  for (const a of airlocks) {
+    objects.push({ id: airlockMissionId(a.id, 'out'), type: 'airlock', airlockId: a.id, side: 'out', x: a.inside.x, y: a.inside.y, roomId: a.roomId });
+    objects.push({ id: airlockMissionId(a.id, 'in'), type: 'airlock', airlockId: a.id, side: 'in', x: a.outside.x, y: a.outside.y, roomId: null });
   }
 
   // 사보타주 수리 지점: 비고체 오브젝트 { type:'fix', kind }
@@ -223,7 +252,7 @@ export function buildMap(layout, { maxPlayers = 15 } = {}) {
     id: layout.id, name: layout.name, width: W, height: H, tileSize: WORLD.TILE,
     tiles, roomGrid, rooms,
     corridors: layout.corridors.map((c) => ({ ...c })),
-    props, objects, spawns, vents, doors,
+    props, objects, spawns, vents, doors, airlocks,
     hubRoomId: layout.hubRoomId,
     emergency: { ...layout.emergency },
     hull: hull ? hull.map((pt) => [...pt]) : null,
@@ -256,6 +285,7 @@ export function serializeMap(map) {
     stations: map.objects.filter((o) => o.type === 'mission').map((o) => ({ stationId: o.stationId, missionId: o.missionId, stepIndex: o.stepIndex, type: o.stepType, x: o.x, y: o.y, roomId: o.roomId, wall: o.wall })),
     vents: map.vents.map(({ id, x, y, roomId, links }) => ({ id, x, y, roomId, links })),
     doors: map.doors.map(({ id, roomId, tiles, x, y }) => ({ id, roomId, tiles, x, y })), // 문 사보타주 출입구(정적 데이터)
+    airlocks: map.airlocks, // 에어록(사막): 안·바깥 작업 지점과 해치 위치
     emergency: map.emergency,
     hubRoomId: map.hubRoomId,
     hull: map.hull,

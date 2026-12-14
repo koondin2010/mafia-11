@@ -33,6 +33,7 @@ export const MINIGAME_TYPES = Object.freeze({
   balance: { id: 'balance', name: '저울 맞추기', description: '무게 추를 양쪽 접시에 나눠 수평을 맞추세요.' },
   fuses: { id: 'fuses', name: '퓨즈 교체', description: '끊어진 퓨즈를 같은 숫자의 새 퓨즈로 바꾸세요.', wall: true },
   crank: { id: 'crank', name: '손잡이 돌리기', description: '손잡이를 원을 그리며 끝까지 돌리세요.' },
+  tank: { id: 'tank', name: '산소통 끼우기', description: '산소통 홈을 소켓 돌기에 맞춰 끼우고 밸브를 여세요.', airlock: true }, // 에어록 전용(미션 배정 없음)
 });
 // wall: true인 유형(배선·스위치)은 벽에 붙은 패널이다 — 지점이 방 위쪽 벽 바로 아래에 있고, 그림도 벽에 걸린다
 

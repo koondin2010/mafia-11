@@ -5,7 +5,6 @@ import { WORLD, TIMING, DEFAULT_SETTINGS, PHASE, SABOTAGE, AIR, crisesOfMap } fr
 import { allSteps, isOutdoorMission, themeOf, getMission } from '../shared/theme.js';
 import { Game } from '../server/game.js';
 import { getMap } from '../server/map/index.js';
-import { isOutdoorTile } from '../server/map/buildMap.js';
 import { getMissionType } from '../server/missions/index.js';
 import { pickMissions } from '../server/systems/missions.js';
 import { solveNewPuzzle } from '../tools/minigameSolve.js';
@@ -164,30 +163,97 @@ test('사막: 기지 정전은 기지 안에서만 · 모래폭풍은 바깥에�
   assert.ok(dimOf(game, b) < 1, '폭풍 = 바깥은 어두움');
 });
 
-test('사막: 바깥 칸 · 산소통이 바깥에서 줄고 안에서 다시 참 · 바닥나면 느려지고 시야 줄지만 죽지 않음', () => {
-  const { game, clock, list: [, c] } = playing('desert');
+/** 에어록 작업 하나를 끝낸다(지점으로 옮겨 시작 → 최소 시간 뒤 정답 제출) */
+function doAirlock(game, clock, p, side) {
+  const obj = game.map.objects.find((o) => o.type === 'airlock' && o.side === side);
+  [p.x, p.y] = [obj.x * TS, obj.y * TS];
+  assert.equal(game.startMission(p.id, { missionId: obj.id }).ok, true, `에어록 ${side} 시작`);
+  const pz = p.missionSession;
+  const answer = pz.type === 'tank' ? { angle: pz.secret.notch } : { held: true };
+  clock.advance(getMissionType(pz.type).minMs(pz.params) + 10);
+  const r = game.submitMission(p.id, { answer });
+  assert.equal(r.ok, true, `에어록 ${side} 제출 ${r.reason}`);
+}
+const passTransit = (clock) => { for (let t = 0; t <= AIR.TRANSIT_MS + 100; t += 50) clock.advance(50); };
+
+test('사막: 걸어서는 못 나간다 · 산소 장비실 에어록(산소통 끼우기) → 해치 통과 → 바깥 + 산소통 100초', () => {
+  const { game, clock, list: [, c, d] } = playing('desert');
   const map = game.map;
+  assert.equal(map.airlocks.length, 1);
   const hub = map.rooms.find((r) => r.id === 'ds_hub');
-  const dig = map.rooms.find((r) => r.id === 'ds_dig');
-  assert.equal(isOutdoorTile(map, hub.x + 3, hub.y + 3), false);
-  assert.equal(isOutdoorTile(map, dig.x + 3, dig.y + 3), true);
-  [c.x, c.y] = center(dig);
-  clock.advance(10_000);
-  let s = game.buildSnapshot(c);
+  // 관제 센터 동쪽 벽 너머는 이제 벽(정문 없음)
+  assert.equal(map.tiles[(hub.y + 6) * map.width + hub.x + hub.w], 1);
+  // 아무 미션도 없어도 누구나(마피아 포함) 쓸 수 있고, 너무 빠르면·틀리면 실패
+  const obj = map.objects.find((o) => o.type === 'airlock' && o.side === 'out');
+  assert.equal(obj.roomId, 'ds_suit');
+  [c.x, c.y] = [obj.x * TS, obj.y * TS];
+  assert.equal(game.startMission(c.id, { missionId: obj.id }).ok, true);
+  assert.equal(c.missionSession.type, 'tank');
+  assert.equal(game.submitMission(c.id, { answer: { angle: (c.missionSession.secret.notch + 1) % 6 } }).reason, 'wrong');
+  assert.equal(game.submitMission(c.id, { answer: { angle: c.missionSession.secret.notch } }).reason, 'tooFast');
+  clock.advance(AIR.SUFFOCATE_MS);
+  assert.equal(game.submitMission(c.id, { answer: { angle: c.missionSession.secret.notch } }).ok, true);
+  // 통과 중: 입력 무시 · 해치 안에 들어간 순간 다른 사람에게 안 보임
+  assert.ok(c.transit);
+  [d.x, d.y] = [obj.x * TS - 2 * TS, obj.y * TS];
+  clock.advance(AIR.TRANSIT_SWAP_MS - 60);
+  assert.equal(game.buildSnapshot(d).others.some((o) => o.id === c.id), false, '해치 안');
+  assert.equal(game.buildSnapshot(c).self.transit.side, 'out');
+  passTransit(clock);
+  const s = game.buildSnapshot(c);
+  assert.equal(c.transit, null);
   assert.equal(s.self.outdoor, true);
-  assert.ok(s.self.air < AIR.MAX_MS - 8000 && s.self.air > AIR.MAX_MS - 12000, `air ${s.self.air}`);
-  clock.advance(AIR.MAX_MS);
-  s = game.buildSnapshot(c);
+  const out = map.airlocks[0].outside;
+  assert.ok(Math.hypot(c.x / TS - out.x, c.y / TS - out.y) < 0.05, '바깥 해치 앞');
+  assert.ok(s.self.air > AIR.TANK_MS - 1500 && s.self.air <= AIR.TANK_MS, `air ${s.self.air}`);
+  // 들어가기: 바깥 해치 앞 짧은 작업 → 산소 장비실로
+  doAirlock(game, clock, c, 'in');
+  passTransit(clock);
+  const s2 = game.buildSnapshot(c);
+  assert.equal(s2.self.outdoor, undefined);
+  assert.equal(s2.self.air, undefined);
+  assert.equal(c.roomId, 'ds_suit');
+});
+
+test('사막: 바깥에서 산소통이 다 떨어지면 점점 느려지다 3초 뒤 시체 없이 죽고 모래 더미(장식)만 남음', () => {
+  const { game, clock, list: [, c, d] } = playing('desert');
+  doAirlock(game, clock, c, 'out');
+  passTransit(clock);
+  const dig = game.map.rooms.find((r) => r.id === 'ds_dig');
+  [c.x, c.y] = center(dig);
+  [d.x, d.y] = [c.x + TS * 2, c.y];
+  d.air = AIR.TANK_MS * 10; // 구경꾼은 넉넉하게(같은 시야)
+  for (let t = 0; t < AIR.TANK_MS; t += 1000) clock.advance(1000);
+  let s = game.buildSnapshot(c);
   assert.equal(s.self.air, 0);
   assert.equal(c.alive, true);
-  assert.equal(s.self.speedMul, AIR.EMPTY_SPEED);
-  assert.equal(s.blackout, AIR.EMPTY_VISION);
-  [c.x, c.y] = center(hub);
-  clock.advance(AIR.MAX_MS / AIR.REFILL_RATE + 500);
+  clock.advance(1500);
   s = game.buildSnapshot(c);
-  assert.equal(s.self.air, AIR.MAX_MS);
-  assert.equal(s.self.outdoor, undefined);
-  assert.equal(s.self.speedMul, undefined);
+  assert.ok(s.self.suffocate >= 1400, '질식 중');
+  assert.ok(s.self.speedMul < 0.7 && s.self.speedMul > AIR.SUFFOCATE_MIN_SPEED, `speedMul ${s.self.speedMul}`);
+  clock.advance(AIR.SUFFOCATE_MS);
+  assert.equal(c.alive, false);
+  assert.equal(game.bodies.length, 0, '시체 없음');
+  assert.equal(game.sandPiles.length, 1);
+  const sd = game.buildSnapshot(d);
+  assert.equal(sd.sandPiles?.length, 1, '보이는 사람에게 모래 더미');
+  assert.equal(sd.bodies.length, 0);
+  assert.equal(game.report(d.id).ok, false, '모래 더미는 신고 대상이 아님');
+});
+
+test('사막: 들어가는 작업 중이어도 시간이 다 되면 질식 · 체험 봇·유령은 해당 없음', () => {
+  const { game, clock, list: [, c] } = playing('desert');
+  doAirlock(game, clock, c, 'out');
+  passTransit(clock);
+  c.air = 500;
+  const obj = game.map.objects.find((o) => o.type === 'airlock' && o.side === 'in');
+  assert.equal(game.startMission(c.id, { missionId: obj.id }).ok, true);
+  clock.advance(600 + AIR.SUFFOCATE_MS + 100);
+  assert.equal(c.alive, false);
+  assert.equal(c.missionSession, null);
+  // 유령은 산소통이 없다
+  const s = game.buildSnapshot(c);
+  assert.equal(s.self.air, undefined);
 });
 
 test('사막: 사람마다 바깥 미션이 최소 minOutdoor개 (서로 다른 곳) · 우주선은 바깥 없음', () => {

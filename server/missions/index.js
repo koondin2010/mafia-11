@@ -22,8 +22,9 @@ import rover from './types/rover.js';
 import balance from './types/balance.js';
 import fuses from './types/fuses.js';
 import crank from './types/crank.js';
+import tank from './types/tank.js';
 
-const TYPES = new Map([hold, wires, switches, levers, calibrate, oxygen, water, prune, bloom, seeds, nutrient, pipes, solar, signal, rover, balance, fuses, crank].map((t) => [t.id, t]));
+const TYPES = new Map([hold, wires, switches, levers, calibrate, oxygen, water, prune, bloom, seeds, nutrient, pipes, solar, signal, rover, balance, fuses, crank, tank].map((t) => [t.id, t]));
 
 export function getMissionType(id) {
   const t = TYPES.get(id);

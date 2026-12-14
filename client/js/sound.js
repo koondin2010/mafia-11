@@ -111,6 +111,58 @@ function withDrive(a, drive, fn) {
   try { fn(); } finally { out = prev; }
 }
 
+/** 안의 소리들에 긴 울림(합성 잔향) — 시작 연출처럼 크고 넓은 장면용. 마른 소리도 그대로 함께 나간다 */
+let verbIR = null;
+function withVerb(a, wet, fn) {
+  if (!verbIR) {
+    const len = Math.floor(a.sampleRate * 2.8);
+    verbIR = a.createBuffer(2, len, a.sampleRate);
+    for (let ch = 0; ch < 2; ch++) { const d = verbIR.getChannelData(ch); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 2.6; }
+  }
+  const target = out || sfxBus;
+  const input = a.createGain();
+  const conv = a.createConvolver(); conv.buffer = verbIR;
+  const wetG = a.createGain(); wetG.gain.value = wet;
+  input.connect(target);
+  input.connect(conv).connect(wetG).connect(target);
+  const prev = out;
+  out = input;
+  try { fn(); } finally { out = prev; }
+}
+
+/** 금관 같은 화음: 음마다 톱니 세 겹(살짝 어긋나게) → 열렸다 닫히는 로우패스 → 부풀었다 사라지는 음량 */
+function brass(a, notes, { at = 0, dur = 2, v = 0.05, attack = 0.5, open = 2600 }) {
+  const t = a.currentTime + at;
+  const f = a.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = 0.9;
+  f.frequency.setValueAtTime(260, t);
+  f.frequency.exponentialRampToValueAtTime(open, t + attack);
+  f.frequency.exponentialRampToValueAtTime(700, t + dur);
+  const g = a.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(Math.max(0.0002, v * gainMul), t + attack);
+  g.gain.setValueAtTime(Math.max(0.0002, v * gainMul), t + dur * 0.55);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  f.connect(g).connect(dest());
+  for (const fr of notes) for (const d of [-9, 0, 8]) {
+    const o = a.createOscillator(); o.type = 'sawtooth'; o.frequency.value = fr; o.detune.value = d;
+    o.connect(f); o.start(t); o.stop(t + dur + 0.05);
+  }
+}
+
+/** 팀파니: 높게 때려서 떨어지는 사인 + 긴 몸통 + 가죽 노이즈 */
+function timpani(a, { at = 0, f = 65, v = 0.32, dur = 1.4 }) {
+  tone(a, { f0: f * 1.7, f1: f, dur: 0.11, type: 'sine', v, at, attack: 0.003 });
+  tone(a, { f0: f, f1: f * 0.94, dur, type: 'sine', v: v * 0.85, at: at + 0.01, attack: 0.006 });
+  tone(a, { f0: f * 1.5, f1: f * 1.45, dur: dur * 0.5, type: 'sine', v: v * 0.25, at: at + 0.01, attack: 0.006 });
+  noise(a, { dur: 0.3, v: v * 0.45, freq: 320, q: 0.8, type: 'lowpass', at, attack: 0.003 });
+}
+
+/** 상승음: 노이즈가 위로 쓸려 올라가며 커진다(다음 타격 직전에 끝나게) */
+function riser(a, { at = 0, dur = 1.2, v = 0.1, from = 400, to = 6000 }) {
+  noise(a, { dur, v, freq: from, sweep: to, q: 1.4, type: 'bandpass', at, attack: dur * 0.9 });
+  tone(a, { f0: from / 4, f1: to / 12, dur, type: 'sawtooth', v: v * 0.25, at, attack: dur * 0.85 });
+}
+
 /** 호루라기: 주파수 활공 + 28Hz 떨림(음높이·세기) + 입김 노이즈 */
 function whistle(a, at = 0) {
   const t = a.currentTime + at, dur = 0.72, v = 0.26 * gainMul;
@@ -244,6 +296,25 @@ const SOUNDS = {
   roverStep: (a) => { tone(a, { f0: 180, dur: 0.04, type: 'square', v: 0.05 }); noise(a, { dur: 0.06, v: 0.05, freq: 700, q: 1.5 }); },
   scaleTip: (a) => { tone(a, { f0: 240, f1: 200, dur: 0.12, type: 'triangle', v: 0.1 }); noise(a, { dur: 0.05, v: 0.06, freq: 3000, q: 3 }); },
   fuseIn: (a) => { tone(a, { f0: 1600, dur: 0.02, type: 'square', v: 0.06 }); tone(a, { f0: 500, dur: 0.06, type: 'triangle', v: 0.08, at: 0.02 }); },
+  // 사막 에어록: 해치(남이 지나갈 때도, 보이면) · 내 통과(압력 빠지는 쉭 + 철컥 + 바깥이면 바람) · 질식 3초 웅웅 · 모래 쏟아짐 · 산소통 미니게임
+  hatch: (a) => { tone(a, { f0: 140, f1: 70, dur: 0.18, type: 'square', v: 0.07 }); noise(a, { dur: 0.6, v: 0.08, freq: 2200, sweep: 500, q: 0.9, at: 0.05 }); tone(a, { f0: 95, f1: 60, dur: 0.16, type: 'square', v: 0.06, at: 1.05 }); },
+  airlock: (a, o) => withVerb(a, 0.3, () => {
+    tone(a, { f0: 180, f1: 60, dur: 0.22, type: 'square', v: 0.08 }); noise(a, { dur: 0.08, v: 0.12, freq: 3000, q: 2 }); // 잠금 풀림 철컥
+    noise(a, { dur: 0.75, v: 0.16, freq: o?.side === 'out' ? 5000 : 900, sweep: o?.side === 'out' ? 700 : 4500, q: 0.8, at: 0.12, attack: 0.08 }); // 기압 빠짐/참
+    tone(a, { f0: 70, dur: 0.9, type: 'sawtooth', v: 0.05, at: 0.1, attack: 0.3 });
+    tone(a, { f0: 120, f1: 55, dur: 0.25, type: 'square', v: 0.09, at: 0.85 }); noise(a, { dur: 0.12, v: 0.12, freq: 600, q: 1, type: 'lowpass', at: 0.85 }); // 반대편 해치 쿵
+    if (o?.side === 'out') noise(a, { dur: 1.4, v: 0.09, freq: 350, sweep: 900, q: 0.7, type: 'lowpass', at: 1.0, attack: 0.4 }); // 바깥 바람
+  }),
+  suffocate: (a) => {
+    for (let i = 0; i < 4; i++) { tone(a, { f0: 62, f1: 48, dur: 0.6, type: 'sine', v: 0.22 + i * 0.04, at: i * 0.72, attack: 0.18 }); tone(a, { f0: 124, f1: 96, dur: 0.5, type: 'triangle', v: 0.04, at: i * 0.72 + 0.05, attack: 0.15 }); } // 웅 · 웅 (맥박)
+    noise(a, { dur: 2.8, v: 0.06, freq: 500, sweep: 150, q: 0.7, type: 'lowpass', attack: 0.5 }); // 숨이 막히는 먹먹함
+    tone(a, { f0: 3100, dur: 2.6, type: 'sine', v: 0.012, at: 0.3, attack: 1.2 }); // 귀 울림
+  },
+  sandPour: (a) => { noise(a, { dur: 1.5, v: 0.11, freq: 2600, sweep: 900, q: 0.6, attack: 0.08 }); noise(a, { dur: 1.2, v: 0.08, freq: 400, q: 0.8, type: 'lowpass', at: 0.3 }); },
+  tankTurn: (a) => { tone(a, { f0: 900, f1: 700, dur: 0.035, type: 'square', v: 0.04 }); noise(a, { dur: 0.04, v: 0.05, freq: 4000, q: 2 }); },
+  tankJam: (a) => { tone(a, { f0: 160, f1: 120, dur: 0.12, type: 'square', v: 0.08 }); tone(a, { f0: 170, f1: 125, dur: 0.1, type: 'square', v: 0.06, at: 0.11 }); },
+  tankSeat: (a) => { tone(a, { f0: 220, f1: 110, dur: 0.12, type: 'square', v: 0.09 }); noise(a, { dur: 0.06, v: 0.14, freq: 2500, q: 2, at: 0.02 }); },
+  valve: (a) => { noise(a, { dur: 1.1, v: 0.12, freq: 6000, sweep: 2500, q: 0.8, attack: 0.05 }); tone(a, { f0: 600, f1: 1400, dur: 1.0, type: 'sine', v: 0.03 }); },
   airLow: (a) => { tone(a, { f0: 1180, dur: 0.07, type: 'square', v: 0.06 }); tone(a, { f0: 880, dur: 0.09, type: 'square', v: 0.06, at: 0.11 }); },
   crank: (a) => { tone(a, { f0: 900, dur: 0.015, type: 'square', v: 0.05 }); noise(a, { dur: 0.03, v: 0.05, freq: 3500, q: 4 }); },
   ventIn: (a) => { noise(a, { dur: 0.25, v: 0.35, freq: 600, sweep: 120, q: 2 }); tone(a, { f0: 220, f1: 60, dur: 0.25, type: 'square', v: 0.08 }); },
@@ -317,28 +388,46 @@ const SOUNDS = {
   mapGreenhouse: (a) => { tone(a, { f0: 900, f1: 1500, dur: 0.07, type: 'sine', v: 0.1 }); [659, 988].forEach((f, i) => tone(a, { f0: f, dur: 0.45, type: 'sine', v: 0.08, at: 0.1 + i * 0.12, attack: 0.01 })); },
   mapDesert: (a) => { noise(a, { dur: 0.7, v: 0.1, freq: 400, sweep: 1300, q: 0.7, type: 'lowpass', attack: 0.2 }); tone(a, { f0: 80, f1: 45, dur: 0.35, type: 'sine', v: 0.22, at: 0.15 }); },
   // 맵 시작 연출(mapIntro.js) — o.letters = 글자마다 거의 다 나온 초, 화면 시간표와 같은 초에 오디오 시계로 한 번에 예약
-  introShip: (a, o) => {
+  // 시작 연출은 팀파니·금관 화음·상승음·긴 울림(withVerb)으로 크게. o.name = 한글 이름이 뜨는 초(마지막 큰 화음)
+  introShip: (a, o) => withVerb(a, 0.45, () => {
+    const nm = o?.name ?? 2.6;
     noise(a, { dur: 1.4, v: 0.16, freq: 3500, sweep: 250, q: 0.8 }); // 워프에서 빠져나오는 쉬익
     tone(a, { f0: 660, f1: 70, dur: 1.4, type: 'sawtooth', v: 0.045 });
-    tone(a, { f0: 90, f1: 40, dur: 0.5, type: 'sine', v: 0.3, at: 1.35 }); noise(a, { dur: 0.3, v: 0.12, freq: 400, q: 1, type: 'lowpass', at: 1.35 }); // 도착 쿵
-    tone(a, { f0: 70, dur: 1.8, type: 'sawtooth', v: 0.035, at: 0.8, attack: 0.5 }); // 배가 지나가는 낮은 웅
-    (o?.letters ?? []).forEach((at) => { tone(a, { f0: 1400, f1: 900, dur: 0.04, type: 'square', v: 0.05, at }); noise(a, { dur: 0.05, v: 0.09, freq: 5000, q: 2, at }); }); // 철판 글자 딸깍
-    tone(a, { f0: 1320, dur: 1.4, type: 'sine', v: 0.08, at: 2.35 }); tone(a, { f0: 1980, dur: 0.9, type: 'sine', v: 0.03, at: 2.35 }); // 음파 핑
-  },
-  introGreenhouse: (a, o) => {
+    tone(a, { f0: 36, dur: 3.6, type: 'sine', v: 0.22, at: 0.1, attack: 0.8 }); // 바닥을 받치는 아주 낮은 울림
+    withDrive(a, 2.2, () => { timpani(a, { at: 1.35, f: 55, v: 0.42, dur: 1.8 }); noise(a, { dur: 0.4, v: 0.14, freq: 380, q: 1, type: 'lowpass', at: 1.35 }); }); // 도착 쿵
+    brass(a, [110, 165, 220], { at: 1.35, dur: 2.2, v: 0.05, attack: 0.35 }); // 도착 화음(A5)
+    (o?.letters ?? []).forEach((at, i) => { tone(a, { f0: 1400, f1: 900, dur: 0.04, type: 'square', v: 0.05, at }); noise(a, { dur: 0.05, v: 0.09, freq: 5000, q: 2, at }); timpani(a, { at, f: 82 + i * 4, v: 0.13, dur: 0.5 }); }); // 철판 글자 딸깍 + 북
+    riser(a, { at: nm - 1.0, dur: 1.0, v: 0.08 });
+    withDrive(a, 1.8, () => timpani(a, { at: nm, f: 49, v: 0.4, dur: 2.2 }));
+    brass(a, [110, 165, 220, 277, 330], { at: nm, dur: 2.4, v: 0.055, attack: 0.18, open: 3200 }); // 이름: 장조 큰 화음(A)
+    tone(a, { f0: 1320, dur: 1.6, type: 'sine', v: 0.07, at: nm + 0.05 }); tone(a, { f0: 1980, dur: 1.0, type: 'sine', v: 0.03, at: nm + 0.05 }); // 음파 핑
+  }),
+  introGreenhouse: (a, o) => withVerb(a, 0.6, () => {
+    const nm = o?.name ?? 2.7;
     tone(a, { f0: 900, f1: 1500, dur: 0.07, type: 'sine', v: 0.12, at: 0.55 }); // 씨앗이 떨어지는 물방울 소리
-    [262, 330, 392].forEach((f) => tone(a, { f0: f, dur: 2.8, type: 'sine', v: 0.055, at: 0.6, attack: 1.0 })); // 차오르는 화음
+    [131, 196, 262, 330, 392].forEach((f, i) => tone(a, { f0: f, dur: 3.2, type: i < 2 ? 'triangle' : 'sine', v: 0.05, at: 0.5, attack: 1.2 })); // 차오르는 넓은 화음
+    timpani(a, { at: 0.6, f: 65, v: 0.2, dur: 1.6 });
     noise(a, { dur: 0.9, v: 0.04, freq: 300, sweep: 900, q: 1, type: 'lowpass', at: 0.7 }); // 싹이 자라는 사각임
-    (o?.letters ?? []).forEach((at, i) => { const f = [523, 659, 784, 880, 1047][i % 5]; tone(a, { f0: f, dur: 0.5, type: 'sine', v: 0.09, at, attack: 0.01 }); tone(a, { f0: f * 2, dur: 0.25, type: 'triangle', v: 0.025, at }); });
-    [0, 0.11, 0.22].forEach((d) => tone(a, { f0: 2200, f1: 3100, dur: 0.08, type: 'sine', v: 0.05, at: 2.6 + d })); // 외계 새
-  },
-  introDesert: (a, o) => {
-    noise(a, { dur: 1.8, v: 0.14, freq: 300, sweep: 1100, q: 0.7, type: 'lowpass', attack: 0.6 }); // 바람이 일고
+    (o?.letters ?? []).forEach((at, i) => { const f = [523, 659, 784, 880, 1047][i % 5]; tone(a, { f0: f, dur: 0.7, type: 'sine', v: 0.09, at, attack: 0.01 }); tone(a, { f0: f * 2, dur: 0.3, type: 'triangle', v: 0.025, at }); });
+    riser(a, { at: nm - 0.9, dur: 0.9, v: 0.05, from: 800, to: 7000 });
+    timpani(a, { at: nm, f: 65, v: 0.3, dur: 2.0 });
+    brass(a, [131, 196, 262, 330, 392, 494], { at: nm, dur: 2.6, v: 0.04, attack: 0.5, open: 2200 }); // 이름: Cmaj7 숨처럼 부풀어 오름
+    [1047, 1319, 1568, 2093].forEach((f, i) => tone(a, { f0: f, dur: 0.9, type: 'sine', v: 0.035, at: nm + 0.08 + i * 0.07 })); // 반짝이는 위 음
+    [0, 0.11, 0.22].forEach((d) => tone(a, { f0: 2200, f1: 3100, dur: 0.08, type: 'sine', v: 0.05, at: nm + 0.6 + d })); // 외계 새
+  }),
+  introDesert: (a, o) => withVerb(a, 0.5, () => {
+    const nm = o?.name ?? 2.7;
+    noise(a, { dur: 1.8, v: 0.16, freq: 300, sweep: 1100, q: 0.7, type: 'lowpass', attack: 0.6 }); // 바람이 일고
     noise(a, { dur: 1.6, v: 0.1, freq: 1100, sweep: 350, q: 0.7, type: 'lowpass', at: 1.8 }); // 잦아듦
-    tone(a, { f0: 70, f1: 38, dur: 0.7, type: 'sine', v: 0.38, at: 1.2 }); noise(a, { dur: 0.25, v: 0.2, freq: 200, q: 1, type: 'lowpass', at: 1.2 }); // 큰 북
-    (o?.letters ?? []).forEach((at) => { tone(a, { f0: 110, f1: 50, dur: 0.25, type: 'sine', v: 0.22, at }); noise(a, { dur: 0.14, v: 0.1, freq: 600, q: 1, type: 'lowpass', at }); }); // 돌 글자가 모래에서 솟는 둔탁함
-    tone(a, { f0: 1760, dur: 0.9, type: 'triangle', v: 0.06, at: 2.7 }); tone(a, { f0: 2640, dur: 0.6, type: 'sine', v: 0.03, at: 2.7 }); // 햇빛 반짝
-  },
+    tone(a, { f0: 41, dur: 3.8, type: 'sawtooth', v: 0.05, at: 0.2, attack: 1.0 }); tone(a, { f0: 62, dur: 3.6, type: 'sawtooth', v: 0.03, at: 0.4, attack: 1.0 }); // 드론(E·B)
+    withDrive(a, 2.4, () => { timpani(a, { at: 1.2, f: 44, v: 0.48, dur: 2.0 }); noise(a, { dur: 0.3, v: 0.22, freq: 220, q: 1, type: 'lowpass', at: 1.2 }); }); // 큰 북
+    (o?.letters ?? []).forEach((at) => { timpani(a, { at, f: 62, v: 0.2, dur: 0.45 }); noise(a, { dur: 0.16, v: 0.1, freq: 600, q: 1, type: 'lowpass', at }); }); // 돌 글자가 모래에서 솟는 둔탁함
+    riser(a, { at: nm - 1.0, dur: 1.0, v: 0.09, from: 300, to: 3000 });
+    withDrive(a, 2.0, () => { timpani(a, { at: nm, f: 41, v: 0.45, dur: 2.4 }); timpani(a, { at: nm + 0.18, f: 55, v: 0.22, dur: 1.2 }); });
+    brass(a, [82, 123, 165, 208, 247], { at: nm, dur: 2.6, v: 0.055, attack: 0.25, open: 2400 }); // 이름: E 장조(프리지안 도미넌트의 으뜸 화음)
+    brass(a, [175, 262], { at: nm - 0.5, dur: 0.7, v: 0.03, attack: 0.2, open: 1500 }); // 앞꾸밈: F → E 반음 내려앉기
+    tone(a, { f0: 1760, dur: 1.0, type: 'triangle', v: 0.05, at: nm + 0.25 }); tone(a, { f0: 2640, dur: 0.7, type: 'sine', v: 0.03, at: nm + 0.25 }); // 햇빛 반짝
+  }),
   win: (a) => [523, 659, 784, 1047, 1319].forEach((f, i) => tone(a, { f0: f, dur: 0.35, type: 'triangle', v: 0.16, at: i * 0.11 })),
   lose: (a) => [392, 349, 311, 262].forEach((f, i) => tone(a, { f0: f, dur: 0.45, type: 'triangle', v: 0.16, at: i * 0.18 })),
 };

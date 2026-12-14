@@ -221,7 +221,7 @@ export const MISSION = Object.freeze({
   MIN_MS: {
     holdRatio: 0.9, wires: 1500, switchesBase: 600, switchesPer: 150, leversPer: 500, calibratePer: 600, oxygenBase: 1200, oxygenPer: 250,
     waterPer: 700, prunePer: 250, bloomPer: 800, seedsPer: 300, nutrient: 2000, pipesPer: 120,
-    solarPer: 600, signal: 2000, roverPer: 90, balancePer: 300, fusesPer: 500, crankPer: 700,
+    solarPer: 600, signal: 2000, roverPer: 90, balancePer: 300, fusesPer: 500, crankPer: 700, tank: 2400,
   }, // 최소 소요 시간
 });
 
@@ -262,16 +262,22 @@ export const sabotageFixId = (kind) => `sabotage:${kind}`;
 export const crisesOfMap = (mapId) => Object.keys(SABOTAGE.CRISES).filter((k) => SABOTAGE.CRISES[k].mapId === (mapId ?? DEFAULT_MAP_ID));
 
 /**
- * 바깥 공기(사막 기지): 바깥(맵 outdoor 칸)에 있는 산 사람은 산소통(air)이 줄고, 기지 안에선 빨리 다시 찬다.
- * 다 떨어지면 기지로 돌아올 때까지 느려지고 시야가 좁아진다(죽지 않는다). 유령은 해당 없음.
+ * 바깥 공기(사막 기지): 기지(선체) 밖으로는 걸어 나갈 수 없다. 산소 장비실 에어록에서 산소통을 끼우면(EXIT 미니게임)
+ * 해치를 지나 바깥으로 나가고, 산소통은 TANK_MS 동안 버틴다(바깥에서 다시 차지 않는다). 나온 해치 앞에서 ENTER 작업을 하면 기지로 돌아온다.
+ * 바깥에서 다 떨어지면(다시 들어가는 작업 중이어도) SUFFOCATE_MS 동안 점점 느려지다가 시체 없이 죽고, 그 자리에 모래 더미(장식)가 쌓인다.
+ * 유령·배 속·체험 봇은 해당 없음. 벤트 안·에어록 통과 중에는 줄지 않는다.
  */
 export const AIR = Object.freeze({
-  MAX_MS: 50_000, // 가득 찬 산소통으로 바깥에 있을 수 있는 시간
-  REFILL_RATE: 4, // 기지 안에서 차는 속도(바깥에서 줄어드는 속도의 배수)
-  EMPTY_SPEED: 0.6, // 다 떨어졌을 때 이동 속도 배율
-  EMPTY_VISION: 0.5, // 다 떨어졌을 때 시야 배율
-  LOW_MS: 12_000, // 이 아래면 경고(클라 HUD 빨강·삑)
+  TANK_MS: 100_000, // 산소통 하나로 바깥에 있을 수 있는 시간
+  LOW_MS: 20_000, // 이 아래면 경고(클라 HUD 빨강·삑)
+  SUFFOCATE_MS: 3000, // 다 떨어진 뒤 쓰러질 때까지
+  SUFFOCATE_MIN_SPEED: 0.15, // 쓰러지기 직전 이동 속도 배율(그동안 선형으로 줄어든다)
+  TRANSIT_MS: 1700, // 에어록 통과 연출 전체(이동 불가)
+  TRANSIT_SWAP_MS: 850, // 이 시각에 해치 반대편으로 옮겨진다(앞은 해치로 걸어 들어감, 뒤는 걸어 나옴)
+  EXIT: Object.freeze({ type: 'tank', params: Object.freeze({ notches: 6 }), name: '산소통 끼우기', desc: '산소통 홈을 소켓 돌기에 맞춰 돌린 뒤 끼우고 밸브를 여세요.' }),
+  ENTER: Object.freeze({ type: 'hold', params: Object.freeze({ durationMs: 2500 }), name: '에어록 열기', desc: '해치 손잡이를 누르고 있어 기압을 맞추세요.' }),
 });
+export const airlockMissionId = (id, side) => `airlock:${id}:${side}`;
 
 export const VENT = Object.freeze({
   ACTION_GAP_MS: 350, // 벤트 동작(들어가기/이동/나오기) 사이 최소 간격

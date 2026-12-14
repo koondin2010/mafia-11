@@ -1,16 +1,19 @@
 // 사막 기지 맵 레이아웃 — 사람이 직접 고치는 순수 데이터. (단위: 타일, 1타일 = 32px) 형식은 shipLayout.js 머리 주석과 같다.
 //
 //  붉은 모래 행성의 전초기지. 왼쪽 위 = 기지 건물(hull 안 — 공기 있음), 오른쪽과 아래 = 바깥 모래밭(hull 밖 — 산소통 시간 제한).
-//  나가는 문은 두 곳: 관제 센터 동쪽 정문 · 탐사차 차고 남쪽 차고문. 바깥 장소 6곳은 모래밭 위 작업장이다.
+//  밖으로 걸어 나가는 문은 없다: 산소 장비실의 에어록(airlocks)에서 산소통을 끼우면(미니게임) 해치로 나가고,
+//  바깥 해치 앞에서 짧은 작업을 해야 다시 들어온다(server/systems/air.js). 바깥 장소 6곳은 모래밭 위 작업장이다.
 //
-//   숙소 ─ 식당 ─ 의무실        펌프장      태양광 단지
+//   숙소 ─ 식당 ─ 의무실 ─ [산소 장비실] ═해치═▶ 펌프장   태양광 단지
 //    │             │                 (모래밭)
-//   발전실 ─ 정수 ─ [관제 센터] ═정문═▶             기상 레이더
+//   발전실 ─ 정수 ─ [관제 센터]                      기상 레이더
 //    │                        ~~~~~~~~~~~~~~~~
-//   탐사차 차고 ═차고문═▶  채굴장     추락선 잔해      발굴 현장
+//   탐사차 차고              채굴장     추락선 잔해      발굴 현장
 //
 // 바깥: outdoorOutsideHull = true → hull 밖 바닥이 전부 바깥(공기 없음). sand = 넓은 모래밭(복도와 같은 HALL),
 // rocks = 모래밭의 바위·절벽(벽). 바깥 장소는 theme(themeDesert.js)의 outdoor: true.
+// airlocks: [{ id, room, station: [방 기준 x, y] 산소통 끼우는 곳, hatch: [방 기준 x, y, h] 안쪽 해치(동쪽 벽에 붙은 고체 소품),
+//   outside: [x, y] 바깥 해치 앞(절대, 다시 들어가는 작업 지점), outHatch: [x, y, h] 바깥 해치(절대, 선체 벽 바깥 면) }]
 // 고친 뒤 `npm run validate-map`.
 
 export default {
@@ -108,6 +111,16 @@ export default {
       stations: { 'ds_rover_route:0': [12, 2], 'ds_ore_haul:1': [10, 10] },
     },
 
+    {
+      id: 'ds_suit', rect: { x: 62, y: 17, w: 10, h: 10 }, cut: 0, tint: '#6FA8C9',
+      deco: { floor: 'grate', edge: 'hazard', wall: ['suits', 'gauge', 'lamp', 'suits', 'sign'], items: [['helmet', 1, 8], ['boots', 3, 8], ['hose', 5, 1], ['mat', 6, 3, 2, 3]] },
+      props: [
+        { kind: 'locker', x: 0, y: 1, w: 1, h: 3, solid: true },
+        { kind: 'o2rack', x: 2, y: 0, w: 3, h: 1, solid: true },
+      ],
+      stations: { 'ds_suit_charge:0': [2, 5] },
+    },
+
     /* ── 바깥 ── */
     {
       id: 'ds_pump', rect: { x: 78, y: 6, w: 12, h: 10 }, cut: 0, tint: '#7FA0B5',
@@ -190,9 +203,14 @@ export default {
 
   doorRooms: ['ds_quarters', 'ds_med', 'ds_water'],
 
+  // 에어록: 산소 장비실 동쪽 벽의 해치 ↔ 바깥 모래밭
+  airlocks: [
+    { id: 'ds_lock', room: 'ds_suit', station: [8, 4], hatch: [9, 3, 3], outside: [75, 21], outHatch: [73, 20, 3] },
+  ],
+
   // 바깥 모래밭의 바위·절벽(벽) — 시야를 끊고 길을 고르지 않게
   rocks: [
-    [76, 22, 5, 4], [88, 25, 4, 6], [96, 34, 4, 3], [84, 42, 5, 3], [100, 46, 3, 4], [110, 47, 6, 3],
+    [78, 26, 4, 3], [88, 25, 4, 6], [96, 34, 4, 3], [84, 42, 5, 3], [100, 46, 3, 4], [110, 47, 6, 3],
     [92, 40, 3, 3], [118, 22, 3, 6], [70, 56, 4, 3], [56, 52, 3, 3], [44, 52, 3, 2], [96, 66, 4, 4],
     [88, 68, 4, 5], [67, 68, 4, 3], [76, 63, 3, 3], [94, 12, 2, 5], [84, 30, 2, 2],
   ],
@@ -206,9 +224,7 @@ export default {
     { id: 'quarters-mess', x: 21, y: 10, w: 8, h: 3 },
     { id: 'mess-med', x: 42, y: 14, w: 7, h: 3 },
     { id: 'power-garage', x: 15, y: 43, w: 3, h: 12 },
-    // 나가는 문
-    { id: 'gate-east', x: 70, y: 37, w: 4, h: 4 },
-    { id: 'gate-garage', x: 33, y: 58, w: 7, h: 4 },
+    { id: 'med-suit', x: 59, y: 21, w: 3, h: 4 },
     // 바깥 모래밭(넓은 바닥)
     { id: 'sand-east', x: 73, y: 2, w: 49, h: 74 },
     { id: 'sand-south', x: 39, y: 49, w: 34, h: 27 },

@@ -677,6 +677,35 @@ export function drawLookProp(g, p, ts, C, H) {
     }
 
     /* ── 사막 ── */
+    case 'hatch': case 'hatchOut': { // 에어록 해치(산소 장비실 동쪽 벽 · 바깥 선체 면): 두꺼운 철문 + 둥근 창 + 손잡이 바퀴 + 경고 띠
+      const b = box3(g, x + 2, y + 2, w - 4, h - 4, ts * 0.35, C.mgMetal, C.mgMetalDark, C, C.mapPropEdge);
+      g.fillStyle = C.mapPropDark; g.fillRect(b.tx + 3, b.ty + 3, b.tw - 6, b.th - 6);
+      g.fillStyle = C.mgMetal; g.fillRect(b.tx + 5, b.ty + 5, b.tw - 10, b.th - 10);
+      g.strokeStyle = C.mgMetalDark; g.lineWidth = 1.5; g.beginPath(); g.moveTo(b.tx + 5, b.ty + b.th / 2); g.lineTo(b.tx + b.tw - 5, b.ty + b.th / 2); g.stroke(); // 문짝 이음
+      const cx = b.tx + b.tw / 2;
+      g.fillStyle = C.mapInk; circle(g, cx, b.ty + b.th * 0.25, Math.min(7, b.tw * 0.28)); g.fill();
+      g.fillStyle = p.kind === 'hatch' ? C.mgWater : C.mapScreen; circle(g, cx - 1, b.ty + b.th * 0.25 - 1, Math.min(5, b.tw * 0.2)); g.fill(); // 창
+      g.strokeStyle = C.mapInk; g.lineWidth = 2; circle(g, cx, b.ty + b.th * 0.68, Math.min(7, b.tw * 0.3)); g.stroke(); // 바퀴
+      g.beginPath(); g.moveTo(cx - 7, b.ty + b.th * 0.68); g.lineTo(cx + 7, b.ty + b.th * 0.68); g.moveTo(cx, b.ty + b.th * 0.68 - 7); g.lineTo(cx, b.ty + b.th * 0.68 + 7); g.stroke();
+      g.save(); g.beginPath(); g.rect(b.tx, b.fy, b.tw, b.fd); g.clip();
+      g.fillStyle = C.mapHazard; for (let i = b.tx - 8; i < b.tx + b.tw; i += 8) { g.beginPath(); g.moveTo(i, b.fy + b.fd); g.lineTo(i + 4, b.fy + b.fd); g.lineTo(i + 8, b.fy); g.lineTo(i + 4, b.fy); g.fill(); }
+      g.restore();
+      g.fillStyle = C.mapLamp; g.fillRect(b.tx + b.tw / 2 - 3, b.ty - 1, 6, 3); // 위 표시등
+      if (p.kind === 'hatchOut') { g.fillStyle = withAlpha(C.mgSandDark, 0.6); g.fillRect(b.tx - 2, b.fy + b.fd - 3, b.tw + 4, 4); } // 발치에 쌓인 모래
+      return true;
+    }
+    case 'o2rack': { // 산소통 거치대: 낮은 틀 + 세워 둔 산소통(경고 띠·꼭지)
+      const b = box3(g, x + 2, y + 4, w - 4, h - 6, ts * 0.25, C.mapPropDark, C.mapPropFront, C);
+      const n = Math.max(2, Math.round(p.w * 1.7));
+      for (let i = 0; i < n; i++) {
+        const tx = b.tx + 4 + i * ((b.tw - 8) / n), tw = (b.tw - 8) / n - 3;
+        g.fillStyle = C.mgMetal; g.fillRect(tx, y - ts * 0.35, tw, b.ty - y + ts * 0.35 + b.th);
+        g.fillStyle = C.mapHazard; g.fillRect(tx, y - ts * 0.1, tw, 3);
+        g.fillStyle = C.mgMetalDark; g.fillRect(tx + tw / 2 - 2, y - ts * 0.45, 4, 4);
+        g.fillStyle = withAlpha(C.mapPaper, 0.35); g.fillRect(tx + 1, y - ts * 0.3, 2, b.th);
+      }
+      return true;
+    }
     case 'bunk': { // 2층 침대: 틀 + 윗칸 매트리스 + 사다리 + 방 색 담요
       const b = box3(g, x + 2, y + 2, w - 4, h - 4, ts * 0.55, C.mgMetal, C.mgMetalDark, C);
       g.fillStyle = C.mapPropTop; g.fillRect(b.tx + 3, b.ty + 3, b.tw - 6, b.th - 4);

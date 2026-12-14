@@ -127,8 +127,9 @@ function route() {
 /** 배경 음악: 플레이 중·토론·결과에만, 투표 중에는 멈춘다 */
 function syncMusic() {
   const p = state.room ? state.phase : null;
-  if (p === PHASE.PLAYING) setMusic({ active: true, mode: 'play' });
-  else if (p === PHASE.MEETING_DISCUSS || p === PHASE.MEETING_RESULT) setMusic({ active: true, mode: 'meeting' });
+  const track = state.settings?.map ?? 'ship'; // 맵마다 다른 곡 (우주선 = SPACE, 온실 = TIMES, 사막 = MINDS)
+  if (p === PHASE.PLAYING) setMusic({ active: true, mode: 'play', track });
+  else if (p === PHASE.MEETING_DISCUSS || p === PHASE.MEETING_RESULT) setMusic({ active: true, mode: 'meeting', track });
   else setMusic({ active: false });
 }
 

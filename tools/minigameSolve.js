@@ -81,6 +81,7 @@ export function solveNewPuzzle(type, pz) {
       return { answer: { fill }, waitMs: M.fusesPer * pz.blown.length + 300 };
     }
     case 'crank': return { answer: { turns: pz.turns }, waitMs: M.crankPer * pz.turns + 300 };
+    case 'tank': return { answer: { angle: pz.notch }, waitMs: M.tank + 300 };
     default: return null;
   }
 }

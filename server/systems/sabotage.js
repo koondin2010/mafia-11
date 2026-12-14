@@ -181,7 +181,7 @@ export function crisisSlowMul(game, p) {
 
 /** 이 사람의 시야 배율 = 시야 위기 × 빈 산소통(바깥) */
 export function visionMulOf(game, p) {
-  return blackoutVisionMul(game, p) * (game.airVisionMul ? game.airVisionMul(p) : 1);
+  return blackoutVisionMul(game, p);
 }
 
 /** 스냅샷 조각 (수신자별) */

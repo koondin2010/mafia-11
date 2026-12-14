@@ -29,6 +29,7 @@ import * as sideChat from '../sideChat.js';
 import { sfx } from '../sound.js';
 import { setAmbience } from '../ambience.js';
 import { effects, reducedMotion } from '../audio.js';
+import { drawAirlockPoints, drawHatchOpen, hatchOpenAt, drawSandPiles, drawTransitShade, drawSuffocation, suffocationSway } from '../airlockUi.js';
 
 const RAYS_NORMAL = 96;
 const RAYS_LOW = 48;
@@ -115,6 +116,18 @@ function findNearTarget() {
         bestD = d;
         best = { kind: 'mission', x: ox, y: Math.min(oy - ts * 0.6, sy - 20), label: SABOTAGE.CRISES[f.kind].fixName, missionId: sabotageFixId(f.kind) };
       }
+    }
+  }
+  // 사막 에어록: 기지 안이면 산소통 끼우는 곳, 바깥이면 해치 앞(산 사람만, 팀 무관 — 서버와 같은 규칙)
+  if (canAct() && !world.vent && !world.transit) {
+    const side = world.outdoor ? 'in' : 'out';
+    for (const o of world.map.objects) {
+      if (o.type !== 'airlock' || o.side !== side) continue;
+      const ox = o.x * ts, oy = o.y * ts;
+      const d = Math.hypot(ox - sx, oy - sy);
+      if (d > WORLD.INTERACT_MISSION_TILES * ts || d >= bestD || !hasLineOfSight(world.map.grid, sx, sy, ox, oy)) continue;
+      bestD = d;
+      best = { kind: 'mission', x: ox, y: Math.min(oy - ts * 0.6, sy - 20), label: (side === 'out' ? AIR.EXIT : AIR.ENTER).name, missionId: o.id };
     }
   }
   if (canAct() && world.vent) {
@@ -265,7 +278,7 @@ export function onMissionPuzzle(c, m) {
   if (!running || c.state.phase !== PHASE.PLAYING) { c.sendQuiet(C2S.MISSION_CANCEL, {}); return; }
   // 사보타주 수리는 내 목록에 없다 — 서버가 퍼즐과 함께 이름·설명을 보낸다
   const mission = c.state.missions.find((x) => x.missionId === m.missionId)
-    ?? (m.title ? { name: m.title, desc: m.desc ?? '', roomName: world?.map.rooms.find((r) => r.id === m.roomId)?.name ?? '', stepCount: 1 } : null);
+    ?? (m.title ? { name: m.title, desc: m.desc ?? '', roomName: world?.map.rooms.find((r) => r.id === m.roomId)?.name ?? (world?.outdoor ? '바깥 모래밭' : ''), stepCount: 1 } : null);
   input?.reset(); // 이동 키를 누른 채로 열려도 멈춘다(세션 중엔 서버도 이동을 멈춘다)
   modal.open(mission, m);
 }
@@ -281,7 +294,7 @@ export function onMissionResult(c, m) {
     return;
   }
   const wasOpen = modal?.isOpen();
-  if (m.ok) sfx(m.missionDone ? 'mission' : 'step');
+  if (m.ok && !m.airlock) sfx(m.missionDone ? 'mission' : 'step'); // 에어록은 해치 소리가 대신한다
   if (m.ok && m.fix) showCenter(`${SABOTAGE.CRISES[m.fix]?.fixName ?? '수리'} 완료`, '');
   modal?.result(m);
   if (!m.ok && m.closed && wasOpen && CLOSE_TEXT[m.reason]) c.toast(CLOSE_TEXT[m.reason]);
@@ -525,7 +538,7 @@ function frame(t) {
   predict(world, input.vector(), dt, now, {
     send: (m) => ctx.sendQuiet(C2S.INPUT, m),
     moveSpeed,
-    active: playing && ctx.net.isOpen() && !world.vent && !world.eatenBy && !hud.isOverlayOpen('menu-overlay') && !modal.isOpen(), // 지도가 열려 있어도 이동 가능, 미션·벤트 중·연결 끊김엔 정지
+    active: playing && ctx.net.isOpen() && !world.vent && !world.eatenBy && !world.transit && !hud.isOverlayOpen('menu-overlay') && !modal.isOpen(), // 지도가 열려 있어도 이동 가능, 미션·벤트 중·연결 끊김엔 정지
   });
   sampleOthers(world, now, dt);
   if (!world.ready) { drawWaiting(); return; }
@@ -540,7 +553,12 @@ function frame(t) {
   // 화면 흔들림(킬 연출): 카메라만 잠깐 흔든다
   let shx = 0, shy = 0;
   if (now < shake.until && fx.shake) { const k = (shake.until - now) / 260; shx = (Math.random() - 0.5) * shake.mag * k; shy = (Math.random() - 0.5) * shake.mag * k; }
+  // 질식(사막): 산소가 떨어진 3초 동안 화면이 웅웅 흔들리며 좁아진다
+  const sufK = playing && world.alive && world.suffocateAt != null ? Math.min(1, (now - world.suffocateAt) / AIR.SUFFOCATE_MS) : null;
+  const sway = suffocationSway(sufK, now / 1000, reducedMotion());
+  shx += sway.dx; shy += sway.dy;
   cam.x += shx; cam.y += shy;
+  cam.scale *= sway.zoom;
   g.setTransform(1, 0, 0, 1, 0, 0);
   applyCamera(g, cam, dpr);
   mapRenderer.draw(g, cam, dpr);
@@ -562,6 +580,19 @@ function frame(t) {
   for (const st of stationById.values()) {
     if (Math.abs(st.x * ts - cam.x) > vw || Math.abs(st.y * ts - cam.y) > vh) continue;
     drawStation(g, st, ts, stationStatus.get(st.stationId) ?? 'idle', time, C);
+  }
+  // 에어록(사막): 작업 지점 + 누가 지나갈 때 해치가 열렸다 닫힘(먼저 들어가는 쪽 → 반 박자 뒤 나오는 쪽)
+  if (world.map.airlocks?.length) {
+    drawAirlockPoints(g, world.map, ts, time, C, playing && canAct() && !world.vent && !world.transit ? (world.outdoor ? 'in' : 'out') : null);
+    world.hatchFx = world.hatchFx.filter((f) => now - f.at < 2000);
+    for (const f of world.hatchFx) {
+      if (f.fresh) { f.fresh = false; if (now - f.at < 400) sfx('hatch'); }
+      for (const hp of world.map.props) {
+        if (hp.airlockId !== f.id) continue;
+        const first = (hp.kind === 'hatch') === (f.side === 'out');
+        drawHatchOpen(g, hp, ts, hatchOpenAt(now - f.at - (first ? 0 : 650), 1150), C);
+      }
+    }
   }
 
   // 벤트 (맵 오브젝트 — 누구에게나 보인다. 쓸 수 있는지는 직업)
@@ -590,6 +621,12 @@ function frame(t) {
   for (const b of world.bodies) {
     drawBody(g, b.x, b.y, b.color, b.id);
     if (b.infected) drawBodyInfectMark(g, b.x, b.y, time); // 감염 표식 (서버가 감염시킨 팀에게만 보낸다)
+  }
+
+  // 모래 더미(사막 질식 자리 — 장식, 신고 대상 아님). 처음 보이는 순간 막 쌓이는 중이면 소리
+  if (world.sandPiles.size) {
+    for (const [id, sp] of world.sandPiles) if (!sp.sounded) { sp.sounded = true; if (now - sp.at < 600 && id) sfx('sandPour'); }
+    drawSandPiles(g, world.sandPiles, now, C, { still: reducedMotion(), cull: (x, y) => Math.abs(x - cam.x) < vw && Math.abs(y - cam.y) < vh });
   }
 
   // 능력 대상 링 (발밑)
@@ -641,7 +678,8 @@ function frame(t) {
     const visionKey = state.role?.visionSetting ?? 'visionCrew';
     const baseTiles = world.visionTiles ?? state.settings?.[visionKey] ?? 8; // 배 속이면 삼킨 사람의 시야
     // 정전: 시야가 쭉 좁아졌다가(약 1.2초) 발전기를 켜면 다시 넓어진다. 움직임 줄이기면 바로
-    const targetTiles = world.blackout < 1 ? Math.max(SABOTAGE.BLACKOUT_MIN_TILES, baseTiles * world.blackout) : baseTiles;
+    let targetTiles = world.blackout < 1 ? Math.max(SABOTAGE.BLACKOUT_MIN_TILES, baseTiles * world.blackout) : baseTiles;
+    if (sufK != null) targetTiles = Math.max(1.5, targetTiles * (1 - 0.6 * sufK)); // 질식: 점점 좁아짐
     const vNow = performance.now(), frameDt = Math.min(0.1, (vNow - visionAt) / 1000);
     visionAt = vNow;
     if (visionTiles === null || reducedMotion()) visionTiles = targetTiles;
@@ -652,6 +690,7 @@ function frame(t) {
   }
   if (!low) vignette.draw(g, canvas.width, canvas.height);
   drawCrisisAir(g, canvas.width, canvas.height, now, low, C); // 포자 폭발·모래폭풍: 화면에 떠도는 알갱이
+  if (sufK != null) drawSuffocation(g, canvas.width, canvas.height, sufK, now / 1000, C, reducedMotion());
 
   // 나는 항상 또렷하게 (마스크 위)
   applyCamera(g, cam, dpr);
@@ -659,7 +698,10 @@ function frame(t) {
   const selfCr = selfVentAnim && !ghostView ? crouch(selfVentAnim.kind, selfT) : null;
   if (world.vent) g.globalAlpha = selfCr ? Math.max(0.4, selfCr.alpha) : 0.4; // 벤트 안: 나만 흐리게 보인다(다른 사람에겐 안 보임)
   // 배 속이면 나는 그리지 않는다(삼킨 사람 자리에 겹쳐 있다)
-  if (!world.eatenBy) drawPlayer(g, selfX, selfY, me?.color ?? 'silver', world.facing, world.moving, world.walk, me?.name, { pose: ghostView ? 'ghost' : 'alive', time, nameColor: nameColor(me, C), squash: selfCr?.squash, sink: selfCr?.sink });
+  const tr = world.transit ? now - world.transit.at : null; // 에어록 통과: 해치 안에 들어간 순간은 그리지 않는다, 걷는 모션은 그대로
+  const inHatch = tr != null && Math.abs(tr - AIR.TRANSIT_SWAP_MS) < AIR.TRANSIT_SWAP_MS * 0.22;
+  if (tr != null) world.walk += dt;
+  if (!world.eatenBy && !inHatch) drawPlayer(g, selfX, selfY, me?.color ?? 'silver', world.facing, world.moving || tr != null, world.walk, me?.name, { pose: ghostView ? 'ghost' : 'alive', time, nameColor: nameColor(me, C), squash: selfCr?.squash, sink: selfCr?.sink });
   if (world.infected && !ghostView) drawInfectAura(g, selfX, selfY, time, 0, fx.particles);
   g.globalAlpha = 1;
   if (world.infected !== lastInfected) {
@@ -667,7 +709,10 @@ function frame(t) {
     if (world.infected) { ctx.toast('역병에 감염됐어요. 다음 회의가 열리면 쓰러집니다'); sfx('plague'); }
   }
   g.setTransform(1, 0, 0, 1, 0, 0);
+  drawTransitShade(g, canvas.width, canvas.height, world.transit, now, C); // 해치를 지나는 순간 어두워졌다 밝아짐
   cam.x -= shx; cam.y -= shy;
+  cam.scale /= sway.zoom;
+  updateAirlockSounds(now, sufK);
 
   // HUD
   const room = roomAt(world.map, selfX, selfY);
@@ -836,6 +881,7 @@ export function onMeetingStart() {
 /** 본인 사망: 잠깐 어두워짐 → 문구 → 1.5초 안에 사라짐 */
 export function onDied(_c, cause) {
   if (cause === 'eject') return; // 추방은 회의 화면이 연출한다
+  if (cause === 'suffocate') showCenter('산소가 바닥났어요', '', { ms: 2600 });
   sfx('death');
   const fx = $('death-fx');
   show(fx, false);
@@ -959,18 +1005,30 @@ function drawCrisisAir(g, w, h, now, low, C) {
   g.restore();
 }
 
-/** 산소통 게이지(사막 기지): 바깥에 있거나 덜 찼을 때만. 12초 아래면 빨강 + 3초마다 삑 */
+/** 산소통 게이지(사막 기지): 바깥(또는 해치 통과 중)일 때만. 20초 아래면 빨강 + 삑(10초 아래는 더 자주) */
 let lastAirBeep = 0, airShown = false;
 function updateAirHud(now, playing) {
   const air = world.air;
-  const want = playing && world.alive && air != null && (world.outdoor || air < AIR.MAX_MS - 50);
+  const want = playing && world.alive && air != null;
   if (want !== airShown) { airShown = want; show($('hud-air'), want); }
   if (!want) return;
   const low = air < AIR.LOW_MS;
-  $('air-bar-fill').style.width = `${Math.round((air / AIR.MAX_MS) * 100)}%`;
+  $('air-bar-fill').style.width = `${Math.round((air / AIR.TANK_MS) * 100)}%`;
   $('air-sec').textContent = `${Math.ceil(air / 1000)}초`;
   $('hud-air').classList.toggle('is-low', low);
-  if (low && world.outdoor && air > 0 && now - lastAirBeep > 3000) { lastAirBeep = now; sfx('airLow'); }
+  if (low && world.outdoor && air > 0 && now - lastAirBeep > (air < 10_000 ? 1000 : 3000)) { lastAirBeep = now; sfx('airLow'); }
+}
+
+/** 에어록 통과 시작·끝, 질식 시작 소리와 안내(내 상태로만) */
+let lastTransit = null, lastSuf = null;
+function updateAirlockSounds(now, sufK) {
+  const tr = world.transit?.side ?? null;
+  if (tr && !lastTransit) sfx('airlock', { side: tr });
+  if (!tr && lastTransit === 'out' && world.outdoor && world.alive) showCenter('바깥 모래밭', `산소통 ${Math.round(AIR.TANK_MS / 1000)}초 · 나온 해치에서 다시 들어와요`, { ms: 2600 });
+  lastTransit = tr;
+  const suf = sufK != null;
+  if (suf && !lastSuf) sfx('suffocate');
+  lastSuf = suf;
 }
 
 export function leave() {

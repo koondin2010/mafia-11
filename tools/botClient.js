@@ -130,7 +130,18 @@ function startBot(i, { host = false, onRoom } = {}) {
   let bellyGoal = null, lastEmergency = 0; // 배 속이 찬 봇 → 긴급 버튼
   let crisis = null, sabotageAt = 0; // 진행 중인 위기 { kind } (스냅샷 공용 정보)
   const needsAllFakes = () => role?.abilities?.some((a) => a.locked); // 해금형(스파이): 가짜 미션을 다 해야 킬이 생긴다
-  const nextMission = () => {
+  // 사막 에어록: 목표가 해치 반대편이면 에어록 작업 지점을 먼저 간다(나가기 = 산소통 끼우기, 들어오기 = 해치 열기).
+  // 바깥에서 산소통이 30초 아래로 떨어지거나 바깥에 할 일이 없으면 들어온다.
+  const viaAirlock = (goal) => {
+    const a = mapData?.airlocks?.[0];
+    if (!a || !alive || !self) return goal;
+    const outAt = (st) => mapData.outdoor?.[Math.floor(st.y) * mapData.width + Math.floor(st.x)] === '1';
+    const go = (side, st) => ({ m: { missionId: `airlock:${a.id}:${side}`, stationId: `airlock:${a.id}:${side}` }, st });
+    if (self.outdoor) return !goal || !outAt(goal.st) || (self.air ?? 0) < 30_000 ? go('in', a.outside) : goal;
+    return goal && outAt(goal.st) ? go('out', a.inside) : goal;
+  };
+  const nextMission = () => viaAirlock(nextMissionRaw());
+  const nextMissionRaw = () => {
     if (!missionsMode || !mapData || !self) return null;
     // 위기 중엔 산 시민팀 봇이 수리 지점으로 (마피아는 모른 척 하던 일을 계속)
     if (crisis && alive && !isMafiaBot()) {

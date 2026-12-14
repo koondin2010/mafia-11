@@ -75,6 +75,10 @@ export function createWorld(map) {
     sabotageReadyMs: null, // canSabotage 직업만: 위기 공용 쿨타임
     doorReadyMs: null, // canSabotage 직업만: { roomId: ms | -1(닫힘) }
     doorsClosed: new Set(), // 닫힌 문 id
+    air: null, outdoor: false, suffocate: null, suffocateAt: null, // 사막 산소통
+    transit: null, // 에어록 통과 중 {side, at(로컬)}
+    sandPiles: new Map(), // 질식 자리 모래 더미(장식) id → {x, y, at(로컬)} — 한 번 보면 판 내내 기억
+    hatchFx: [], hatchSeen: new Set(), // 해치 열림 연출 [{id(에어록), side, at}]
   };
 }
 
@@ -126,14 +130,28 @@ export function predict(world, raw, dt, now, { send, moveSpeed, active }) {
   world.draw.y = world.prev.y + (world.self.y - world.prev.y) * a + world.offset.y;
 }
 
+const st0 = (snap) => snap.st ?? snap.tick * (1000 / WORLD.TICK_HZ);
+
 /** 서버 스냅샷 반영: 내 위치 보정(ack 이후 입력 재적용) + 다른 플레이어 보간 버퍼 */
 export function applySnapshot(world, snap, now, moveSpeed) {
   if (snap.tick <= world.lastTick) return;
   world.lastTick = snap.tick;
   // 포자·빈 산소통으로 느려진 배율 — 서버가 정한 값을 그대로 예측에도 쓴다
   world.speedMul = snap.self?.speedMul ?? 1;
-  world.air = snap.self?.air ?? null; // 사막 기지: 남은 산소통(ms)
+  world.air = snap.self?.air ?? null; // 사막 기지: 남은 산소통(ms, 바깥·통과 중에만)
   world.outdoor = !!snap.self?.outdoor;
+  world.suffocate = snap.self?.suffocate ?? null; // 산소통이 다 떨어진 뒤 흐른 ms(질식 중)
+  world.suffocateAt = world.suffocate == null ? null : now - world.suffocate;
+  const tr = snap.self?.transit ?? null; // 에어록 통과 중 {side, ms}
+  if (tr && !world.transit) world.history.length = 0; // 서버가 옮긴다 → 예측 버림
+  world.transit = tr ? { side: tr.side, at: now - tr.ms } : null;
+  for (const s of snap.sandPiles ?? []) if (!world.sandPiles.has(s.id)) world.sandPiles.set(s.id, { x: s.x, y: s.y, at: now - s.age });
+  for (const f of snap.hatchFx ?? []) {
+    const key = `${f.id}:${f.side}:${Math.round((st0(snap) - f.age) / 200)}`;
+    if (world.hatchSeen.has(key)) continue;
+    world.hatchSeen.add(key);
+    world.hatchFx.push({ id: f.id, side: f.side, at: now - f.age, fresh: true });
+  }
 
   // 서버 시각 ↔ 로컬 시각 차이 추정: 가장 빨리 도착한 패킷 기준(지연 최소값), 천천히 위로 따라감
   const st = snap.st ?? snap.tick * (1000 / WORLD.TICK_HZ);

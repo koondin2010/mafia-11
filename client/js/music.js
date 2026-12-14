@@ -1,5 +1,8 @@
-// 배경 음악 — 파일 없이 WebAudio로 실시간 연주한다(짧은 앞당김 스케줄러).
-//   'play'    : 플레이 중. 패드 + 베이스 펄스 + 아르페지오 + 하이햇 (A단조 4마디 반복, 96 BPM)
+// 배경 음악 — 파일 없이 WebAudio로 실시간 연주한다(짧은 앞당김 스케줄러). 맵마다 다른 곡(track = 방 설정 map).
+//   ship(SPACE)       : A단조 96 BPM — 패드 + 베이스 펄스 + 아르페지오 + 하이햇 (처음부터 쓰던 곡)
+//   greenhouse(TIMES) : D 리디안 80 BPM — 느린 삼각파 패드 + 나무 건반 같은 뜯는 소리 + 물방울 + 아주 작은 셰이커
+//   desert(MINDS)     : E 프리지안 도미넌트 100 BPM — 낮은 드론 + 프레임 드럼(둠·텍) + 뜯는 현 선율
+//   'play'    : 플레이 중
 //   'meeting' : 토론·결과. 같은 곡을 패드·베이스 위주로 낮게
 //   투표 중·대기실·결과 화면에서는 멈춘다(main.js가 페이즈마다 setMusic을 부른다).
 // 음소거(prefs 'muted') 또는 배경 음악 끔(prefs 'music' = false)이면 소리를 내지 않는다.
@@ -7,20 +10,12 @@ import { getPref, onPrefChange } from './prefs.js';
 import { audioOut, onAudioUnlock } from './sound.js';
 import { volumes } from './audio.js';
 
-const BPM = 96;
-const STEP = 60 / BPM / 4; // 16분음표(초)
 const LOOK_AHEAD = 0.25;
 const LEVEL = { play: 0.2, meeting: 0.13 };
-// 4마디: Am · F · Dm · E (MIDI 번호)
-const CHORDS = [[57, 60, 64], [53, 57, 60], [50, 53, 57], [52, 56, 59]];
-const BASS = [45, 41, 38, 40];
-const ARP = [0, 1, 2, 1, 0, 2, 1, 2];
-
 const hz = (m) => 440 * 2 ** ((m - 69) / 12);
 
-let want = { active: false, mode: 'play' };
+let want = { active: false, mode: 'play', track: 'ship' };
 let bus = null, lp = null, timer = 0, nextTime = 0, step = 0, stopTimer = 0, noiseBuf = null;
-
 function out() {
   const o = audioOut();
   if (!o || o.ac.state !== 'running') return null;
@@ -53,44 +48,139 @@ function voice(ac, { f, t, dur, type, v, attack = 0.01, release = null, detune =
   o.stop(t + (release ?? dur) + 0.05);
 }
 
-function hat(ac, t, v) {
+function noiseHit(ac, t, { type = 'highpass', freq = 7000, q = 0.7, dur = 0.05, v = 0.03 }) {
   if (!noiseBuf) {
-    noiseBuf = ac.createBuffer(1, ac.sampleRate * 0.2, ac.sampleRate);
+    noiseBuf = ac.createBuffer(1, ac.sampleRate * 0.5, ac.sampleRate);
     const d = noiseBuf.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   }
   const s = ac.createBufferSource();
   s.buffer = noiseBuf;
   const f = ac.createBiquadFilter();
-  f.type = 'highpass'; f.frequency.value = 7000;
+  f.type = type; f.frequency.value = freq; f.Q.value = q;
   const g = ac.createGain();
   g.gain.setValueAtTime(v, t);
-  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   s.connect(f).connect(g).connect(bus);
-  s.start(t); s.stop(t + 0.06);
+  s.start(t); s.stop(t + dur + 0.02);
+}
+const hat = (ac, t, v) => noiseHit(ac, t, { v });
+
+/** 북: 음높이가 f0 → f1로 떨어지는 사인 */
+function drum(ac, t, { f0, f1, dur, v }) {
+  const o = ac.createOscillator();
+  const g = ac.createGain();
+  o.type = 'sine';
+  o.frequency.setValueAtTime(f0, t);
+  o.frequency.exponentialRampToValueAtTime(f1, t + dur * 0.7);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(v, t + 0.004);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g).connect(bus);
+  o.start(t); o.stop(t + dur + 0.05);
 }
 
-function schedule(ac, i, t) {
-  const bar = Math.floor(i / 16) % 4;
-  const s = i % 16;
-  const chord = CHORDS[bar];
-  const meeting = want.mode === 'meeting';
-  if (s === 0) {
-    const barDur = STEP * 16;
-    for (const n of chord) {
-      for (const d of [-7, 7]) voice(ac, { f: hz(n), t, dur: barDur, type: 'sawtooth', v: meeting ? 0.035 : 0.03, attack: 0.7, release: barDur + 0.3, detune: d });
+/* ── SPACE (우주선): A단조 4마디 — Am · F · Dm · E ── */
+const SPACE = {
+  bpm: 96,
+  chords: [[57, 60, 64], [53, 57, 60], [50, 53, 57], [52, 56, 59]],
+  bass: [45, 41, 38, 40],
+  arp: [0, 1, 2, 1, 0, 2, 1, 2],
+  play(ac, i, t, meeting, STEP) {
+    const bar = Math.floor(i / 16) % 4, s = i % 16;
+    const chord = this.chords[bar];
+    if (s === 0) {
+      const barDur = STEP * 16;
+      for (const n of chord) for (const d of [-7, 7]) voice(ac, { f: hz(n), t, dur: barDur, type: 'sawtooth', v: meeting ? 0.035 : 0.03, attack: 0.7, release: barDur + 0.3, detune: d });
     }
-  }
-  if (meeting) {
-    if (s % 8 === 0) voice(ac, { f: hz(BASS[bar]), t, dur: STEP * 6, type: 'triangle', v: 0.16, attack: 0.03 });
-    if (s % 4 === 2) voice(ac, { f: hz(chord[ARP[(s >> 1) % 8]] + 12), t, dur: 0.35, type: 'sine', v: 0.03 });
-    return;
-  }
-  // 플레이: 베이스 펄스(8분) + 아르페지오(8분) + 하이햇(엇박) + 약한 킥(2박마다)
-  if (s % 2 === 0) voice(ac, { f: hz(BASS[bar]), t, dur: STEP * 1.6, type: 'triangle', v: s % 8 === 0 ? 0.17 : 0.1, attack: 0.008 });
-  if (s % 2 === 0) voice(ac, { f: hz(chord[ARP[(s >> 1) % 8]] + 12), t, dur: 0.28, type: 'sine', v: 0.045 });
-  if (s % 4 === 2) hat(ac, t, 0.03);
-  if (s % 8 === 0) voice(ac, { f: 70, t, dur: 0.16, type: 'sine', v: 0.18, attack: 0.004 });
+    if (meeting) {
+      if (s % 8 === 0) voice(ac, { f: hz(this.bass[bar]), t, dur: STEP * 6, type: 'triangle', v: 0.16, attack: 0.03 });
+      if (s % 4 === 2) voice(ac, { f: hz(chord[this.arp[(s >> 1) % 8]] + 12), t, dur: 0.35, type: 'sine', v: 0.03 });
+      return;
+    }
+    // 베이스 펄스(8분) + 아르페지오(8분) + 하이햇(엇박) + 약한 킥(2박마다)
+    if (s % 2 === 0) voice(ac, { f: hz(this.bass[bar]), t, dur: STEP * 1.6, type: 'triangle', v: s % 8 === 0 ? 0.17 : 0.1, attack: 0.008 });
+    if (s % 2 === 0) voice(ac, { f: hz(chord[this.arp[(s >> 1) % 8]] + 12), t, dur: 0.28, type: 'sine', v: 0.045 });
+    if (s % 4 === 2) hat(ac, t, 0.03);
+    if (s % 8 === 0) voice(ac, { f: 70, t, dur: 0.16, type: 'sine', v: 0.18, attack: 0.004 });
+  },
+};
+
+/* ── TIMES (외계 온실): D 리디안 — Dmaj7 · G(#11) · Bm7 · Asus ── 느리고 맑게, 물방울과 뜯는 나무 건반 */
+const TIMES = {
+  bpm: 80,
+  chords: [[50, 57, 61, 64], [55, 59, 62, 68], [47, 54, 57, 62], [45, 52, 57, 59]],
+  bass: [38, 43, 35, 33],
+  pluck: [0, -1, 3, -1, 2, -1, -1, 1, -1, 3, -1, 2, 0, -1, 1, -1], // 16분 자리마다 화음 음 번호(-1 = 쉼)
+  play(ac, i, t, meeting, STEP) {
+    const bar = Math.floor(i / 16) % 4, s = i % 16;
+    const chord = this.chords[bar];
+    if (s === 0) {
+      const barDur = STEP * 16;
+      for (const n of chord) {
+        voice(ac, { f: hz(n), t, dur: barDur, type: 'triangle', v: meeting ? 0.04 : 0.032, attack: 1.4, release: barDur + 0.8, detune: -5 });
+        voice(ac, { f: hz(n + 12), t, dur: barDur, type: 'sine', v: 0.012, attack: 1.8, release: barDur + 0.8, detune: 6 });
+      }
+      voice(ac, { f: hz(this.bass[bar]), t, dur: barDur, type: 'sine', v: meeting ? 0.14 : 0.12, attack: 0.25, release: barDur * 0.9 });
+    }
+    if (meeting) {
+      if (s === 8) voice(ac, { f: hz(chord[2] + 12), t, dur: 0.9, type: 'sine', v: 0.03, attack: 0.006, release: 0.9 });
+      return;
+    }
+    if (s === 10) voice(ac, { f: hz(this.bass[bar] + 7), t, dur: STEP * 5, type: 'sine', v: 0.07, attack: 0.05 });
+    const k = this.pluck[s];
+    if (k >= 0) { // 나무 건반: 짧은 어택 + 빠른 감쇠, 한 옥타브 위 배음 살짝
+      const f = hz(chord[k] + 12 + (bar % 2 && s > 8 ? 12 : 0));
+      voice(ac, { f, t, dur: 0.5, type: 'sine', v: 0.05, attack: 0.004, release: 0.55 });
+      voice(ac, { f: f * 3, t, dur: 0.12, type: 'sine', v: 0.008, attack: 0.002, release: 0.14 });
+    }
+    if (s === 7 && bar % 2 === 1) voice(ac, { f: hz(chord[3] + 24), t, dur: 0.18, type: 'sine', v: 0.022, attack: 0.002, release: 0.22 }); // 물방울
+    if (s % 2 === 1) noiseHit(ac, t, { type: 'bandpass', freq: 6200, q: 1.2, dur: 0.07, v: s % 4 === 3 ? 0.012 : 0.006 }); // 셰이커(씨앗 흔들림)
+  },
+};
+
+/* ── MINDS (사막 기지): E 프리지안 도미넌트(E F G# A B C D) — E · F · E · Dm ── 드론 + 프레임 드럼 + 뜯는 현 */
+const MINDS = {
+  bpm: 100,
+  chords: [[52, 56, 59], [53, 57, 60], [52, 56, 59], [50, 53, 57]],
+  // 2마디(32칸) 선율: 음계 번호(0=E4 …), -1 = 쉼
+  scale: [64, 65, 68, 69, 71, 72, 74, 76],
+  melody: [0, -1, 1, 2, -1, 1, 0, -1, 4, -1, 3, 2, 1, -1, 2, -1, 3, -1, 4, 5, -1, 4, 3, -1, 2, 1, -1, 2, 1, 0, -1, -1],
+  play(ac, i, t, meeting, STEP) {
+    const bar = Math.floor(i / 16) % 4, s = i % 16;
+    const chord = this.chords[bar];
+    if (s === 0) {
+      const barDur = STEP * 16;
+      // 드론: 낮은 E + B (마디 내내), 화음은 아주 작게
+      voice(ac, { f: hz(40), t, dur: barDur, type: 'sawtooth', v: meeting ? 0.05 : 0.045, attack: 0.4, release: barDur + 0.2, detune: -4 });
+      voice(ac, { f: hz(47), t, dur: barDur, type: 'sawtooth', v: 0.025, attack: 0.6, release: barDur + 0.2, detune: 5 });
+      for (const n of chord) voice(ac, { f: hz(n), t, dur: barDur, type: 'triangle', v: 0.018, attack: 0.9, release: barDur + 0.3 });
+    }
+    // 프레임 드럼: 둠(낮게) · 텍(가장자리) — 회의 중엔 둠만 반 마디마다
+    if (meeting) {
+      if (s === 0 || s === 8) drum(ac, t, { f0: 120, f1: 52, dur: 0.4, v: 0.16 });
+      return;
+    }
+    if (s === 0 || s === 6 || s === 10) drum(ac, t, { f0: 150, f1: 55, dur: 0.32, v: s === 0 ? 0.24 : 0.16 });
+    if (s === 4 || s === 12) noiseHit(ac, t, { type: 'bandpass', freq: 2600, q: 2.2, dur: 0.06, v: 0.05 });
+    if (s === 14 || s === 15) noiseHit(ac, t, { type: 'bandpass', freq: 3400, q: 2.5, dur: 0.035, v: 0.022 });
+    if (s % 2 === 1) noiseHit(ac, t, { type: 'highpass', freq: 8000, dur: 0.03, v: 0.008 });
+    // 뜯는 현(우드 비슷하게): 톱니 + 삼각 짧은 감쇠, 2마디 선율을 4마디 동안 두 번(두 번째는 한 옥타브 아래)
+    const k = this.melody[(Math.floor(i / 16) % 2) * 16 + s];
+    if (k >= 0) {
+      const f = hz(this.scale[k] - (bar >= 2 ? 12 : 0));
+      voice(ac, { f, t, dur: 0.32, type: 'sawtooth', v: 0.022, attack: 0.003, release: 0.34, detune: 3 });
+      voice(ac, { f, t, dur: 0.4, type: 'triangle', v: 0.045, attack: 0.003, release: 0.42 });
+    }
+  },
+};
+
+const SONGS = { ship: SPACE, greenhouse: TIMES, desert: MINDS };
+const songOf = () => SONGS[want.track] ?? SPACE;
+const stepSec = () => 60 / songOf().bpm / 4; // 16분음표(초)
+
+function schedule(ac, i, t) {
+  songOf().play(ac, i, t, want.mode === 'meeting', stepSec());
 }
 
 function tick() {
@@ -100,7 +190,7 @@ function tick() {
   if (nextTime < ac.currentTime) nextTime = ac.currentTime + 0.05; // 탭이 멈췄다 돌아오면 건너뛴다
   while (nextTime < ac.currentTime + LOOK_AHEAD) {
     schedule(ac, step, nextTime);
-    nextTime += STEP;
+    nextTime += stepSec();
     step += 1;
   }
 }
@@ -124,10 +214,11 @@ function apply() {
   }
 }
 
-/** @param {{ active: boolean, mode?: 'play'|'meeting' }} s */
+/** @param {{ active: boolean, mode?: 'play'|'meeting', track?: 'ship'|'greenhouse'|'desert' }} s */
 export function setMusic(s) {
-  const next = { active: !!s.active, mode: s.mode ?? want.mode };
+  const next = { active: !!s.active, mode: s.mode ?? want.mode, track: s.track ?? want.track };
   if (next.mode !== want.mode && next.active) step = Math.floor(step / 16) * 16 + 16; // 모드가 바뀌면 다음 마디부터
+  if (next.track !== want.track) step = 0; // 곡이 바뀌면 처음부터
   want = next;
   apply();
 }

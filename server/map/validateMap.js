@@ -1,6 +1,6 @@
 // 맵 검증 — 부팅 시 + `npm run validate-map`.
 // ① 허브에서 모든 방/미션 지점/스폰 도달 ② 스폰·오브젝트가 벽 위가 아님 ③ 허브 정중앙
-// ④ 통로 폭 최소 3타일 ⑤ 장소 15곳 전부 존재 ⑥ 미션 단계 지점(단계마다 1개·방 안·도달·방마다 1개 이상) ⑦ 벤트 연결(양방향)·위치 ⑧ 사보타주 수리 지점·문 (+ 이동 시간 통계)
+// ④ 통로 폭 최소 3타일(에어록 해치는 서로 이어진 것으로 본다) ⑤ 장소 15곳 전부 존재 ⑥ 미션 단계 지점(단계마다 1개·방 안·도달·방마다 1개 이상) ⑦ 벤트 연결(양방향)·위치 ⑧ 사보타주 수리 지점·문 (+ 이동 시간 통계)
 import { WORLD } from '../../shared/constants.js';
 import { locationsOf, allSteps } from '../../shared/theme.js';
 import { T } from './buildMap.js';
@@ -21,6 +21,25 @@ function reachable(map, sx, sy, cellOk) {
       if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
       const k = nx + ny * W;
       if (!seen[k] && cellOk(nx, ny)) { seen[k] = 1; q.push(k); }
+    }
+  }
+  return seen;
+}
+
+/** 에어록(사막): 해치 한쪽에 닿으면 반대쪽도 닿는다 — 도달 집합을 해치 너머로 넓힌다 */
+function throughAirlocks(map, seen, cellOk) {
+  const W = map.width;
+  for (let changed = true; changed;) {
+    changed = false;
+    for (const a of map.airlocks ?? []) {
+      const pts = [a.inside, a.outside].map((p) => [Math.floor(p.x), Math.floor(p.y)]);
+      const k = pts.map(([x, y]) => x + y * W);
+      for (const [from, to] of [[0, 1], [1, 0]]) {
+        if (!seen[k[from]] || seen[k[to]]) continue;
+        const more = reachable(map, pts[to][0], pts[to][1], cellOk);
+        for (let i = 0; i < more.length; i++) if (more[i]) seen[i] = 1;
+        changed = true;
+      }
     }
   }
   return seen;
@@ -126,7 +145,7 @@ export function validateMap(map) {
   // ① 도달 가능성 (스폰 첫 지점 = 허브)
   const start = map.spawns[0];
   const sx = Math.floor(start.x), sy = Math.floor(start.y);
-  const seen = reachable(map, sx, sy, (x, y) => passable(tiles[x + y * W]));
+  const seen = throughAirlocks(map, reachable(map, sx, sy, (x, y) => passable(tiles[x + y * W])), (x, y) => passable(tiles[x + y * W]));
   for (const r of map.rooms) {
     let any = false;
     for (let i = 0; i < W * H && !any; i++) if (map.roomGrid[i] === r.index && seen[i]) any = true;
@@ -134,7 +153,7 @@ export function validateMap(map) {
   }
   for (const o of map.objects) {
     if (o.type === 'emergency') continue;
-    if (!seen[Math.floor(o.x) + Math.floor(o.y) * W]) errors.push(`① ${o.type === 'vent' ? '벤트' : '미션 지점'} ${o.id}에 갈 수 없음`);
+    if (!seen[Math.floor(o.x) + Math.floor(o.y) * W]) errors.push(`① ${o.type === 'vent' ? '벤트' : o.type === 'airlock' ? '에어록' : '미션 지점'} ${o.id}에 갈 수 없음`);
   }
   for (const s of map.spawns) if (!seen[Math.floor(s.x) + Math.floor(s.y) * W]) errors.push(`① 스폰 (${s.x},${s.y})에 갈 수 없음`);
 
@@ -150,7 +169,22 @@ export function validateMap(map) {
   };
   let fx = sx, fy = sy;
   outer: for (let r = 0; r < 6; r++) for (let oy = -r; oy <= r; oy++) for (let ox = -r; ox <= r; ox++) if (fat(sx + ox, sy + oy)) { fx = sx + ox; fy = sy + oy; break outer; }
+  // 에어록 작업 지점은 해치 바로 앞이라 3×3 칸이 안 나올 수 있다 — 그 둘레 칸에서 이어 본다
   const fatSeen = reachable(map, fx, fy, fat);
+  for (let changed = true; changed;) {
+    changed = false;
+    for (const a of map.airlocks ?? []) {
+      const near = (p) => { for (let r = 0; r <= 3; r++) for (let oy = -r; oy <= r; oy++) for (let ox = -r; ox <= r; ox++) { const x = Math.floor(p.x) + ox, y = Math.floor(p.y) + oy; if (fat(x, y)) return [x, y]; } return null; };
+      const ends = [near(a.inside), near(a.outside)];
+      if (!ends[0] || !ends[1]) { errors.push(`④ 에어록 ${a.id}: 해치 앞이 너무 좁음`); continue; }
+      for (const [from, to] of [[0, 1], [1, 0]]) {
+        if (!fatSeen[ends[from][0] + ends[from][1] * W] || fatSeen[ends[to][0] + ends[to][1] * W]) continue;
+        const more = reachable(map, ends[to][0], ends[to][1], fat);
+        for (let i = 0; i < more.length; i++) if (more[i]) fatSeen[i] = 1;
+        changed = true;
+      }
+    }
+  }
   for (const r of map.rooms) {
     let any = false;
     for (let i = 0; i < W * H && !any; i++) if (map.roomGrid[i] === r.index && fatSeen[i]) any = true;
@@ -159,6 +193,14 @@ export function validateMap(map) {
 
   // 통계: 허브 → 각 방 중심 근처 최단 이동 시간 (기본 속도)
   const dist = distanceField(map, sx, sy);
+  // 에어록 너머: 해치 안쪽까지 거리 + 통과 시간(초 → 타일 환산) + 바깥 해치 앞에서부터 거리
+  for (const a of map.airlocks ?? []) {
+    const ins = dist[Math.floor(a.inside.x) + Math.floor(a.inside.y) * W];
+    if (!Number.isFinite(ins)) continue;
+    const out = distanceField(map, Math.floor(a.outside.x), Math.floor(a.outside.y));
+    const extra = ins + 4 * WORLD.BASE_SPEED_TILES; // 미니게임 + 통과 연출 ≈ 4초
+    for (let i = 0; i < dist.length; i++) if (out[i] + extra < dist[i]) dist[i] = out[i] + extra;
+  }
   const travel = map.rooms.map((r) => {
     let best = Infinity;
     for (let i = 0; i < W * H; i++) if (map.roomGrid[i] === r.index && dist[i] < best) best = dist[i];
