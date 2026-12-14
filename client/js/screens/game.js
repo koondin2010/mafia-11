@@ -2,7 +2,7 @@
 // + 3단계: 능력 버튼(킬) · 대상 링 · 시체 · 유령 화면 · 사망 연출 · 결과 화면.
 // + 4단계: 미션 스테이션(내 기준 상태) · 미션 목록 · 미니게임 모달 · 진행 바 · 지도 마커 · 미션 중 아이콘.
 // + 5단계: 신고 · 긴급 버튼(공용 쿨타임 표시) · 회의 화면(screens/meeting.js) · 벤트(화살표 이동) · 효과음 · 결과 통계.
-import { C2S, PHASE, WORLD, DEFAULT_MAP_ID, REPORT_RANGE_TILES, SHOT, SABOTAGE, sabotageFixId } from '/shared/constants.js';
+import { C2S, PHASE, WORLD, DEFAULT_MAP_ID, REPORT_RANGE_TILES, SHOT, SABOTAGE, AIR, sabotageFixId } from '/shared/constants.js';
 import { hasLineOfSight } from '/shared/physics.js';
 import { $, el, show } from '../dom.js';
 import { iconSvg, ICON_PATHS } from '../icons.js';
@@ -15,7 +15,7 @@ import { drawVentLid, ventAnimFor, lidOpen, crouch, VENT_ANIM_MS } from '../rend
 import { createCamera, fitCamera, updateCamera, applyCamera, worldToScreen } from '../render/camera.js';
 import { createMapRenderer, drawStation } from '../render/mapRender.js';
 import { drawPlayer, drawBody, drawTargetRing, drawSplat, SPLAT_MS, drawInfectAura, drawBodyInfectMark, drawShot, SHOT_MS } from '../render/playerRender.js';
-import { colors } from '../render/palette.js';
+import { colors, setMapLook, withAlpha } from '../render/palette.js';
 import { buildAbilityButtons, abilityGroups, setButtonAbility, pickTarget, pickBody, paintAbilityButton, NO_TARGET } from '../abilities.js';
 import { createFog, createVignette } from '../render/fog.js';
 import { createMinimap, createFullMap } from '../render/minimap.js';
@@ -648,6 +648,7 @@ function frame(t) {
     fog.draw(g, world.map.grid, cam, selfX, selfY, radius, { rayCount: low ? RAYS_LOW : RAYS_NORMAL, dpr });
   }
   if (!low) vignette.draw(g, canvas.width, canvas.height);
+  drawCrisisAir(g, canvas.width, canvas.height, now, low, C); // 포자 폭발·모래폭풍: 화면에 떠도는 알갱이
 
   // 나는 항상 또렷하게 (마스크 위)
   applyCamera(g, cam, dpr);
@@ -667,7 +668,7 @@ function frame(t) {
 
   // HUD
   const room = roomAt(world.map, selfX, selfY);
-  hud.setRoomLabel(room ? room.name : '복도');
+  hud.setRoomLabel(room ? room.name : world.outdoor ? '바깥 모래밭' : world.map.look === 'greenhouse' ? '흙길' : '복도');
   // 배 속 / 삼키기 / 게임 중 채팅
   if ((world.eatenBy ?? null) !== lastEaten) {
     if (world.eatenBy && !lastEaten) {
@@ -685,7 +686,7 @@ function frame(t) {
   // 발소리 (살아 있고 걸을 때만, 유령은 소리 없음)
   // 다른 사람의 움직임으로는 절대 울리지 않는다(내 예측 이동 world.moving만). 방은 바닥, 복도는 철망
   if (playing && canAct() && !world.vent && world.moving && now - lastFoot > 290) { lastFoot = now; sfx(room ? 'foot' : 'footMetal'); }
-  setAmbience({ active: playing && !meeting.isOpen(), roomId: world.eatenBy ? null : room?.id ?? null }); // 방마다 옅은 배경 잡음
+  setAmbience({ active: playing && !meeting.isOpen(), roomId: world.eatenBy ? null : world.outdoor ? 'outside' : room?.id ?? null }); // 방마다 옅은 배경 잡음
   hud.setPrompt(cam, nearTarget);
   nearBody = findNearBody();
   const rep = $('act-report');
@@ -695,6 +696,7 @@ function frame(t) {
   updateVentArrows();
   updateEmergencyHud(now);
   updateCrisisHud(world, now, world.map, playing);
+  updateAirHud(now, playing);
   if (sabotageMapOpen && mapOpen) renderSabotageLayer(world, world.map, fullMap, now, ctx.send);
   // 유령만: 미니맵/전체 지도에 모든 플레이어 점
   const dots = ghostView ? [...world.others].map(([id, e]) => ({ x: e.x, y: e.y, color: nameOf(id)?.color, ghost: e.ghost })) : null;
@@ -887,6 +889,7 @@ export async function enter() {
     return;
   }
   if (!running) return;
+  setMapLook(map.look);
   stationById = new Map((map.stations ?? []).map((st) => [st.stationId, st]));
   ventById = new Map((map.vents ?? []).map((v) => [v.id, { ...v, roomName: map.rooms.find((r) => r.id === v.roomId)?.name ?? '' }]));
   ventArrowKey = '';
@@ -920,8 +923,56 @@ export async function enter() {
   raf = requestAnimationFrame(frame);
 }
 
+/** 위기 공기 연출(표시 전용, 모두가 아는 위기 정보만 씀): 온실 포자 폭발 = 떠다니는 포자 + 옅은 초록 막,
+ *  사막 모래폭풍 = 바깥에 있을 때만 옆으로 날리는 모래 줄 + 모래빛 막. 움직임 줄이기면 멈춘 그림 */
+function drawCrisisAir(g, w, h, now, low, C) {
+  const kind = world.sabotage?.kind;
+  const storm = kind === 'ds_storm' && world.outdoor && world.alive;
+  const spores = kind === 'gh_spores';
+  if (!storm && !spores) return;
+  const t = reducedMotion() ? 0 : now / 1000;
+  const n = low ? 24 : 70;
+  g.save();
+  if (spores) {
+    g.fillStyle = withAlpha(C.mgPetal6, 0.06); g.fillRect(0, 0, w, h);
+    for (let i = 0; i < n; i++) {
+      const sx = ((i * 977) % 1000) / 1000, sy = ((i * 613) % 1000) / 1000, r = 1.5 + (i % 4) * 0.9;
+      const x = (sx * w + Math.sin(t * 0.4 + i) * 30 + t * 12) % w, y = (sy * h - t * (10 + (i % 5) * 4) + h * 10) % h;
+      g.fillStyle = withAlpha(i % 3 ? C.mgPetal6 : C.mgPetal4, 0.35 + (i % 3) * 0.12);
+      g.beginPath(); g.arc(x, y, r * (w / 1366 + 0.5), 0, Math.PI * 2); g.fill();
+    }
+  } else {
+    g.fillStyle = withAlpha(C.mgSand, 0.22); g.fillRect(0, 0, w, h);
+    g.strokeStyle = withAlpha(C.mgSandLight, 0.45); g.lineWidth = Math.max(1, w / 900);
+    g.beginPath();
+    for (let i = 0; i < n; i++) {
+      const sy = ((i * 613) % 1000) / 1000, len = (30 + (i % 7) * 14) * (w / 1366);
+      const x = (((i * 977) % 1000) / 1000 * w * 1.3 + t * (260 + (i % 4) * 60)) % (w * 1.3) - w * 0.15;
+      const y = sy * h + Math.sin(t * 2 + i) * 6;
+      g.moveTo(x, y); g.lineTo(x + len, y + len * 0.08);
+    }
+    g.stroke();
+  }
+  g.restore();
+}
+
+/** 산소통 게이지(사막 기지): 바깥에 있거나 덜 찼을 때만. 12초 아래면 빨강 + 3초마다 삑 */
+let lastAirBeep = 0, airShown = false;
+function updateAirHud(now, playing) {
+  const air = world.air;
+  const want = playing && world.alive && air != null && (world.outdoor || air < AIR.MAX_MS - 50);
+  if (want !== airShown) { airShown = want; show($('hud-air'), want); }
+  if (!want) return;
+  const low = air < AIR.LOW_MS;
+  $('air-bar-fill').style.width = `${Math.round((air / AIR.MAX_MS) * 100)}%`;
+  $('air-sec').textContent = `${Math.ceil(air / 1000)}초`;
+  $('hud-air').classList.toggle('is-low', low);
+  if (low && world.outdoor && air > 0 && now - lastAirBeep > 3000) { lastAirBeep = now; sfx('airLow'); }
+}
+
 export function leave() {
   running = false;
+  setMapLook(null);
   setAmbience({ active: false, roomId: null });
   cancelAnimationFrame(raf);
   input?.setEnabled(false);

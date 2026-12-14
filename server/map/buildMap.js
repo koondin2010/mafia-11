@@ -221,7 +221,7 @@ export function buildMap(layout, { maxPlayers = 15 } = {}) {
     hubRoomId: layout.hubRoomId,
     emergency: { ...layout.emergency },
     hull: hull ? hull.map((pt) => [...pt]) : null,
-    outdoor, hasOutdoor: outdoor.some((v) => v === 1),
+    outdoor, hasOutdoor: outdoor.some((v) => v === 1), inHull,
     crises: crisesOfMap(layout.id),
     look: layout.look ?? 'ship', // 그림 테마(바닥·벽·바깥 색) — 표시 전용
     practiceRooms: layout.practiceRooms ?? null, // 체험 모드 봇이 설 방
@@ -256,6 +256,7 @@ export function serializeMap(map) {
     outdoor: map.hasOutdoor ? Array.from(map.outdoor, (v) => (v ? '1' : '0')).join('') : null, // 바깥 칸(공기 없음)
     crises: map.crises,
     look: map.look,
+    inHull: map.hull ? Array.from(map.inHull, (v) => (v ? '1' : '0')).join('') : null, // 선체 안 칸(그림 전용)
   };
 }
 

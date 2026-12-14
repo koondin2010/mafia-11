@@ -229,6 +229,12 @@ html.rotated #app {
 .hud-room { transition: opacity var(--t-base); }
 .hud-room.is-fade { opacity: 0; }
 .hud-missions { display: flex; align-items: center; gap: var(--s2); }
+.hud-air { display: flex; align-items: center; gap: var(--s2); }
+.hud-air .bar-fill { background: var(--accent); transition: width 200ms linear; }
+.hud-air .air-sec { min-width: 3ch; text-align: right; color: var(--text-2); }
+.hud-air.is-low { border-color: var(--alarm-line); }
+.hud-air.is-low .bar-fill { background: var(--alarm); }
+.hud-air.is-low .air-sec { color: var(--alarm); }
 .bar { width: calc(var(--u) * 26); height: 6px; background: var(--bg-2); border-radius: 3px; overflow: hidden; }
 .bar-fill { width: 0; height: 100%; background: var(--ok); transition: width var(--t-base); }
 .mission-pct { min-width: 3.2em; text-align: right; font-size: var(--fs-12); color: var(--text-2); }
@@ -1133,7 +1139,10 @@ html.rotated .loading { position: absolute; }
 }
 
 /* ── 체험 모드 (작고 눈에 덜 띄게) ── */
-.practice-link { align-self: flex-end; margin-top: calc(var(--s2) * -1); }
+.practice-link { align-self: flex-end; margin-top: calc(var(--s2) * -1); display: flex; align-items: center; gap: var(--s2); }
+.practice-maps { display: flex; gap: var(--s1); }
+.practice-maps .link-btn { text-decoration: none; padding: 2px var(--s1); border-radius: var(--radius-sm); border: 1px solid transparent; }
+.practice-maps .link-btn[aria-pressed="true"] { color: var(--text-2); border-color: var(--line); }
 .practice-bar { display: flex; flex-direction: column; gap: var(--s1); pointer-events: auto; font-size: var(--fs-12); }
 .practice-row { display: flex; align-items: center; gap: var(--s1); opacity: 0.72; transition: opacity var(--t-fast); }
 .practice-bar:hover .practice-row, .practice-bar:focus-within .practice-row { opacity: 1; }

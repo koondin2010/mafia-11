@@ -25,6 +25,30 @@ const PROFILES = {
   cargo: { bed: [['rumble', 70, 0.02], ['air', 300, 0.008]] },
   security: { bed: [['hum', 120, 0.005], ['air', 600, 0.007]] },
   bridge: { bed: [['hum', 150, 0.004], ['air', 700, 0.007]] },
+  // 외계 온실: 습한 공기 · 물방울 · 멀리 외계 새 · 균류 동굴은 낮은 울림
+  gh_canopy: { bed: [['air', 900, 0.007]], events: { every: [4, 9], play: alienBird } },
+  gh_pollen: { bed: [['air', 800, 0.007]], events: { every: [5, 10], play: alienBird } },
+  gh_lights: { bed: [['hum', 120, 0.008], ['air', 600, 0.005]] },
+  gh_lab: { bed: [['hum', 180, 0.004], ['air', 700, 0.006]], events: { every: [5, 11], play: monitor } },
+  gh_vault: { bed: [['hum', 70, 0.014], ['hiss', 4200, 0.004]] },
+  gh_nursery: { bed: [['air', 700, 0.007]], events: { every: [3, 7], play: drip } },
+  gh_hydro: { bed: [['hiss', 1800, 0.006, 0.3], ['air', 500, 0.006]], events: { every: [2, 5], play: drip } },
+  gh_atrium: { bed: [['hiss', 1400, 0.008, 0.22], ['air', 600, 0.006]], events: { every: [3, 6], play: drip } },
+  gh_pond: { bed: [['air', 500, 0.007]], events: { every: [2.5, 6], play: drip } },
+  gh_carniv: { bed: [['air', 600, 0.007]], events: { every: [6, 12], play: alienBird } },
+  gh_fungi: { bed: [['rumble', 60, 0.02], ['air', 300, 0.006]], events: { every: [3, 8], play: drip } },
+  gh_compost: { bed: [['rumble', 80, 0.012], ['air', 400, 0.007]] },
+  gh_shed: { bed: [['air', 450, 0.008]] },
+  gh_air: { bed: [['rumble', 110, 0.03], ['wobble', 55, 0.015, 0.5], ['air', 900, 0.01]] },
+  // 사막 기지: 안은 낮은 환기·발전기, 바깥은 바람
+  ds_quarters: { bed: [['air', 450, 0.007]] },
+  ds_mess: { bed: [['hum', 60, 0.014], ['air', 500, 0.006]] },
+  ds_med: { bed: [['air', 600, 0.007]], events: { every: [4, 8], play: monitor } },
+  ds_power: { bed: [['rumble', 95, 0.04], ['hum', 100, 0.01]], events: { every: [4, 10], play: crackle } },
+  ds_water: { bed: [['hiss', 1600, 0.008, 0.3], ['rumble', 120, 0.015]], events: { every: [3, 7], play: drip } },
+  ds_hub: { bed: [['hum', 150, 0.005], ['air', 650, 0.007]], events: { every: [6, 12], play: chirp } },
+  ds_garage: { bed: [['rumble', 70, 0.018], ['air', 350, 0.008]] },
+  outside: { bed: [['air', 260, 0.02], ['wobble', 180, 0.012, 0.18]] },
   default: { bed: [['air', 450, 0.008]] },
 };
 
@@ -191,6 +215,34 @@ function chirp(ac, dest) {
   const t = ac.currentTime;
   const n = 2 + Math.floor(Math.random() * 2);
   for (let i = 0; i < n; i++) beep(ac, dest, t + i * 0.11, 1400 + Math.random() * 600, 0.06, 0.012);
+}
+
+/** 물방울: 높은 음이 짧게 떨어진다 */
+function drip(ac, dest) {
+  const t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain();
+  o.type = 'sine';
+  o.frequency.setValueAtTime(1500 + Math.random() * 700, t);
+  o.frequency.exponentialRampToValueAtTime(500, t + 0.06);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(0.012, t + 0.005);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
+  o.connect(g).connect(dest); o.start(t); o.stop(t + 0.12);
+}
+
+/** 멀리서 우는 외계 새: 오르내리는 짧은 휘파람 두 번 */
+function alienBird(ac, dest) {
+  const t0 = ac.currentTime, base = 1700 + Math.random() * 900;
+  for (let i = 0; i < 2; i++) {
+    const t = t0 + i * 0.22, o = ac.createOscillator(), g = ac.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(base, t);
+    o.frequency.exponentialRampToValueAtTime(base * 1.6, t + 0.07);
+    o.frequency.exponentialRampToValueAtTime(base * 0.8, t + 0.16);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.006, t + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.17);
+    o.connect(g).connect(dest); o.start(t); o.stop(t + 0.2);
+  }
 }
 
 /** 의무실: 생체 모니터의 작은 삐 */

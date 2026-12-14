@@ -2,14 +2,14 @@
 
 ## 1. 프로젝트 소개
 
-**MAFIA 11**은 2D 탑다운 실시간 멀티플레이 마피아 게임이다. 무대는 우주선이다. 설치 없이 브라우저 링크로 접속하고, 저사양 학교 노트북에서도 돌아가는 것을 목표로 한다. 친구끼리 방 코드로 모이고, 마피아팀과 시민팀이 대결한다.
+**MAFIA 11**은 2D 탑다운 실시간 멀티플레이 마피아 게임이다. 무대는 우주선(기본)·외계 온실·사막 기지 세 맵 중 하나다(대기실 설정, 10.11). 설치 없이 브라우저 링크로 접속하고, 저사양 학교 노트북에서도 돌아가는 것을 목표로 한다. 친구끼리 방 코드로 모이고, 마피아팀과 시민팀이 대결한다.
 
 ### 실행 / 테스트
 ```bash
 npm install
 npm start            # http://localhost:3000  (PORT 환경변수로 변경)
 npm run dev          # 파일 변경 시 자동 재시작
-npm test             # node:test — winCheck, roles, emergency, lobby, game, theme, movement, vision, map, kill, missions, meeting, roles2, roles3, roles4, sabotage, colors, reconnect, roleContract, http, accounts, accountsPassword, practice
+npm test             # node:test — winCheck, roles, emergency, lobby, game, theme, movement, vision, map, kill, missions, meeting, roles2, roles3, roles4, sabotage, colors, reconnect, roleContract, http, accounts, accountsPassword, practice, maps2
 npm run check        # ESLint(no-unused-vars·no-undef) + test + validate-map + cheat-test — 배포 전 한 번에
 npm run cheat-test   # 실제 서버에 조작된 클라처럼 공격 37가지 → docs/SECURITY_CHECK.md 갱신
 npm run loadtest     # 방 10 × 봇 10, 60초 → docs/PERF.md 부하 표 갱신
@@ -21,6 +21,7 @@ node tools/botClient.js --create --count 7 --missions     # 시민 봇이 BFS로
 node tools/botClient.js --create --count 7 --aggressive --missions   # 킬 + 미션이 섞인 게임이 끝까지 가는지
 node tools/botClient.js --create --count 7 --aggressive --missions --meetings   # + 보이는 시체 신고 · 회의에서 토론 건너뛰기 요청(70%)·무작위 투표(가끔 건너뛰기)·채팅
 node tools/botClient.js --create --count 7 --aggressive --missions --meetings --roles   # + 총잡이·역병의사·사이코패스 각 1명 (방장 봇이 설정)
+node tools/botClient.js --create --count 7 --missions --map desert   # 맵 고르기(ship·greenhouse·desert) — 봇이 새 미니게임도 푼다
 npm run soak         # 서버를 띄우고 7봇(--aggressive --missions --meetings, 짝수 판은 --roles 추가) 게임 20판(4판씩 동시) — 전부 GAME_OVER에 도달해야 통과
 npm run soak -- --flaky --random-roles   # + 봇이 무작위로 끊겼다가 세션 토큰으로 resume · 판마다 직업 인원 무작위 (끝나면 /stats로 메모리·남은 방 출력)
 node tools/botClient.js --create --count 7 --flaky --random-roles ...   # 봇 단독으로도 같은 옵션
@@ -40,7 +41,7 @@ MAFIA_DEV_LOGIN=1 npm start   # 개발 전용: 첫 화면에 "개발용 로그�
 
 ## 2. 확정 설계
 
-- **테마: 우주선.** 맵은 거대한 우주선 하나다(`server/map/shipLayout.js`). 장소 이름과 미션 이름/설명은 전부 우주선 느낌으로 통일한다. 학교 테마는 쓰지 않는다.
+- **테마: 맵마다 하나.** 우주선(`shipLayout.js`, 기본) · 외계 온실(`greenhouseLayout.js`) · 사막 기지(`desertLayout.js`) — 장소·미션 이름/설명은 그 맵 느낌으로 통일한다(`shared/theme*.js`). 학교 테마는 쓰지 않는다.
 - **게임 이름: MAFIA 11.** 타이틀, 브라우저 탭 제목, 문서 전부 이 이름을 쓴다.
 - 서버가 모든 게임 상태의 단일 진실이다(server-authoritative). 직업 정보는 본인에게만 전송한다(마피아는 동료까지).
 - 직업은 나중에 대량으로 세분화할 예정이다. 그래서 직업 시스템은 반드시 확장 가능하게 설계한다.
@@ -109,6 +110,7 @@ mafia-11/
 │     ├─ lovers.js      연인 한 쌍 배정(시민+시민 또는 시민+마피아)·loverInfoFor
 │     ├─ marks.js       표식(군기): 대상별 {kind, by, mutes} — 건 사람·유령에게만 보임, 회의 끝나면 지움
 │     ├─ infection.js   역병: 시체 감염(infectBody)·신고 전파(spreadOnReport)·발병(advanceInfections)·회의 시 사망(plagueDeaths)
+│     ├─ air.js         바깥 공기(사막): 산소통 증감·빈 산소통 속도/시야 배율·스냅샷 self.air/outdoor/speedMul
 │     └─ gameEnd.js     checkGameEnd — 승리 판정 → GAME_OVER (킬·퇴장·추방 결과 뒤 호출)
 ├─ client/
 │  ├─ index.html, manifest.json, icons/
@@ -131,7 +133,7 @@ mafia-11/
 │     ├─ abilities.js   능력 버튼 자동 생성, 대상 선택(사거리·벽·동료 제외), 쿨타임 게이지
 │     ├─ sabotageUi.js  위기 HUD(남은 초·경보 테두리)·수리 지점·문 그리기·사보타주 지도 버튼
 │     ├─ missionModal.js 미션 모달(퍼즐 → 미니게임 mount, 제출/취소/결과 중계, Esc)
-│     ├─ minigames/     index.js(레지스트리) · hold · wires(판 여러 개 가능) · switches · levers · calibrate · oxygen(산소 생성실 전용)
+│     ├─ minigames/     index.js(레지스트리) · hold · wires(판 여러 개 가능) · switches · levers · calibrate · oxygen(산소 생성실 전용) · stage.js(캔버스 미니게임 틀) · 온실 water·prune·bloom·seeds·nutrient·pipes · 사막 solar·signal·rover·balance·fuses·crank
 │     ├─ account.js     첫 화면 로그인(아이디·비밀번호 창 / 구글 GIS 버튼 / 개발용)·가입·비밀번호 바꾸기·통계 창·칭호 장착, 계정 토큰 localStorage `mafia11.account`
 │     ├─ sideChat.js    게임 중 채팅 판(유령 ghost · 배 속 belly) + 안 읽은 수 배지
 │     ├─ hud.js         방 이름·안내문·메뉴·토글
@@ -139,14 +141,16 @@ mafia-11/
 │     ├─ ambience.js    방마다 아주 옅은 배경 잡음(전력실 지직·엔진 웅웅·원자로 맥동·산소 쉭 …) setAmbience({active, roomId})
 │     ├─ practice.js    체험 모드 HUD: [체험] [직업](목록 → practiceRole) [봇 리셋] [나가기]
 │     ├─ music.js       배경 음악(WebAudio 실시간 연주) setMusic({active, mode})
-│     ├─ render/        logo.js(MAFIA 11 철판 글자 로고), mapDecor.js(벽 생활 소품·바닥 소품·테이블 위 잡동사니·방 이름 자리), character.js, playerRender.js, mapRender.js(청크), camera.js, fog.js, minimap.js, stars.js, palette.js, ventAnim.js(벤트 뚜껑·웅크리기)
+│     ├─ render/        logo.js(MAFIA 11 철판 글자 로고), mapLooks.js(맵별 바깥·벽·바닥·고유 소품·스테이션 그림), mapDecor.js(벽 생활 소품·바닥 소품·테이블 위 잡동사니·방 이름 자리), character.js, playerRender.js, mapRender.js(청크), camera.js, fog.js, minimap.js, stars.js, palette.js, ventAnim.js(벤트 뚜껑·웅크리기)
 │     └─ screens/       title.js, room.js, roleReveal.js, game.js, meeting.js(게임 화면 위 회의 오버레이), victory.js(결과: 승리한 사람 줄 세우기 + 도전과제)
 ├─ shared/              서버·클라 공용 ES 모듈
 │  ├─ constants.js      메시지 타입, 페이즈·전환표, 설정 스키마(기본/최소/최대), 색상, 에러 코드, 제한값, WORLD(타일·속도·틱)
 │  ├─ needle.js         calibrate 바늘 위치 needleAt(t, period, phase) — 서버 판정·클라 그림·봇이 같은 식
 │  ├─ physics.js        충돌 그리드 + 원-AABB 이동 + 유령 이동(moveFree) + 타일 DDA 시선(서버 판정과 클라가 같은 코드를 씀)
 │  ├─ progress.js       계정 진행도(장식): 경험치(XP)·레벨 곡선·도전과제(승리 1/10/50/100)·통계 항목(WIN_STATS)
-│  └─ theme.js          우주선 테마: 장소 15곳, 미션 23개(단계형 3개 포함), stationIdOf/getMission/allSteps
+│  ├─ theme.js          맵 테마 레지스트리 MAP_THEMES(+ 우주선: 장소 15곳, 미션 23개) · stationIdOf/getMission/allSteps/missionsOf/locationsOf/isOutdoorMission
+│  ├─ themeGreenhouse.js / themeDesert.js  외계 온실(장소 14·미션 18) · 사막 기지(장소 13·미션 16, minOutdoor 2) — id는 gh_/ds_
+│  └─ pipes.js          배관 돌리기 공용 판정(traceFlow) — 서버 검증·클라 그림·봇이 같은 코드
 ├─ tools/               validateMap.js, botClient.js(--flaky·--random-roles 포함), soak.js, cheatTest.js, loadTest.js, clientPerf.js, makeIcons.cjs(아이콘 PNG 재생성)
 ├─ docs/                DEPLOY · PERF · SECURITY_CHECK · AUDIO_AUDIT · QA · KNOWN_ISSUES
 ├─ Dockerfile, .dockerignore, .env.example, eslint.config.js, README.md
@@ -343,7 +347,17 @@ PLAYING ──report / emergency──▶ MEETING_DISCUSS ──discussTime(0이
 - **긴급 버튼 잠금**: 위기(정전·산소)가 진행 중이면 긴급 버튼 불가(`crisisBlocksEmergency` = 위기 있음, 문 닫기는 해당 없음, 시체 신고는 가능). 클라는 HUD 칩 "긴급 회의 잠김"(`.is-locked`, `--alarm`) — "가능"을 띄우지 않음, 버튼 앞 안내 "긴급 회의 · 사보타주 중", 버튼 위에 유리 상자(`sabotageUi.drawEmergencyGlass`, 매 프레임, 3/4 시점 윗면·정면·뒷모서리·반사광).
 - **산소 경보음**: 제한 시간 위기 중 2초마다 `crisisSiren`("빰 빰" — 220Hz 톱니 + 110Hz 사각·사인, 0.27초 두 번, 끝이 살짝 처짐). 첫 경보는 시작 알림 0.7초 뒤. `sabotageUi.updateCrisisHud`가 낸다.
 - **속도·시야**: `BASE_SPEED_TILES` 4.2 → 3.7. `visionCrew`/`visionMafia`는 `float`(0.5 단위) 5.5/6.5.
-- **패치 내역 창**: 새 소식은 열 때 설정 창 내용으로 높이를 재서 고정(`openSheet(..., {heightOf})`, `offsetHeight`라 강제 회전과 무관) → 안쪽 목록만 스크롤. 줄 높이 38px. 작은 패치는 묶어서 한 버전으로, **표시 버전은 빈 번호 없이 이어서** 붙인다(문서의 단계 번호와 다름): 10.2 = 10.2~10.3 · 10.3 = 10.4~10.5 · 10.4 = 10.6~10.7 · 10.5 = 10.8 · 10.6 = 10.9 · 10.7 = 10.10. 다음 배포는 표시 10.8부터.
+- **패치 내역 창**: 새 소식은 열 때 설정 창 내용으로 높이를 재서 고정(`openSheet(..., {heightOf})`, `offsetHeight`라 강제 회전과 무관) → 안쪽 목록만 스크롤. 줄 높이 38px. 작은 패치는 묶어서 한 버전으로, **표시 버전은 빈 번호 없이 이어서** 붙인다(문서의 단계 번호와 다름): 10.2 = 10.2~10.3 · 10.3 = 10.4~10.5 · 10.4 = 10.6~10.7 · 10.5 = 10.8 · 10.6 = 10.9 · 10.7 = 10.10. 10.8 = 10.11. 다음 배포는 표시 10.9부터.
+
+### 10.11 — 새 맵: 외계 온실 · 사막 기지 (표시 버전 10.8)
+- **맵 고르기**: 방 설정 `map`(enum `ship`|`greenhouse`|`desert`, 대기실 설정 "진행" 탭 첫 줄). 체험 모드는 첫 화면 "혼자 체험하기" 옆 맵 칩(`createPractice{map}`, localStorage `mafia11.practiceMap`). 맵마다 장소·미션·위기(사보타주)·`minOutdoor`가 `shared/theme*.js`·`SABOTAGE.CRISES[*].mapId`로 갈린다. 장소·미션 id는 맵 사이에서도 겹치지 않는다(`gh_`·`ds_`).
+- **외계 온실**(108×70, 방 14): 가운데 유리 돔(분수 위 긴급 테이블)에서 흙길·디딤돌로 갈라진다. 벽 = 유리벽(틀·반사·너머 잎 그림자), 방 사이 = 화단 덤불, 바깥 = 외계 밤 땅(보라 포자·검은 덤불·운석 구덩이). 바닥 deck·moss·soil·stone, 균류 동굴은 `deco.dark`.
+- **사막 기지**(124×78, 방 13): 왼쪽 위 = 흙벽돌 기지(hull 안), 오른쪽·아래 = 모래밭(hull 밖, `outdoorOutsideHull`) — 바깥 장소 6곳. 정문·차고문 두 곳으로 나간다. 바깥 바닥은 모래(잔물결), 바위 = 절벽(지층·발치 모래), 길은 바퀴 자국 + 주황 말뚝, 바깥 장소 경계는 말뚝 + 밧줄, 맵 밖은 모래 언덕.
+- **산소통**(`server/systems/air.js`, `AIR`): 바깥에 있으면 `p.air`(최대 50초)가 줄고 기지 안에선 4배로 찬다. 다 떨어지면 기지로 돌아올 때까지 이동 × 0.6 · 시야 × 0.5(죽지 않음). 유령·배 속·벤트는 해당 없음. 스냅샷 `self.air/outdoor/speedMul` → HUD "산소통" 게이지(바깥이거나 덜 찼을 때만, 12초 아래 빨강 + 3초마다 `airLow` 삑), 방 이름 칸 "바깥 모래밭". 미션 배정은 사람마다 바깥 미션을 최소 `minOutdoor`(2)개(`pickMissions`).
+- **위기(맵마다 2개)**: 시야형 1 + 고유 1. 온실 = 조명 차단(`gh_lights`, 시야, 수리 switches 8) · 포자 폭발(`gh_spores`, 제한 시간 + 모두 이동 × 0.7, 수리 pipes — 화면에 떠도는 포자). 사막 = 기지 정전(`ds_blackout`, `zone:'indoor'` 기지 안만 시야 축소, 수리 fuses) · 모래폭풍(`ds_storm`, 제한 시간 + `zone:'outdoor'` 바깥만 시야 × 0.45, 수리 crank — 바깥에 있을 때 날리는 모래 줄). 위기 속성 `zone`·`visionMul`·`slow`·`alarm`, 다른 맵 위기 요청은 거부.
+- **미니게임 12종**(서버 `server/missions/types/`, 클라 `minigames/`, 봇 `tools/minigameSolve.js`): 온실 water(물 주기·빼기 밸브로 수분 띠 맞추기) · prune(시든 잎만 자르기) · bloom(꽃 피는 순서 기억) · seeds(같은 모양 서랍으로) · nutrient(세 양액 섞어 견본 색) · pipes(배관 돌려 물길 잇기), 사막 solar(패널을 해 쪽으로) · signal(주파수·진폭 다이얼로 파형 겹치기) · rover(바위 피해 경로 그리기) · balance(광석 나눠 저울 수평) · fuses(같은 숫자 퓨즈로 교체, 벽) · crank(손잡이 돌리기). 맵마다 우주선 유형과 겹치는 것은 3개 이하(온실 hold·wires, 사막 hold). 캔버스 미니게임은 `minigames/stage.js`(가상 좌표·`toLocalPoint`·rAF·`--mg-ratio`), 색은 `--mg-*` 토큰.
+- **그림**(`render/mapLooks.js`, 표시 전용·청크 캐시): `html[data-map]`이 `--map-*` 토큰을 통째로 바꾸고(`palette.setMapLook`, 렌더러는 색 객체가 바뀌면 청크 캐시를 비움), 바깥(void)·벽 윗면·벽 정면·바깥 바닥·복도 표시·고유 소품 32종(온실 tree·flowerbed·seedtray·mushroom·flytrap·drawers·channel·labbench·fan·compost·reeds·pond·log·growlamp·drone·cart / 사막 bunk·watertank·generator·radio·rover·well·pumpjack·solarpanel·radar·wreck·wing·ruin·tent·orepile·minecart·drill)·벽 장식(vine·hive·drawers·rootwall)·바닥 소품 16종·미션 지점 12종을 그린다. 서버 직렬화 맵에 `inHull`(선체 안 칸) 문자열 추가. 타일 바탕은 1px 겹쳐 칠해 확대 시 격자 틈이 없다.
+- **방 잡음**: 온실 물방울·외계 새·공조 울림, 사막 발전기·정수, 바깥은 바람(`outside`).
 
 ### 10.1 — 로고 그림 · 3/4 시점 맵
 - **로고** (`client/js/render/logo.js`): 글꼴이 아니라 직접 설계한 글자 도형(모서리 깎인 블록, 단위 높이 10)을 Canvas로 — 바깥 테두리 → 아래·오른쪽으로 뽑힌 두께(앞을 향한 변만, 면 방향별 명암) → 앞면 금속 세로 명암·광택 띠·이음새·리벳·긁힘·베벨, "11"은 앰버 금속, "I" 윗머리에 빨간 표시등 하나. `<canvas data-logo>`는 `main.js`가 `mountLogo`로 붙이고(CSS 높이에 맞춰 폭·DPR, ResizeObserver), 오프닝은 `mountLogo(…,{hidden})` → `play()`(글자가 하나씩 올라오고 마지막에 표시등이 한 번 켜짐, reduced-motion이면 즉시). 색은 `--logo-*` 토큰. 첫 화면·오프닝·로딩·대기실 머리 전부 같은 그림.
@@ -373,7 +387,8 @@ PLAYING ──report / emergency──▶ MEETING_DISCUSS ──discussTime(0이
 - 새 맵: 같은 형태의 레이아웃 파일을 만들고 `server/map/index.js`의 `LAYOUTS`에 한 줄 추가. 클라는 `/api/map/:id`로 받는다.
 - 장소·미션 **이름**은 `shared/theme.js`, **위치**는 레이아웃 파일의 `stations`(stationId → 좌표).
 - **스폰**: 게임 시작·회의 후에는 긴급 버튼을 중심으로 인원수만큼 같은 각도로 원형 배치(반경 4.5타일, 막혔으면 0.5씩 넓힘, `movement.spawnPoints`). 고체 소품은 충돌 영역(발자국) 전체를 3/4 시점 상자로 그리고, 둥근 소품은 발자국 전체 받침판(`drawSolidBase`) 위에 올려 "안 보이는 벽"이 없게 한다(10.1).
-- 맵은 100×64, 전체가 우주선 모양이다: `hull` 다각형(꼭짓점 32개) 안의 빈 공간은 선체 철판(벽)이 되고, 바깥은 우주다. 선체 밖에 바닥이 있으면 검증 실패. 방 15개는 크기·모서리·위치가 비대칭이고, 방마다 색 있는 소품(화분, 상자 파랑/초록/주황, 드럼통, 탱크)이 있다. 소품은 통로 폭 ④를 막지 않게 놓는다.
+- 온실(108×70)·사막(124×78)은 10.11 참고. 사막은 `outdoorOutsideHull: true`라 hull 밖 바닥이 허용되고 그 칸이 바깥이 된다. 검증 ⑤의 장소 수는 맵의 theme 장소 수.
+- 우주선 맵은 100×64, 전체가 우주선 모양이다: `hull` 다각형(꼭짓점 32개) 안의 빈 공간은 선체 철판(벽)이 되고, 바깥은 우주다. 선체 밖에 바닥이 있으면 검증 실패. 방 15개는 크기·모서리·위치가 비대칭이고, 방마다 색 있는 소품(화분, 상자 파랑/초록/주황, 드럼통, 탱크)이 있다. 소품은 통로 폭 ④를 막지 않게 놓는다.
 - 현재 허브→가장 먼 방(연료 저장고) 약 12.9초(기본 속도 3.7타일/s).
 - **방 꾸밈**(표시 전용, 충돌·검증 무관): 레이아웃 `rooms[].deco = { floor, edge?, wall: [...] }`. floor = `hex|grate|tile|carpet|plate|circuit|lanes`(바닥 재질), edge = `'hazard'`(경고 줄무늬 테두리, 없으면 걸레받이), wall = 위쪽 벽에 번갈아 거는 장식(`lamp|screen|pipe|gauge|vent|sign|shelf|window|rack|cross|cable`). 방 바닥은 `tint`를 옅게(7%) 깐다. 청크 캐시 렌더(`mapRender.drawRoomDecor`)라 프레임 비용 없음. 미니맵·전체 지도는 그대로.
 - 맵 색은 중성 회색 계열(`--map-*` 토큰). 방 바닥 > 복도 > 벽 순으로 밝다. 카메라는 화면 높이에 13타일(`WORLD.VIEW_HEIGHT_TILES`, 10.9에서 18 → 13), 기본 시야는 시민 5.5 · 마피아 6.5타일(0.5 단위, 최대 11).
@@ -490,6 +505,7 @@ citizen: { filler: 'citizen', special: [{ roleId: 'police', minPlayers: 6 }] },
 - [x] **10.8 — 아이디·비밀번호 로그인 · Postgres 저장**: 자체 가입/로그인(scrypt·잠금·가입 제한)·비밀번호 바꾸기·관리자 초기화, 계정 저장을 파일/Postgres 백엔드로 분리(`DATABASE_URL`, 바뀐 계정만 쓰기, DB 장애 시 계정 기능만 멈춤·자동 재시도)
 - [x] **10.9 — 화면 확대·1회용 능력·효과음·패치 내역**: 카메라 18 → 13타일·시야 6/7, 1회용 능력은 다 쓰면 쿨타임 없이 비활성, 군기 호루라기(본인만)·총소리 탕, 체험 결과 [로비로 가기], 새 소식을 버전별 펼치는 패치 내역으로
 - [x] **10.10 — 위기 중 긴급 잠금·산소 경보음·속도·시야**: 정전·산소 중 긴급 버튼 잠금(유리 상자·"잠김" 칩), 산소 위기 2초마다 "빰 빰" 경보, 이동 속도 4.2 → 3.7, 시야 5.5/6.5, 패치 내역 창 높이 = 설정 창·작은 버전 묶음
+- [x] **10.11 — 새 맵 두 개**(표시 10.8): 외계 온실·사막 기지(바깥 = 산소통 시간 제한, 바깥 미션 최소 2개), 맵별 미니게임 12종·위기 4종(조명 차단·포자 폭발·기지 정전·모래폭풍), 맵별 그림(바깥·벽·바닥·고유 소품), 대기실·체험 맵 선택, 산소통 HUD, 맵별 방 잡음
 - [x] **8.1 — 아옵 판정·능력 버튼**: 배 속 사람을 소화 전까지 산 사람으로 집계(마피아는 소화시키거나 아옵을 잡고 나온 사람까지), 능력 버튼 = KILL 글자 / 권총·금색 권총 + 작은 KILL / 아이콘, 횟수 xN, 스파이 킬 이름 골드건, 휘슬 화살 다시 그림·팝업 문구 줄임
 
 ### 문서

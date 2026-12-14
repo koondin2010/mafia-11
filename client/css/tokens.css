@@ -186,6 +186,24 @@
   --map-wall-seam: #464B52;
   --map-prop-top: #6E747C;
   --map-prop-front: #474B52;
+  /* 맵별 바깥·지형(기본 = 우주선). 외계 온실·사막 기지는 아래 html[data-map] 블록에서 맵 색 전체를 바꾼다 */
+  --map-void: var(--void); /* 맵 밖(우주 / 외계 땅 / 모래 언덕) */
+  --map-void-b: #0B0E12;
+  --map-void-fleck: rgba(232, 230, 225, 0.35);
+  --map-sand-a: #C99560; /* 사막 바깥 바닥 */
+  --map-sand-b: #C28E59;
+  --map-sand-ripple: rgba(120, 72, 36, 0.28);
+  --map-rock-top: #6E4A36; /* 바깥 바위 절벽 */
+  --map-rock-face-hi: #8A5E44;
+  --map-rock-face: #74503A;
+  --map-rock-face-lo: #53382A;
+  --map-rock-seam: rgba(40, 24, 16, 0.45);
+  --map-foliage: #2F5A36; /* 온실 화단 테두리(벽 안쪽 빈 곳) */
+  --map-foliage-dark: #22432A;
+  --map-foliage-light: #4E8A4C;
+  --map-glass-frame: #C9D6D2; /* 온실 유리벽 틀 */
+  --map-glass-shine: rgba(232, 246, 240, 0.18);
+  --map-path-stone: #8B8A78; /* 온실 길 디딤돌 */
   /* 로고(철판 글자): 앞면 금속 · 두께 옆면 · 숫자(앰버) · 테두리 */
   --logo-face-hi: #F4F2EC;
   --logo-face: #C9CDD3;
@@ -264,3 +282,34 @@ html.rotated {
 @supports (height: 1dvh) {
   html.rotated { --vw1: 1dvh; --vh1: 1dvw; }
 }
+
+/* ── 맵별 색 (data-map은 게임 화면이 맵을 불러올 때 palette.js setMapLook이 붙인다) ── */
+html[data-map="greenhouse"] {
+  --map-floor-a: #4F5A4A; --map-floor-b: #55604F;
+  --map-hall-a: #5A5244; --map-hall-b: #5F5748; /* 흙길 */
+  --map-wall: #1C2A22; --map-wall-edge: #A9C4B8;
+  --map-hull: #2F5A36; --map-hull-seam: #22432A; --map-hull-edge: #7FA88A;
+  --map-guide: #6E705E;
+  --map-wall-top: #DDE8E3; --map-wall-top-edge: #F2F7F4;
+  --map-wall-face-hi: #7FA6A0; --map-wall-face: #5E8781; --map-wall-face-lo: #42655F; /* 초록 기 도는 유리 */
+  --map-wall-base: #3C4A3E; --map-wall-seam: #C9D6D2;
+  --map-prop: #6B6556; --map-prop-edge: #908873; --map-prop-dark: #3E3A31; --map-prop-top: #857D69; --map-prop-front: #514B3F;
+  --map-label: rgba(240, 244, 228, 0.4);
+  --map-deco-dark: rgba(20, 24, 14, 0.26); --map-deco-light: rgba(240, 244, 228, 0.07);
+  --map-void: #120E1A; --map-void-b: #1A1424; --map-void-fleck: rgba(180, 150, 220, 0.45); /* 돔 밖: 외계 행성의 밤 땅 */
+}
+html[data-map="desert"] {
+  --map-floor-a: #5A5047; --map-floor-b: #60564C;
+  --map-hall-a: #514840; --map-hall-b: #564D44;
+  --map-wall: #2A221C; --map-wall-edge: #B39478;
+  --map-hull: #6A5646; --map-hull-seam: #5A4838; --map-hull-edge: #A88A6C; /* 흙벽돌 건물 */
+  --map-guide: #7A6A58;
+  --map-wall-top: #7A6250; --map-wall-top-edge: #C9A989;
+  --map-wall-face-hi: #A8876A; --map-wall-face: #8F7258; --map-wall-face-lo: #6A5240;
+  --map-wall-base: #4A3A2E; --map-wall-seam: #75604C;
+  --map-prop: #6E655B; --map-prop-edge: #958A7C; --map-prop-dark: #3C3630; --map-prop-top: #8A7F70; --map-prop-front: #554D44;
+  --map-label: rgba(246, 236, 220, 0.4);
+  --map-deco-dark: rgba(30, 18, 10, 0.24); --map-deco-light: rgba(246, 236, 220, 0.07);
+  --map-void: #9E6A42; --map-void-b: #A87449; --map-void-fleck: rgba(90, 52, 26, 0.35); /* 끝없는 모래 언덕 */
+}
+

@@ -243,6 +243,7 @@ const SOUNDS = {
   roverStep: (a) => { tone(a, { f0: 180, dur: 0.04, type: 'square', v: 0.05 }); noise(a, { dur: 0.06, v: 0.05, freq: 700, q: 1.5 }); },
   scaleTip: (a) => { tone(a, { f0: 240, f1: 200, dur: 0.12, type: 'triangle', v: 0.1 }); noise(a, { dur: 0.05, v: 0.06, freq: 3000, q: 3 }); },
   fuseIn: (a) => { tone(a, { f0: 1600, dur: 0.02, type: 'square', v: 0.06 }); tone(a, { f0: 500, dur: 0.06, type: 'triangle', v: 0.08, at: 0.02 }); },
+  airLow: (a) => { tone(a, { f0: 1180, dur: 0.07, type: 'square', v: 0.06 }); tone(a, { f0: 880, dur: 0.09, type: 'square', v: 0.06, at: 0.11 }); },
   crank: (a) => { tone(a, { f0: 900, dur: 0.015, type: 'square', v: 0.05 }); noise(a, { dur: 0.03, v: 0.05, freq: 3500, q: 4 }); },
   ventIn: (a) => { noise(a, { dur: 0.25, v: 0.35, freq: 600, sweep: 120, q: 2 }); tone(a, { f0: 220, f1: 60, dur: 0.25, type: 'square', v: 0.08 }); },
   ventOut: (a) => { noise(a, { dur: 0.25, v: 0.35, freq: 150, sweep: 700, q: 2 }); tone(a, { f0: 70, f1: 220, dur: 0.22, type: 'square', v: 0.08 }); },

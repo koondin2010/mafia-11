@@ -82,8 +82,15 @@ export function init(ctx) {
     const raw = $('name-input').value.trim();
     const name = len(raw) >= LIMITS.NAME_MIN && len(raw) <= LIMITS.NAME_MAX ? raw : '체험';
     setError('name', '');
-    ctx.send(C2S.CREATE_PRACTICE, { name, token: ctx.token(), account: ctx.account() });
+    ctx.send(C2S.CREATE_PRACTICE, { name, token: ctx.token(), account: ctx.account(), map: practiceMap });
   });
+  // 체험할 맵(기기에 기억)
+  let practiceMap = 'ship';
+  try { practiceMap = localStorage.getItem('mafia11.practiceMap') || 'ship'; } catch { /* 저장소 없음 */ }
+  const mapBtns = [...$('practice-maps').querySelectorAll('button')];
+  const paintMaps = () => { if (!mapBtns.some((b) => b.dataset.map === practiceMap)) practiceMap = 'ship'; for (const b of mapBtns) b.setAttribute('aria-pressed', String(b.dataset.map === practiceMap)); };
+  for (const b of mapBtns) b.addEventListener('click', () => { practiceMap = b.dataset.map; try { localStorage.setItem('mafia11.practiceMap', practiceMap); } catch { /* 무시 */ } paintMaps(); });
+  paintMaps();
 
   setupCodeBoxes();
   $('btn-join').addEventListener('click', () => {
@@ -237,6 +244,7 @@ function initCrew() {
 
 // 패치 내역(버전별, 단답 나열). 맨 위가 최신 — 처음엔 최신만 펼쳐 둔다.
 const NEWS = [
+  { ver: '10.8', items: ['새 맵 외계 온실 추가.', '새 맵 사막 기지 추가(바깥은 산소통 시간 제한).', '맵별 미션 미니게임 12종 추가.', '맵별 사보타주 추가(조명 차단·포자 폭발·기지 정전·모래폭풍).', '대기실 설정에서 맵 선택 추가.', '혼자 체험하기에서 맵 선택 추가.'] },
   { ver: '10.7', items: ['사보타주 중 긴급 회의 버튼 잠금(유리 덮개).', '산소 사보타주 중 2초마다 경보음 추가.', '기본 이동 속도 감소.', '기본 시야 소폭 감소.', '패치 내역 창 크기 조정.'] },
   { ver: '10.6', items: ['게임 화면 확대, 시야 칸 수 축소.', '1회용 능력 사용 후 쿨타임 없이 비활성화.', '체험 모드 결과 화면에 로비로 가기 버튼 추가.', '군기에 호루라기 사운드 추가(군기반장에게만).', '총잡이 총소리 변경.', '새 소식에 버전별 패치 내역 추가.'] },
   { ver: '10.5', items: ['아이디·비밀번호 로그인 추가.', '비밀번호 바꾸기 추가.', '전적 저장을 외부 DB로 변경(재배포해도 유지).'] },

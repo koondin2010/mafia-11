@@ -99,7 +99,14 @@
           </label>
         </div>
         <button id="btn-create" type="button" class="btn btn-primary">방 만들기</button>
-        <button id="btn-practice" type="button" class="link-btn practice-link" title="봇과 함께 혼자 바로 시작 — 직업을 바꿔 가며 연습">혼자 체험하기</button>
+        <div class="practice-link">
+          <div id="practice-maps" class="practice-maps" role="group" aria-label="체험할 맵">
+            <button type="button" class="link-btn" data-map="ship" aria-pressed="true">우주선</button>
+            <button type="button" class="link-btn" data-map="greenhouse" aria-pressed="false">온실</button>
+            <button type="button" class="link-btn" data-map="desert" aria-pressed="false">사막</button>
+          </div>
+          <button id="btn-practice" type="button" class="link-btn" title="봇과 함께 혼자 바로 시작 — 직업을 바꿔 가며 연습">혼자 체험하기</button>
+        </div>
         <div class="field">
           <span class="field-label">방 코드</span>
           <div class="code-row">
@@ -241,6 +248,7 @@
           <div id="hud-missions" class="hud-chip hud-missions hidden">
             <span class="field-label">미션 진행</span><div class="bar"><div class="bar-fill" id="mission-bar-fill"></div></div><span id="mission-pct" class="num mission-pct">0%</span>
           </div>
+          <div id="hud-air" class="hud-chip hud-air hidden"><span class="field-label">산소통</span><div class="bar"><div class="bar-fill" id="air-bar-fill"></div></div><span id="air-sec" class="num air-sec"></span></div>
           <div id="hud-emergency" class="hud-chip hud-emergency hidden"></div>
           <div id="hud-phase" class="hud-chip hud-phase hidden"></div>
         </div>

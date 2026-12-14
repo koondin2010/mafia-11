@@ -6,6 +6,7 @@
 // 색은 전부 토큰(palette.js colors()) + 방 tint. 그림자·글로우 없음(바닥에 닿는 옅은 접지선만).
 import { TILE_CODE } from '/shared/constants.js';
 import { withAlpha } from './palette.js';
+import { LOOK_ITEM_SIZE, LOOK_FLAT, drawLookItem } from './mapLooks.js';
 
 const TAU = Math.PI * 2;
 const circle = (g, x, y, r) => { g.beginPath(); g.arc(x, y, r, 0, TAU); };
@@ -160,7 +161,8 @@ const FLOOR_SIZE = {
   pallet: [2, 2], spill: [1, 1], mat: [2, 1], books: [1, 1], boots: [1, 1], hose: [2, 2], seat: [1, 1], tape: [3, 1], scale: [1, 1],
 };
 
-const FLAT = new Set(['rug', 'tape', 'mat', 'spill', 'cables']);
+Object.assign(FLOOR_SIZE, LOOK_ITEM_SIZE); // 온실·사막 고유 바닥 소품
+const FLAT = new Set(['rug', 'tape', 'mat', 'spill', 'cables', ...LOOK_FLAT]);
 
 /** deco.items → [{kind,x,y,w,h,seed}] (절대 타일). 상호작용 물건·고체와 겹치면 뺀다 */
 export function placeFloorItems(map) {
@@ -200,6 +202,7 @@ export function drawFloorItem(g, it, ts, C) {
   const cx = x + w / 2, cy = y + h / 2;
   g.save();
   g.lineWidth = 1.5;
+  if (drawLookItem(g, it, ts, C)) { g.restore(); return; }
   switch (it.kind) {
     case 'rug': { // 러그: 방 색 + 테두리 무늬 + 술
       g.fillStyle = withAlpha(tint, 0.16); g.fillRect(x + 4, y + 4, w - 8, h - 8);

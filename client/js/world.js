@@ -16,7 +16,8 @@ export async function loadMap(id) {
   const n = data.width * data.height;
   const roomGrid = new Int16Array(n);
   for (let i = 0; i < n; i++) { const c = data.roomGrid.charCodeAt(i); roomGrid[i] = c === 46 ? -1 : c - 97; }
-  const map = { ...data, roomGrid, grid: makeGrid(data), tileCodes: data.tiles };
+  const bits = (str) => { if (!str) return null; const a = new Uint8Array(n); for (let i = 0; i < n; i++) a[i] = str.charCodeAt(i) === 49 ? 1 : 0; return a; };
+  const map = { ...data, roomGrid, grid: makeGrid(data), tileCodes: data.tiles, outdoorArr: bits(data.outdoor), inHullArr: bits(data.inHull), look: data.look ?? 'ship' };
   mapCache.set(id, map);
   return map;
 }

@@ -266,6 +266,7 @@ function startBot(i, { host = false, onRoom } = {}) {
         break;
       }
       case S2C.MISSION_RESULT:
+        if (process.env.BOT_DEBUG && !m.ok) console.log(`${name}: 미션 거부 ${m.stage ?? ''} ${m.reason} ${m.missionId ?? ''}`);
         if (m.stage === 'start') { inSession = false; path = null; break; }
         if (m.ok) {
           inSession = false;
@@ -371,6 +372,10 @@ function startBot(i, { host = false, onRoom } = {}) {
       return;
     }
     const goal = !chasing && Date.now() > detourUntil ? nextMission() : null;
+    if (process.env.BOT_DEBUG && self && Date.now() - (startBot.dbg?.[i] ?? 0) > 10000) {
+      (startBot.dbg ??= {})[i] = Date.now();
+      console.log(`[dbg] ${name} goal=${goal?.m.stationId ?? '-'} at=${(self.x / TS).toFixed(1)},${(self.y / TS).toFixed(1)} air=${self.air ?? '-'} path=${path?.length ?? 'null'} stuck=${stuck} alive=${alive}`);
+    }
     if (goal && self) {
       const gx = goal.st.x * TS, gy = goal.st.y * TS;
       const d = Math.hypot(gx - self.x, gy - self.y);
