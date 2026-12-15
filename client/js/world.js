@@ -76,7 +76,7 @@ export function createWorld(map) {
     doorReadyMs: null, // canSabotage 직업만: { roomId: ms | -1(닫힘) }
     doorsClosed: new Set(), // 닫힌 문 id
     air: null, outdoor: false, suffocate: null, suffocateAt: null, // 사막 산소통
-    transit: null, // 에어록 통과 중 {side, at(로컬)}
+    transit: null, // 에어록 통과 중 {side, at(로컬)} · 케이블카 {kind:'cable', cableId, side, dur, at}
     sandPiles: new Map(), // 질식 자리 모래 더미(장식) id → {x, y, at(로컬)} — 한 번 보면 판 내내 기억
     hatchFx: [], hatchSeen: new Set(), // 해치 열림 연출 [{id(에어록), side, at}]
   };
@@ -144,7 +144,7 @@ export function applySnapshot(world, snap, now, moveSpeed) {
   world.suffocateAt = world.suffocate == null ? null : now - world.suffocate;
   const tr = snap.self?.transit ?? null; // 에어록 통과 중 {side, ms}
   if (tr && !world.transit) world.history.length = 0; // 서버가 옮긴다 → 예측 버림
-  world.transit = tr ? { side: tr.side, at: now - tr.ms } : null;
+  world.transit = tr ? { ...tr, at: now - tr.ms } : null; // 협곡 케이블카면 {kind:'cable', cableId, side, dur}도
   for (const s of snap.sandPiles ?? []) if (!world.sandPiles.has(s.id)) world.sandPiles.set(s.id, { x: s.x, y: s.y, at: now - s.age });
   for (const f of snap.hatchFx ?? []) {
     const key = `${f.id}:${f.side}:${Math.round((st0(snap) - f.age) / 200)}`;

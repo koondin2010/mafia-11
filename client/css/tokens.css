@@ -223,6 +223,16 @@
   --map-glass-frame: #C9D6D2; /* 온실 유리벽 틀 */
   --map-glass-shine: rgba(232, 246, 240, 0.18);
   --map-path-stone: #8B8A78; /* 온실 길 디딤돌 */
+  /* 협곡 기지(canyon): 협곡 낭떠러지 · 안개 · 케이블카 · 바위 위 외계 덤불 */
+  --map-chasm: #1A1026;
+  --map-chasm-deep: #0B0711;
+  --map-mist: rgba(170, 130, 220, 0.14);
+  --map-cable: #1E1A26;
+  --map-cable-hi: #9A90B0;
+  --map-gondola: #D98C3E;
+  --map-gondola-dark: #8A5226;
+  --map-alien-plant: #4FB8A0;
+  --map-alien-plant-dark: #2E6F62;
   /* 로고(철판 글자): 앞면 금속 · 두께 옆면 · 숫자(앰버) · 테두리 */
   --logo-face-hi: #F4F2EC;
   --logo-face: #C9CDD3;
@@ -279,6 +289,17 @@
   --ttl-alg-cactus-dark: #2E5E31;
   --ttl-alg-spine: #F3E3B8;
   --ttl-alg-bloom: #E9677A;
+  /* 협곡 기지 로고 POWER FALAISE: 보랏빛 절벽 바위 글자 · 케이블 · 곤돌라 · 작은 POWER(앰버 금속) */
+  --ttl-pf-hi: #E9DDFF;
+  --ttl-pf: #B89BE8;
+  --ttl-pf-lo: #7A5FB0;
+  --ttl-pf-side: #4A3570;
+  --ttl-pf-side-dark: #2E2048;
+  --ttl-pf-strata: rgba(46, 28, 70, 0.35);
+  --ttl-pf-cable: #2A2433;
+  --ttl-pf-gondola: #E0A04A;
+  --ttl-pf-power: #F2D59A;
+  --ttl-pf-power-lo: #B88A4A;
   /* 맵 장면(대기실 배경·맵 시작 연출) */
   --scene-ship-planet: #1B2431;
   --scene-ship-planet-line: #2C3A4E;
@@ -306,6 +327,17 @@
   --scene-ds-base: #22110A;
   --scene-ds-light: #FF6B57;
   --scene-ds-sand: #F0BE78;
+  /* 협곡 기지 장면: 보라 밤하늘 · 고리 행성 · 겹겹 절벽 · 안개 · 케이블 */
+  --scene-cn-sky-top: #120B22;
+  --scene-cn-sky-bot: #3A2152;
+  --scene-cn-planet: #C98FD9;
+  --scene-cn-planet-dark: #7A4F94;
+  --scene-cn-cliff-1: #4A2E58;
+  --scene-cn-cliff-2: #352043;
+  --scene-cn-cliff-3: #22142C;
+  --scene-cn-mist: rgba(190, 150, 230, 0.14);
+  --scene-cn-light: #F2D59A;
+  --scene-cn-cable: #0E0A14;
   --fog: rgba(5, 7, 10, 0.94);
   --vignette: rgba(0, 0, 0, 0.32);
 
@@ -382,6 +414,22 @@ html[data-map="greenhouse"] {
   --map-label: rgba(240, 244, 228, 0.4);
   --map-deco-dark: rgba(20, 24, 14, 0.26); --map-deco-light: rgba(240, 244, 228, 0.07);
   --map-void: #120E1A; --map-void-b: #1A1424; --map-void-fleck: rgba(180, 150, 220, 0.45); /* 돔 밖: 외계 행성의 밤 땅 */
+}
+html[data-map="canyon"] {
+  --map-floor-a: #4B4757; --map-floor-b: #504C5C;
+  --map-hall-a: #45414F; --map-hall-b: #4A4654;
+  --map-wall: #1E1A28; --map-wall-edge: #B3A6D6;
+  --map-hull: #3A3248; --map-hull-seam: #2C2638; --map-hull-edge: #8F7FB8; /* 조립식 기지 지붕 */
+  --map-guide: #6E6684;
+  --map-wall-top: #4A4360; --map-wall-top-edge: #C2B6E2;
+  --map-wall-face-hi: #7A7194; --map-wall-face: #645C7E; --map-wall-face-lo: #4A4362;
+  --map-wall-base: #2E2A3A; --map-wall-seam: #554D6E;
+  --map-prop: #66627A; --map-prop-edge: #8F8AA6; --map-prop-dark: #36334A; --map-prop-top: #7C7792; --map-prop-front: #4E4A62;
+  --map-label: rgba(236, 230, 250, 0.4);
+  --map-deco-dark: rgba(14, 8, 22, 0.24); --map-deco-light: rgba(236, 230, 250, 0.07);
+  --map-void: #5A3E5E; --map-void-b: #654868; --map-void-fleck: rgba(232, 190, 245, 0.3); /* 협곡 위 고원 바위 */
+  --map-rock-top: #6B4A6E; --map-rock-face-hi: #80607F; --map-rock-face: #66486A; --map-rock-face-lo: #45304C; --map-rock-seam: rgba(30, 14, 34, 0.5);
+  --map-path-stone: #7E7090;
 }
 html[data-map="desert"] {
   --map-floor-a: #5A5047; --map-floor-b: #60564C;

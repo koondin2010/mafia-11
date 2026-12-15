@@ -2,7 +2,7 @@
 // + 3단계: 능력 버튼(킬) · 대상 링 · 시체 · 유령 화면 · 사망 연출 · 결과 화면.
 // + 4단계: 미션 스테이션(내 기준 상태) · 미션 목록 · 미니게임 모달 · 진행 바 · 지도 마커 · 미션 중 아이콘.
 // + 5단계: 신고 · 긴급 버튼(공용 쿨타임 표시) · 회의 화면(screens/meeting.js) · 벤트(화살표 이동) · 효과음 · 결과 통계.
-import { C2S, PHASE, WORLD, DEFAULT_MAP_ID, REPORT_RANGE_TILES, SHOT, SABOTAGE, AIR, sabotageFixId } from '/shared/constants.js';
+import { C2S, PHASE, WORLD, DEFAULT_MAP_ID, REPORT_RANGE_TILES, SHOT, SABOTAGE, AIR, CABLE, sabotageFixId, cableMissionId } from '/shared/constants.js';
 import { hasLineOfSight } from '/shared/physics.js';
 import { $, el, show } from '../dom.js';
 import { iconSvg, ICON_PATHS } from '../icons.js';
@@ -30,6 +30,7 @@ import * as sideChat from '../sideChat.js';
 import { sfx } from '../sound.js';
 import { setAmbience } from '../ambience.js';
 import { effects, reducedMotion } from '../audio.js';
+import { drawCables, drawGondolaBack, drawGondolaFront } from '../cableUi.js';
 import { drawAirlockPoints, drawHatchOpen, hatchOpenAt, drawSandPiles, drawTransitShade, drawSuffocation, suffocationSway } from '../airlockUi.js';
 
 const RAYS_NORMAL = 96;
@@ -131,6 +132,17 @@ function findNearTarget() {
       if (d > WORLD.INTERACT_MISSION_TILES * ts || d >= bestD || !hasLineOfSight(world.map.grid, sx, sy, ox, oy)) continue;
       bestD = d;
       best = { kind: 'mission', x: ox, y: Math.min(oy - ts * 0.6, sy - 20), label: (side === 'out' ? AIR.EXIT : AIR.ENTER).name, missionId: o.id };
+    }
+  }
+  // 협곡 케이블카: 승강장 지점(산 사람만, 팀 무관 — 서버와 같은 규칙). 누르면 바로 곤돌라에 오른다
+  if (canAct() && !world.vent && !world.transit) {
+    for (const o of world.map.objects) {
+      if (o.type !== 'cable') continue;
+      const ox = o.x * ts, oy = o.y * ts;
+      const d = Math.hypot(ox - sx, oy - sy);
+      if (d > WORLD.INTERACT_MISSION_TILES * ts || d >= bestD || !hasLineOfSight(world.map.grid, sx, sy, ox, oy)) continue;
+      bestD = d;
+      best = { kind: 'mission', x: ox, y: Math.min(oy - ts * 0.6, sy - 20), label: '케이블카 타기', missionId: cableMissionId(o.cableId, o.side) };
     }
   }
   if (canAct() && world.vent) {
@@ -310,7 +322,19 @@ export function onMissionPuzzle(c, m) {
   modal.open(mission, m);
 }
 
-const START_FAIL_TEXT = { range: '조금 더 가까이 가야 해요', blocked: '벽에 가로막혀 있어요', done: '이미 끝났어요', vent: '벤트 안에서는 할 수 없어요' };
+/** 곤돌라에 탄 다른 사람의 케이블: 그 사람 x가 걸치는 케이블(스냅샷엔 위치와 cable 표시만 온다) */
+function nearestCable(x) {
+  const ts = world.map.tileSize;
+  let best = null, bd = Infinity;
+  for (const c of world.map.cables ?? []) {
+    const lo = Math.min(c.a[0], c.b[0]) * ts - ts, hi = Math.max(c.a[0], c.b[0]) * ts + ts;
+    const d = x < lo ? lo - x : x > hi ? x - hi : 0;
+    if (d < bd) { bd = d; best = c.id; }
+  }
+  return best;
+}
+
+const START_FAIL_TEXT = { range: '조금 더 가까이 가야 해요', blocked: '벽에 가로막혀 있어요', done: '이미 끝났어요', vent: '벤트 안에서는 할 수 없어요', cableDown: '지진으로 케이블카가 멈췄어요' };
 const CLOSE_TEXT = { timeout: '시간이 지나 미션이 닫혔어요', range: '미션 지점에서 너무 멀어졌어요', fixed: '다른 사람이 먼저 고쳤어요' }; // 회의로 닫힐 때는 토스트 없이 (회의 화면이 바로 뜬다)
 
 export function onMissionResult(c, m) {
@@ -658,6 +682,9 @@ function frame(t) {
     drawSandPiles(g, world.sandPiles, now, C, { still: reducedMotion(), cull: (x, y) => Math.abs(x - cam.x) < vw && Math.abs(y - cam.y) < vh });
   }
 
+  // 협곡 케이블카: 승강장 + 케이블(사람보다 먼저)
+  if (world.map.cables?.length) drawCables(g, world.map, ts, C, { x0: cam.x - vw, y0: cam.y - vh, x1: cam.x + vw, y1: cam.y + vh });
+
   // 능력 대상 링 (발밑)
   updateAbilities(now);
   for (const t of abilityTargets.values()) if (t && !t.self) drawTargetRing(g, t.x, t.y, time);
@@ -668,7 +695,10 @@ function frame(t) {
     if (p && e.inVent) g.globalAlpha = 0.35; // 유령 시점: 벤트 안 플레이어는 흐리게
     const ex = !e.ghost && !e.inVent ? world.ventFx.find((f) => f.kind === 'exit' && f.id === id) : null; // 벤트에서 튀어나오는 중
     const cr = ex ? crouch('exit', (now - ex.at) / VENT_ANIM_MS) : null;
-    if (p) drawPlayer(g, e.x, e.y, p.color, e.facing, e.moving, e.walk, p.name, { pose: e.ghost ? 'ghost' : 'alive', time, nameColor: nameColor(p, C), squash: cr?.squash, sink: cr?.sink });
+    const gon = e.cable && !e.ghost ? nearestCable(e.x) : null; // 곤돌라에 탄 사람
+    if (gon) drawGondolaBack(g, world.map, gon, e.x, e.y, ts, C, time, reducedMotion());
+    if (p) drawPlayer(g, e.x, e.y, p.color, e.facing, gon ? false : e.moving, e.walk, p.name, { pose: e.ghost ? 'ghost' : 'alive', time, nameColor: nameColor(p, C), squash: cr?.squash, sink: cr?.sink });
+    if (gon) drawGondolaFront(g, world.map, gon, e.x, e.y, ts, C, time, reducedMotion());
     g.globalAlpha = 1;
     if (p && e.mark && !e.ghost) drawMark(g, e.x, e.y, C); // 군기 표식 (서버가 붙인 사람·유령에게만 보낸다)
     if (p && e.infected && !e.ghost) drawInfectAura(g, e.x, e.y, time, id.length, fx.particles); // 역병 발병자
@@ -728,9 +758,13 @@ function frame(t) {
   if (world.vent) g.globalAlpha = selfCr ? Math.max(0.4, selfCr.alpha) : 0.4; // 벤트 안: 나만 흐리게 보인다(다른 사람에겐 안 보임)
   // 배 속이면 나는 그리지 않는다(삼킨 사람 자리에 겹쳐 있다)
   const tr = world.transit ? now - world.transit.at : null; // 에어록 통과: 해치 안에 들어간 순간은 그리지 않는다, 걷는 모션은 그대로
-  const inHatch = tr != null && Math.abs(tr - AIR.TRANSIT_SWAP_MS) < AIR.TRANSIT_SWAP_MS * 0.22;
-  if (tr != null) world.walk += dt;
-  if (!world.eatenBy && !inHatch) drawPlayer(g, selfX, selfY, me?.color ?? 'silver', world.facing, world.moving || tr != null, world.walk, me?.name, { pose: ghostView ? 'ghost' : 'alive', time, nameColor: nameColor(me, C), squash: selfCr?.squash, sink: selfCr?.sink });
+  const onCable = world.transit?.kind === 'cable';
+  const inHatch = !onCable && tr != null && Math.abs(tr - AIR.TRANSIT_SWAP_MS) < AIR.TRANSIT_SWAP_MS * 0.22;
+  const riding = onCable && tr >= CABLE.BOARD_MS; // 곤돌라에 올라탄 뒤(그 전엔 승강장으로 걸어감)
+  if (tr != null && !riding) world.walk += dt;
+  if (riding) drawGondolaBack(g, world.map, world.transit.cableId, selfX, selfY, ts, C, time, reducedMotion());
+  if (!world.eatenBy && !inHatch) drawPlayer(g, selfX, selfY, me?.color ?? 'silver', world.facing, !riding && (world.moving || tr != null), world.walk, me?.name, { pose: ghostView ? 'ghost' : 'alive', time, nameColor: nameColor(me, C), squash: selfCr?.squash, sink: selfCr?.sink });
+  if (riding) drawGondolaFront(g, world.map, world.transit.cableId, selfX, selfY, ts, C, time, reducedMotion());
   if (world.infected && !ghostView) drawInfectAura(g, selfX, selfY, time, 0, fx.particles);
   g.globalAlpha = 1;
   if (world.infected !== lastInfected) {
@@ -738,7 +772,7 @@ function frame(t) {
     if (world.infected) { ctx.toast('역병에 감염됐어요. 다음 회의가 열리면 쓰러집니다'); sfx('plague'); }
   }
   g.setTransform(1, 0, 0, 1, 0, 0);
-  drawTransitShade(g, canvas.width, canvas.height, world.transit, now, C); // 해치를 지나는 순간 어두워졌다 밝아짐
+  drawTransitShade(g, canvas.width, canvas.height, onCable ? null : world.transit, now, C); // 해치를 지나는 순간 어두워졌다 밝아짐(에어록만)
   cam.x -= shx; cam.y -= shy;
   cam.scale /= sway.zoom;
   updateAirlockSounds(now, sufK);
@@ -1070,8 +1104,8 @@ function updateAirlockSounds(now, sufK) {
     if (!world.outdoor) showCenter('바깥은 산소 장비실로 나가요', '산소통을 끼우면 100초 동안 바깥에 있을 수 있어요', { ms: 4600 });
   }
   const tr = world.transit?.side ?? null;
-  if (tr && !lastTransit) sfx('airlock', { side: tr });
-  if (!tr && lastTransit === 'out' && world.outdoor && world.alive) showCenter('밖으로 나왔어요', `산소 ${Math.round(AIR.TANK_MS / 1000)}초 · 다 쓰기 전에 해치 앞에서 E로 들어오세요`, { ms: 3400 });
+  if (tr && !lastTransit) { pendingStart = 0; sfx(world.transit.kind === 'cable' ? 'gondola' : 'airlock', { side: tr }); }
+  if (!tr && lastTransit === 'out' && world.outdoor && world.alive && world.map.airlocks?.length) showCenter('밖으로 나왔어요', `산소 ${Math.round(AIR.TANK_MS / 1000)}초 · 다 쓰기 전에 해치 앞에서 E로 들어오세요`, { ms: 3400 });
   lastTransit = tr;
   const suf = sufK != null;
   if (suf && !lastSuf) sfx('suffocate');

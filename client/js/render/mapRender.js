@@ -4,7 +4,7 @@ import { WORLD, TILE_CODE } from '/shared/constants.js';
 import { colors, withAlpha } from './palette.js';
 import { visibleWorldRect } from './camera.js';
 import { WALL_ITEMS, drawWallItem, placeFloorItems, drawFloorItem, drawTableClutter, placeRoomLabels } from './mapDecor.js';
-import { drawVoidTile, drawWallTopTile, drawLookFace, drawOutdoorFloor, NATURAL_FLOORS, drawCorridorLook, drawOutdoorRoomEdge, drawLookFloor, drawDarkRoomTile, drawLookWall, drawLookProp, drawLookStation } from './mapLooks.js';
+import { drawVoidTile, drawWallTopTile, drawLookFace, drawOutdoorFloor, NATURAL_FLOORS, drawCorridorLook, drawOutdoorRoomEdge, drawLookFloor, drawDarkRoomTile, drawLookWall, drawLookProp, drawLookStation, canyonChasm, canyonHub } from './mapLooks.js';
 
 const CHUNK = WORLD.CHUNK;
 const MAX_CHUNKS = 16;
@@ -326,6 +326,8 @@ function drawHub(g, map, ts, C) {
     g.fillStyle = withAlpha(C.mgSun, 0.9); // 북쪽 바늘 끝 = 태양 표식
     g.beginPath(); g.arc(0, -7.5 * ts, 0.32 * ts, 0, Math.PI * 2); g.fill();
     g.restore();
+  } else if (map.look === 'canyon') { // 메사 관제소: 착륙 육각 표시 + 케이블 방향
+    canyonHub(g, map, ts, C);
   } else {
     g.strokeStyle = C.line; g.lineWidth = 2;
     for (const r of [3.4, 5.6, 7.6]) { g.beginPath(); g.ellipse(cx, cy, r * ts, r * ts, 0, 0, Math.PI * 2); g.stroke(); }
@@ -801,6 +803,8 @@ function renderChunk(map, cx, cy, res) {
       const px = x * ts, py = y * ts;
       if (c === TILE_CODE.VOID) {
         drawVoidTile(g, map, x, y, px, py, ts, C);
+      } else if (c === TILE_CODE.CHASM) { // 협곡 낭떠러지(지나갈 수 없고 시야는 열림)
+        canyonChasm(g, map, x, y, px, py, ts, C);
       } else if (c === TILE_CODE.WALL) {
         // 바닥과 맞닿은 벽 = 벽 윗면(3/4 시점에서 위에서 보이는 두께), 그 외 = 선체 철판(패널 이음새)
         let nearFloor = false;

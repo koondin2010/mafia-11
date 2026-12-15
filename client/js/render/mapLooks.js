@@ -5,6 +5,9 @@
 //  - 맵 고유 소품(drawLookProp)·바닥 재질(drawLookFloor)·벽 장식(drawLookWall)·바닥 소품(drawLookItem)·미션 지점(drawLookStation)
 // 3/4 시점 규칙은 mapRender.js와 같다: 그림은 발자국(충돌 타일) 안에서 위 = 윗면, 아래 = 정면. 색은 전부 토큰.
 import { withAlpha } from './palette.js';
+import { canyonVoid, canyonCorridor, canyonFloor, canyonWall, canyonItem, canyonProp, canyonStation, CANYON_ITEM_SIZE, CANYON_FLAT } from './mapLooksCanyon.js';
+import { isTunnelWall, canyonRockTop, canyonRockFace } from './mapLooksCanyon.js';
+export { canyonChasm, canyonHub } from './mapLooksCanyon.js';
 
 const TAU = Math.PI * 2;
 const hash = (x, y) => {
@@ -21,6 +24,7 @@ const petal = (C, name) => ({ violet: C.mgPetal2, pink: C.mgPetal1, gold: C.mgPe
 /* ───────── 바깥(VOID) ───────── */
 
 export function drawVoidTile(g, map, x, y, px, py, ts, C) {
+  if (map.look === 'canyon') { canyonVoid(g, map, x, y, px, py, ts, C); return; }
   if (map.look === 'greenhouse') {
     g.fillStyle = C.mapVoid; g.fillRect(px, py, ts + 1, ts + 1);
     const h = hash(x, y);
@@ -83,6 +87,7 @@ const outsideHull = (map, x, y) => !!map.inHullArr && !map.inHullArr[y * map.wid
 /** 벽 타일 윗면. true를 돌려주면 기본(우주선 철판)을 그리지 않는다 */
 export function drawWallTopTile(g, map, x, y, px, py, ts, nearFloor, C) {
   const h = hash(x, y);
+  if (map.look === 'canyon') { if (!isTunnelWall(map, x, y)) return false; canyonRockTop(g, x, y, px, py, ts, C); return true; }
   if (map.look === 'greenhouse') {
     // 화단 덤불: 짙은 잎 바탕 + 잎 덩이(밝은 쪽이 위) + 가끔 외계 꽃
     g.fillStyle = nearFloor ? C.mapFoliage : C.mapFoliageDark; g.fillRect(px, py, ts + 1, ts + 1);
@@ -123,6 +128,7 @@ export function drawWallTopTile(g, map, x, y, px, py, ts, nearFloor, C) {
 
 /** 벽 정면 그림(drawWallFaces가 translate 한 좌표계: 0,0 = 정면 왼쪽 위, 폭 ts, 높이 fh). true면 기본 철판 정면을 건너뛴다 */
 export function drawLookFace(g, map, x, y, ts, fh, C) {
+  if (map.look === 'canyon') { if (!isTunnelWall(map, x, y)) return false; canyonRockFace(g, x, y, ts, fh, C); return true; }
   const h = hash(x, y);
   if (map.look === 'desert' && outsideHull(map, x, y)) { // 바위 절벽
     const gr = g.createLinearGradient(0, 0, 0, fh);
@@ -178,10 +184,11 @@ export function drawOutdoorFloor(g, map, x, y, px, py, ts, inRoom, C) {
 }
 
 /** 자연 바닥(흙·이끼·판석·데크·모래 패드)은 체커·판 베벨 없이 한 톤으로 */
-export const NATURAL_FLOORS = new Set(['soil', 'moss', 'stone', 'deck', 'sandpad']);
+export const NATURAL_FLOORS = new Set(['soil', 'moss', 'stone', 'deck', 'sandpad', 'mesa', 'basalt']);
 
 /** 복도 표시: 온실 = 디딤돌 · 사막 바깥 = 바퀴 자국 + 말뚝 깃발 · 그 밖은 기본 점선(false) */
 export function drawCorridorLook(g, map, c, ts, C) {
+  if (map.look === 'canyon') return canyonCorridor(g, map, c, ts, C);
   if (map.look === 'greenhouse') {
     const horiz = c.w >= c.h, len = horiz ? c.w : c.h;
     for (let t = 0.9; t < len - 0.4; t += 1.7) {
@@ -237,6 +244,7 @@ export function drawOutdoorRoomEdge(g, r, ts, C) {
 /* ───────── 바닥 재질 ───────── */
 
 export function drawLookFloor(g, kind, x, y, px, py, ts, tint, C) {
+  if (canyonFloor(g, kind, x, y, px, py, ts, tint, C)) return true;
   const h = hash(x * 3 + 1, y * 7 + 5);
   switch (kind) {
     case 'deck': { // 나무 데크: 가로 판자 + 엇갈린 이음매 + 못
@@ -299,6 +307,7 @@ export function drawDarkRoomTile(g, x, y, px, py, ts, C) {
 /* ───────── 벽 장식 ───────── */
 
 export function drawLookWall(g, kind, px, py, ts, tint, C, seed) {
+  if (canyonWall(g, kind, px, py, ts, tint, C, seed)) return true;
   switch (kind) {
     case 'vine': { // 늘어진 덩굴 두세 가닥 + 잎
       const n = 2 + (seed % 2);
@@ -356,10 +365,12 @@ export function drawLookWall(g, kind, px, py, ts, tint, C, seed) {
 export const LOOK_ITEM_SIZE = {
   leaves: [2, 1], basket: [1, 1], rope: [1, 2], petals: [1, 1], watercan: [1, 1], bulbbox: [1, 1], frost: [2, 2], sack: [1, 1],
   stones: [1, 1], frog: [1, 1], bones: [2, 1], spores: [2, 2], tire: [1, 1], scrap: [2, 1], ore: [1, 1], crate: [1, 1],
+  ...CANYON_ITEM_SIZE,
 };
-export const LOOK_FLAT = new Set(['leaves', 'petals', 'frost', 'spores', 'rope']);
+export const LOOK_FLAT = new Set(['leaves', 'petals', 'frost', 'spores', 'rope', ...CANYON_FLAT]);
 
 export function drawLookItem(g, it, ts, C) {
+  if (canyonItem(g, it, ts, C)) return true;
   const x = it.x * ts, y = it.y * ts, w = it.w * ts, h = it.h * ts, seed = Math.abs(it.seed);
   const cx = x + w / 2, cy = y + h / 2;
   const shadow = (sx, sy, rx, ry) => { g.fillStyle = withAlpha(C.void, 0.24); ell(g, sx + 1.5, sy + 2, rx, ry); g.fill(); };
@@ -486,6 +497,7 @@ export function drawLookItem(g, it, ts, C) {
  * @returns true면 그렸음
  */
 export function drawLookProp(g, p, ts, C, H) {
+  if (canyonProp(g, p, ts, C, H)) return true;
   const x = p.x * ts, y = p.y * ts, w = p.w * ts, h = p.h * ts;
   const tint = p.tint ?? C.mapProp;
   const { box3, cylinder, drawSolidBase } = H;
@@ -893,6 +905,7 @@ export function drawLookProp(g, p, ts, C, H) {
 /* ───────── 미션 지점 그림 (온실·사막 미니게임 12종) ─────────
  * mapRender.drawStation이 몸체 상자를 그린 뒤 안쪽(윗면) 영역 ix,iy,iw,ih에 무엇인지 보이는 그림 */
 export function drawLookStation(g, st, ix, iy, iw, ih, status, time, C, dim) {
+  if (canyonStation(g, st, ix, iy, iw, ih, status, time, C)) return true;
   const cx = ix + iw / 2, cy = iy + ih / 2;
   const a = dim ? 0.6 : 1;
   switch (st.type) {

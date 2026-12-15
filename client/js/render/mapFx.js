@@ -25,6 +25,8 @@ function prep(map) {
     generators: by('generator'), radars: by('radar'), solar: by('solarpanel'), pumpjacks: by('pumpjack'),
     rooms: map.rooms.filter((r) => !r.outdoor),
     outdoor,
+    coils: by('coil'), refineries: by('refinery'), rigs: by('drillrig'), masts: by('mast'), crystals: by('crystals'), specimens: by('specimen'), vats: by('vat'),
+    chasm: map.look === 'canyon' ? chasmSamples(map) : [],
   };
   cache.set(map, c);
   return c;
@@ -41,7 +43,75 @@ export function drawMapFx(g, map, view, ts, time, C, opts = {}) {
   const t = opts.still ? 0 : time;
   if (map.look === 'greenhouse') greenhouse(g, map, c, vis, ts, t, C, opts);
   else if (map.look === 'desert') desert(g, map, c, vis, ts, t, C, opts, view);
+  else if (map.look === 'canyon') canyon(g, map, c, vis, ts, t, C, opts);
   else ship(g, map, c, vis, ts, t, C, opts);
+}
+
+function chasmSamples(map) { // 협곡 깊은 칸(위로 2칸 이상 협곡) 3칸 간격 — 안개가 흐를 자리
+  const out = [];
+  const ch = (x, y) => y >= 0 && map.tileCodes[y * map.width + x] === '5';
+  for (let y = 1; y < map.height; y += 3) for (let x = 0; x < map.width; x += 3) if (ch(x, y) && ch(x, y - 1)) out.push([x, y]);
+  return out;
+}
+
+/* ───────── 협곡 기지 ─────────
+ * 협곡 안개가 천천히 흐름, 코일 위 플라즈마 일렁임, 정제 창 거품, 시추 비트 회전, 신호탑 꼭대기 표시등(0.5Hz), 수정 무리에 4초마다 지나가는 빛 한 줄 */
+function canyon(g, map, c, vis, ts, t, C, opts) {
+  const step = opts.lite ? 2 : 1;
+  for (let i = 0; i < c.chasm.length; i += step) {
+    const [x, y] = c.chasm[i];
+    const px = x * ts, py = y * ts;
+    if (!vis(px - ts * 2, py - ts, ts * 5, ts * 3)) continue;
+    const k = rnd(x, y);
+    const drift = ((t * (6 + k * 6) + k * 300) % (ts * 4)) - ts * 2; // 오른쪽으로 흐르다 제자리로(안개라 끊김이 안 보임)
+    const fade = 1 - Math.abs(drift) / (ts * 2);
+    g.fillStyle = withAlpha(C.mapMist, 0.1 + 0.9 * Math.max(0, fade) * 0.12); g.beginPath(); g.ellipse(px + ts * 1.5 + drift, py + ts * (0.5 + k), ts * (1.2 + k), ts * 0.18, 0, 0, TAU); g.fill();
+  }
+  for (const p of c.coils) {
+    const x = p.x * ts, y = p.y * ts, w = p.w * ts, h = p.h * ts;
+    if (!vis(x, y, w, h)) continue;
+    const cx = x + w / 2, cy = y + h * 0.2, rx = w * 0.3;
+    const pulse = 0.5 + 0.5 * Math.sin(t * TAU * 0.8);
+    g.fillStyle = withAlpha(C.mgPlasma, 0.35 + pulse * 0.4); g.beginPath(); g.ellipse(cx, cy, rx * (0.45 + pulse * 0.15), rx * 0.18, 0, 0, TAU); g.fill();
+    if (!opts.still) { // 위로 튀는 작은 플라즈마 줄(번짐 없는 선)
+      const a = t * 1.7 + p.x;
+      g.strokeStyle = withAlpha(C.mgPlasma, 0.55); g.lineWidth = 1.2;
+      g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + Math.cos(a) * rx * 0.5, cy - 6 - Math.abs(Math.sin(a * 1.3)) * 6); g.lineTo(cx + Math.cos(a + 1) * rx * 0.7, cy - 10); g.stroke();
+    }
+  }
+  const bubbles = (bx, by, bw, bh, seed) => {
+    if (opts.still) return;
+    for (let i = 0; i < (opts.lite ? 2 : 4); i++) {
+      const k = rnd(seed, i), ph = (t * (0.4 + k * 0.4) + k) % 1;
+      g.fillStyle = withAlpha(C.mgCrystalHi, 0.6 * (1 - ph)); g.beginPath(); g.arc(bx + bw * (0.15 + k * 0.7), by + bh * (1 - ph), 1.4, 0, TAU); g.fill();
+    }
+  };
+  for (const p of c.refineries) { const x = p.x * ts, y = p.y * ts, w = p.w * ts, h = p.h * ts; if (vis(x, y, w, h)) bubbles(x + 10, y + h * 0.75, w - 20, h * 0.18, p.x); }
+  for (const p of [...c.specimens, ...c.vats]) { const x = p.x * ts, y = p.y * ts, w = p.w * ts, h = p.h * ts; if (vis(x, y, w, h)) bubbles(x + w * 0.3, y + h * 0.15, w * 0.4, h * 0.35, p.x * 3 + p.y); }
+  for (const p of c.rigs) {
+    const x = p.x * ts, y = p.y * ts, w = p.w * ts, h = p.h * ts;
+    if (!vis(x, y, w, h)) continue;
+    const cx = x + w / 2, cy = y + (h - ts * 0.38) / 2 + 2, r = Math.min(w, h) * 0.12;
+    const a = t * 2.2;
+    g.strokeStyle = C.mgBit; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); g.lineTo(cx - Math.cos(a) * r, cy - Math.sin(a) * r); g.stroke();
+  }
+  for (const p of c.masts) {
+    const x = p.x * ts, y = p.y * ts, w = p.w * ts;
+    if (!vis(x, y, w, ts)) continue;
+    const on = opts.still || Math.floor(t * 1) % 2 === 0; // 0.5Hz 점멸(1초 켜짐 · 1초 꺼짐)
+    g.fillStyle = on ? C.mapCross : withAlpha(C.mapCross, 0.35); g.fillRect(x + w / 2 - 2, y + 4, 4, 4);
+  }
+  if (!opts.still) for (const p of c.crystals) {
+    const x = p.x * ts, y = p.y * ts, w = p.w * ts, h = p.h * ts;
+    if (!vis(x, y, w, h)) continue;
+    const k = ((t + rnd(p.x, p.y) * 4) % 4) / 4; // 4초마다 한 번 비스듬한 빛줄기가 지나감
+    if (k > 0.3) continue;
+    const sx = x + w * (k / 0.3);
+    g.save(); g.beginPath(); g.rect(x, y, w, h - 6); g.clip();
+    g.fillStyle = withAlpha(C.mgCrystalHi, 0.35); g.beginPath(); g.moveTo(sx, y); g.lineTo(sx + 5, y); g.lineTo(sx - 6, y + h); g.lineTo(sx - 11, y + h); g.closePath(); g.fill();
+    g.restore();
+  }
 }
 
 /* ───────── 우주선 ───────── */
