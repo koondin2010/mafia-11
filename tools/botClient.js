@@ -141,6 +141,9 @@ function startBot(i, { host = false, onRoom } = {}) {
   let role = null, teammates = new Set(), settings = null, self = null, others = [], alive = true;
   let detourUntil = 0, lastTry = 0, started = false, readyAt = 0;
   // 미션 모드 상태
+  const sent = []; // 보냈지만 아직 ack 안 된 입력
+  const stepPx = () => WORLD.BASE_SPEED_TILES * TS * (settings?.moveSpeed ?? 1) * (self?.speedMul ?? 1) / WORLD.INPUT_HZ;
+  const sendInput = (dx, dy) => { seq += 1; const q = { seq, dx: +dx.toFixed(3), dy: +dy.toFixed(3) }; sent.push(q); send(C2S.INPUT, q); };
   let missions = [], lastAnswer = null, path = null, pathFor = null, inSession = false, startAt = 0, fakeDone = 0, repathAt = 0;
   const isMafiaBot = () => role?.team === 'mafia';
   let bellyGoal = null, lastEmergency = 0; // 배 속이 찬 봇 → 긴급 버튼
@@ -232,7 +235,7 @@ function startBot(i, { host = false, onRoom } = {}) {
     if (m.missions) missions = m.missions;
     if (typeof m.alive === 'boolean') alive = m.alive;
     if (m.snapshot) { self = m.snapshot.self; others = m.snapshot.others; }
-    seq = 0; path = null; inSession = false; stuck = 0;
+    seq = 0; sent.length = 0; path = null; inSession = false; stuck = 0;
     if (m.meeting) {
       meetingPlayers = m.meeting.start.players;
       if (phase === PHASE.MEETING_VOTE && !m.meeting.myVote) planVote(m.phase.endsAt ? m.phase.endsAt - m.serverNow : 3000);
@@ -338,7 +341,7 @@ function startBot(i, { host = false, onRoom } = {}) {
       case S2C.SNAPSHOT:
         // 벽에 막혀 제자리면 방향을 바꾼다
         if (last && Math.hypot(m.self.x - last.x, m.self.y - last.y) < 0.5 && (dir.dx || dir.dy)) stuck += 1; else stuck = 0;
-        last = m.self; self = m.self; others = m.others;
+        last = m.self; self = m.self; others = m.others; (startBot.ack ??= {})[i] = m.ack;
         if ((m.sabotage?.kind ?? null) !== (crisis?.kind ?? null)) {
           path = null; inSession = false;
           if (i === 0 && missionsMode) console.log(m.sabotage ? `위기: ${m.sabotage.kind}` : '위기 해결');
@@ -405,13 +408,24 @@ function startBot(i, { host = false, onRoom } = {}) {
       }
     }
     if (inSession || self?.transit) return; // 미션 중·통과 중엔 이동 정지(서버도 멈춘다)
+    // 서버가 아직 처리 못 한 입력이 쌓이면(0.2초 이상) 더 보내지 않는다 — 늦은 위치를 보고 방향을 틀다 목표 둘레를 맴도는 것을 막음
+    if (seq - (startBot.ack?.[i] ?? seq) > 6) return;
+    // 입력을 보내는데 2.5초 넘게 거의 제자리면(서버에 모르는 세션이 남았을 때 등) 세션을 닫고 경로를 다시 찾는다
+    if (self) {
+      if (!startBot.anchor?.[i] || Math.hypot(self.x - startBot.anchor[i].x, self.y - startBot.anchor[i].y) > TS * 0.6) (startBot.anchor ??= {})[i] = { x: self.x, y: self.y, at: Date.now(), seq };
+      else if (Date.now() - startBot.anchor[i].at > 2500 && seq - startBot.anchor[i].seq > 50) { Object.assign(startBot.anchor[i], { at: Date.now(), seq }); send(C2S.MISSION_CANCEL); path = null; if (process.env.BOT_DEBUG) console.log(`${name}: 제자리 → 세션 닫기`); }
+    }
+    // 아직 서버가 처리 안 한 입력만큼 앞선 내 위치(클라 예측과 같은 생각) — 늦은 위치로 방향을 잡으면 지점을 지나쳐 맴돈다
+    const ack = startBot.ack?.[i] ?? seq;
+    while (sent.length && sent[0].seq <= ack) sent.shift();
+    const me = self ? sent.reduce((a, q) => ({ x: a.x + q.dx * stepPx(), y: a.y + q.dy * stepPx() }), { x: self.x, y: self.y }) : null;
     if (bellyGoal && self && !chasing && viaCable({ st: bellyGoal }).m) {
       const g = viaCable({ st: bellyGoal });
       const gx = g.st.x * TS, gy = g.st.y * TS;
       if (Math.hypot(gx - self.x, gy - self.y) <= TS * 1.1) { if (Date.now() - startAt > 1000) { startAt = Date.now(); send(C2S.MISSION_START, { missionId: g.m.missionId }); } return; }
       if (!path || pathFor !== g.m.stationId) { path = findPath(mapData, self.x, self.y, g.st.x, g.st.y, false); pathFor = g.m.stationId; }
-      while (path?.length && Math.hypot(path[0].x - self.x, path[0].y - self.y) < 6) path.shift();
-      if (path?.length) { const wp = path[0], len = Math.hypot(wp.x - self.x, wp.y - self.y) || 1; seq += 1; send(C2S.INPUT, { seq, dx: +((wp.x - self.x) / len).toFixed(3), dy: +((wp.y - self.y) / len).toFixed(3) }); }
+      while (path?.length && Math.hypot(path[0].x - me.x, path[0].y - me.y) < 6) path.shift();
+      if (path?.length) { const wp = path[0], len = Math.hypot(wp.x - me.x, wp.y - me.y) || 1; sendInput((wp.x - me.x) / len, (wp.y - me.y) / len); }
       return;
     }
     if (bellyGoal && self && !chasing) {
@@ -419,18 +433,17 @@ function startBot(i, { host = false, onRoom } = {}) {
         path = findPath(mapData, self.x, self.y, bellyGoal.x, bellyGoal.y + 2.6, false);
         pathFor = 'emergency'; repathAt = Date.now() + 800; stuck = 0;
       }
-      while (path?.length && Math.hypot(path[0].x - self.x, path[0].y - self.y) < 6) path.shift();
+      while (path?.length && Math.hypot(path[0].x - me.x, path[0].y - me.y) < 6) path.shift();
       if (path?.length) {
-        const wp = path[0], len = Math.hypot(wp.x - self.x, wp.y - self.y) || 1;
-        seq += 1;
-        send(C2S.INPUT, { seq, dx: +((wp.x - self.x) / len).toFixed(3), dy: +((wp.y - self.y) / len).toFixed(3) });
+        const wp = path[0], len = Math.hypot(wp.x - me.x, wp.y - me.y) || 1;
+        sendInput((wp.x - me.x) / len, (wp.y - me.y) / len);
       }
       return;
     }
     const goal = !chasing && Date.now() > detourUntil ? nextMission() : null;
-    if (process.env.BOT_DEBUG && self && Date.now() - (startBot.dbg?.[i] ?? 0) > 10000) {
+    if (process.env.BOT_DEBUG && self && Date.now() - (startBot.dbg?.[i] ?? 0) > (+process.env.BOT_DEBUG_MS || 10000)) {
       (startBot.dbg ??= {})[i] = Date.now();
-      console.log(`[dbg] ${name} goal=${goal?.m.stationId ?? '-'} at=${(self.x / TS).toFixed(1)},${(self.y / TS).toFixed(1)} air=${self.air ?? '-'} path=${path?.length ?? 'null'} stuck=${stuck} alive=${alive}`);
+      console.log(`[dbg] ${name} goal=${goal?.m.stationId ?? '-'} at=${(self.x / TS).toFixed(1)},${(self.y / TS).toFixed(1)} air=${self.air ?? '-'} path=${path?.length ?? "null"} stuck=${stuck} alive=${alive} seq=${seq} ack=${startBot.ack?.[i]} mul=${self.speedMul ?? 1} wp=${path?.[0] ? (path[0].x / TS).toFixed(1) + "," + (path[0].y / TS).toFixed(1) : "-"}`);
     }
     if (goal && self) {
       const gx = goal.st.x * TS, gy = goal.st.y * TS;
@@ -445,15 +458,14 @@ function startBot(i, { host = false, onRoom } = {}) {
         path = findPath(mapData, self.x, self.y, goal.st.x, goal.st.y, !alive);
         pathFor = goal.m.stationId; repathAt = Date.now() + 800; stuck = 0;
       }
-      while (path?.length && Math.hypot(path[0].x - self.x, path[0].y - self.y) < 6) path.shift();
+      while (path?.length && Math.hypot(path[0].x - me.x, path[0].y - me.y) < 6) path.shift();
       const wp = path?.length ? path[0] : { x: gx, y: gy };
-      const len = Math.hypot(wp.x - self.x, wp.y - self.y) || 1;
-      dir = { dx: (wp.x - self.x) / len, dy: (wp.y - self.y) / len };
+      const len = Math.hypot(wp.x - me.x, wp.y - me.y) || 1;
+      dir = { dx: (wp.x - me.x) / len, dy: (wp.y - me.y) / len };
       nextTurn = Date.now() + 500;
     } else if (Date.now() > nextTurn) pick();
     if (!dir.dx && !dir.dy) return; // 실제 클라처럼 멈춰 있으면 보내지 않음
-    seq += 1;
-    send(C2S.INPUT, { seq, dx: +dir.dx.toFixed(3), dy: +dir.dy.toFixed(3) });
+    sendInput(dir.dx, dir.dy);
   }, 1000 / WORLD.INPUT_HZ); // 입력 1개 = 1/INPUT_HZ초 이동 (클라와 동일)
 }
 

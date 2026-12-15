@@ -2,7 +2,7 @@
 
 ## 1. 프로젝트 소개
 
-**MAFIA 11**은 2D 탑다운 실시간 멀티플레이 마피아 게임이다. 무대는 우주선(기본)·외계 온실·사막 기지 세 맵 중 하나다(대기실 설정, 10.11). 설치 없이 브라우저 링크로 접속하고, 저사양 학교 노트북에서도 돌아가는 것을 목표로 한다. 친구끼리 방 코드로 모이고, 마피아팀과 시민팀이 대결한다.
+**MAFIA 11**은 2D 탑다운 실시간 멀티플레이 마피아 게임이다. 무대는 우주선(기본)·외계 온실·사막 기지·협곡 기지 네 맵 중 하나다(대기실 설정, 10.11·10.16). 설치 없이 브라우저 링크로 접속하고, 저사양 학교 노트북에서도 돌아가는 것을 목표로 한다. 친구끼리 방 코드로 모이고, 마피아팀과 시민팀이 대결한다.
 
 ### 실행 / 테스트
 ```bash
@@ -21,7 +21,7 @@ node tools/botClient.js --create --count 7 --missions     # 시민 봇이 BFS로
 node tools/botClient.js --create --count 7 --aggressive --missions   # 킬 + 미션이 섞인 게임이 끝까지 가는지
 node tools/botClient.js --create --count 7 --aggressive --missions --meetings   # + 보이는 시체 신고 · 회의에서 토론 건너뛰기 요청(70%)·무작위 투표(가끔 건너뛰기)·채팅
 node tools/botClient.js --create --count 7 --aggressive --missions --meetings --roles   # + 총잡이·역병의사·사이코패스 각 1명 (방장 봇이 설정)
-node tools/botClient.js --create --count 7 --missions --map desert   # 맵 고르기(ship·greenhouse·desert) — 봇이 새 미니게임도 푼다
+node tools/botClient.js --create --count 7 --missions --map desert   # 맵 고르기(ship·greenhouse·desert·canyon) — 봇이 새 미니게임도 풀고 케이블카도 탄다
 npm run soak         # 서버를 띄우고 7봇(--aggressive --missions --meetings, 짝수 판은 --roles 추가) 게임 20판(4판씩 동시) — 전부 GAME_OVER에 도달해야 통과
 npm run soak -- --flaky --random-roles   # + 봇이 무작위로 끊겼다가 세션 토큰으로 resume · 판마다 직업 인원 무작위 (끝나면 /stats로 메모리·남은 방 출력)
 node tools/botClient.js --create --count 7 --flaky --random-roles ...   # 봇 단독으로도 같은 옵션
@@ -41,7 +41,7 @@ MAFIA_DEV_LOGIN=1 npm start   # 개발 전용: 첫 화면에 "개발용 로그�
 
 ## 2. 확정 설계
 
-- **테마: 맵마다 하나.** 우주선(`shipLayout.js`, 기본) · 외계 온실(`greenhouseLayout.js`) · 사막 기지(`desertLayout.js`) — 장소·미션 이름/설명은 그 맵 느낌으로 통일한다(`shared/theme*.js`). 학교 테마는 쓰지 않는다.
+- **테마: 맵마다 하나.** 우주선(`shipLayout.js`, 기본) · 외계 온실(`greenhouseLayout.js`) · 사막 기지(`desertLayout.js`) · 협곡 기지(`canyonLayout.js`) — 장소·미션 이름/설명은 그 맵 느낌으로 통일한다(`shared/theme*.js`). 학교 테마는 쓰지 않는다.
 - **게임 이름: MAFIA 11.** 타이틀, 브라우저 탭 제목, 문서 전부 이 이름을 쓴다.
 - 서버가 모든 게임 상태의 단일 진실이다(server-authoritative). 직업 정보는 본인에게만 전송한다(마피아는 동료까지).
 - 직업은 나중에 대량으로 세분화할 예정이다. 그래서 직업 시스템은 반드시 확장 가능하게 설계한다.
@@ -110,6 +110,7 @@ mafia-11/
 │     ├─ lovers.js      연인 한 쌍 배정(시민+시민 또는 시민+마피아)·loverInfoFor
 │     ├─ marks.js       표식(군기): 대상별 {kind, by, mutes} — 건 사람·유령에게만 보임, 회의 끝나면 지움
 │     ├─ infection.js   역병: 시체 감염(infectBody)·신고 전파(spreadOnReport)·발병(advanceInfections)·회의 시 사망(plagueDeaths)
+│     ├─ cable.js       케이블카(협곡): 승강 지점 E → 곤돌라 transit · 지진 중 멈춤 · 스냅샷 self.transit/others[].cable
 │     ├─ air.js         바깥 공기(사막): 에어록 통과(transit)·산소통 100초·질식(느려짐 → 사망 + 모래 더미)·스냅샷 self.air/outdoor/suffocate/transit/speedMul
 │     └─ gameEnd.js     checkGameEnd — 승리 판정 → GAME_OVER (킬·퇴장·추방 결과 뒤 호출)
 ├─ client/
@@ -131,11 +132,12 @@ mafia-11/
 │     ├─ world.js       맵 로드, 내 위치 예측·보정, 다른 플레이어 보간
 │     ├─ input.js       키보드 + 터치 조이스틱/버튼
 │     ├─ abilities.js   능력 버튼 자동 생성, 대상 선택(사거리·벽·동료 제외), 쿨타임 게이지
+│     ├─ cableUi.js     케이블(늘어진 줄)·곤돌라·승강장 그림 · 탄 사람 표시
 │     ├─ airlockUi.js   에어록 지점·해치 열림·모래 더미·통과 그늘·질식 비네팅/흔들림
 │     ├─ sabotageUi.js  위기 HUD(남은 초·경보 테두리)·수리 지점·문 그리기·사보타주 지도 버튼
 │     ├─ emergencyPanel.js 긴급 회의 판(큰 버튼 · 쿨타임/위기면 유리 돔)
 │     ├─ missionModal.js 미션 모달(퍼즐 → 미니게임 mount, 제출/취소/결과 중계, Esc)
-│     ├─ minigames/     index.js(레지스트리) · hold · wires(판 여러 개 가능) · switches · levers · calibrate · oxygen(산소 생성실 전용) · stage.js(캔버스 미니게임 틀) · 온실 water·prune·bloom·seeds·nutrient·pipes · 사막 solar·signal·rover·balance·fuses·crank · tank(에어록 전용 산소통 끼우기)
+│     ├─ minigames/     index.js(레지스트리) · hold · wires(판 여러 개 가능) · switches · levers · calibrate · oxygen(산소 생성실 전용) · stage.js(캔버스 미니게임 틀) · 온실 water·prune·bloom·seeds·nutrient·pipes · 사막 solar·signal·rover·balance·fuses·crank · tank(에어록 전용 산소통 끼우기) · 협곡 drill·stars·crystal·plasma·relay·specimen
 │     ├─ account.js     첫 화면 로그인(아이디·비밀번호 창 / 구글 GIS 버튼 / 개발용)·가입·비밀번호 바꾸기·통계 창·칭호 장착, 계정 토큰 localStorage `mafia11.account`
 │     ├─ sideChat.js    게임 중 채팅 판(유령 ghost · 배 속 belly) + 안 읽은 수 배지
 │     ├─ hud.js         방 이름·안내문·메뉴·토글
@@ -144,7 +146,7 @@ mafia-11/
 │     ├─ practice.js    체험 모드 HUD: [체험] [직업](목록 → practiceRole) [봇 리셋] [나가기]
 │     ├─ music.js       배경 음악(WebAudio 실시간 연주) setMusic({active, mode})
 │     ├─ mapIntro.js    맵별 게임 시작 연출(장면 + 맵 이름 로고 → 페이드아웃) playMapIntro/endMapIntro
-│     ├─ render/        logo.js(MAFIA 11 철판 글자 로고), mapTitles.js(맵 이름 로고 SPACE·TIMES·ALGAMOTO), mapScenes.js(대기실·시작 연출 맵 장면), mapFx.js(인게임 맵별 움직이는 요소), mapLooks.js(맵별 바깥·벽·바닥·고유 소품·스테이션 그림), mapDecor.js(벽 생활 소품·바닥 소품·테이블 위 잡동사니·방 이름 자리), character.js, playerRender.js, mapRender.js(청크), camera.js, fog.js, minimap.js, stars.js, palette.js, ventAnim.js(벤트 뚜껑·웅크리기)
+│     ├─ render/        logo.js(MAFIA 11 철판 글자 로고), mapTitles.js(맵 이름 로고 SPACE·TIMES·ALGAMOTO·POWER FALAISE), mapScenes.js(대기실·시작 연출 맵 장면), mapFx.js(인게임 맵별 움직이는 요소), mapLooks.js(맵별 바깥·벽·바닥·고유 소품·스테이션 그림) + mapLooksCanyon.js(협곡 기지), mapDecor.js(벽 생활 소품·바닥 소품·테이블 위 잡동사니·방 이름 자리), character.js, playerRender.js, mapRender.js(청크), camera.js, fog.js, minimap.js, stars.js, palette.js, ventAnim.js(벤트 뚜껑·웅크리기)
 │     └─ screens/       title.js, room.js, roleReveal.js, game.js, meeting.js(게임 화면 위 회의 오버레이), victory.js(결과: 승리한 사람 줄 세우기 + 도전과제)
 ├─ shared/              서버·클라 공용 ES 모듈
 │  ├─ constants.js      메시지 타입, 페이즈·전환표, 설정 스키마(기본/최소/최대), 색상, 에러 코드, 제한값, WORLD(타일·속도·틱)
@@ -152,7 +154,7 @@ mafia-11/
 │  ├─ physics.js        충돌 그리드 + 원-AABB 이동 + 유령 이동(moveFree) + 타일 DDA 시선(서버 판정과 클라가 같은 코드를 씀)
 │  ├─ progress.js       계정 진행도(장식): 경험치(XP)·레벨 곡선·도전과제(승리 1/10/50/100)·통계 항목(WIN_STATS)
 │  ├─ theme.js          맵 테마 레지스트리 MAP_THEMES(+ 우주선: 장소 15곳, 미션 23개) · stationIdOf/getMission/allSteps/missionsOf/locationsOf/isOutdoorMission
-│  ├─ themeGreenhouse.js / themeDesert.js  외계 온실(장소 14·미션 18) · 사막 기지(장소 17·미션 20, minOutdoor 2) — id는 gh_/ds_
+│  ├─ themeGreenhouse.js / themeDesert.js / themeCanyon.js  외계 온실(장소 14·미션 18) · 사막 기지(장소 17·미션 20, minOutdoor 2) · 협곡 기지(장소 17·미션 23) — id는 gh_/ds_/cn_
 │  └─ pipes.js          배관 돌리기 공용 판정(traceFlow) — 서버 검증·클라 그림·봇이 같은 코드
 ├─ tools/               validateMap.js, botClient.js(--flaky·--random-roles 포함), soak.js, cheatTest.js, loadTest.js, clientPerf.js, makeIcons.cjs(아이콘 PNG 재생성)
 ├─ docs/                DEPLOY · PERF · SECURITY_CHECK · AUDIO_AUDIT · QA · KNOWN_ISSUES
@@ -350,7 +352,7 @@ PLAYING ──report / emergency──▶ MEETING_DISCUSS ──discussTime(0이
 - **긴급 버튼 잠금**: 위기(정전·산소)가 진행 중이면 긴급 버튼 불가(`crisisBlocksEmergency` = 위기 있음, 문 닫기는 해당 없음, 시체 신고는 가능). 클라는 HUD 칩 "긴급 회의 잠김"(`.is-locked`, `--alarm`) — "가능"을 띄우지 않음, 버튼 앞 안내 "긴급 회의 · 사보타주 중", 버튼 위에 유리 상자(`sabotageUi.drawEmergencyGlass`, 매 프레임, 3/4 시점 윗면·정면·뒷모서리·반사광).
 - **산소 경보음**: 제한 시간 위기 중 2초마다 `crisisSiren`("빰 빰" — 220Hz 톱니 + 110Hz 사각·사인, 0.27초 두 번, 끝이 살짝 처짐). 첫 경보는 시작 알림 0.7초 뒤. `sabotageUi.updateCrisisHud`가 낸다.
 - **속도·시야**: `BASE_SPEED_TILES` 4.2 → 3.7. `visionCrew`/`visionMafia`는 `float`(0.5 단위) 5.5/6.5.
-- **패치 내역 창**: 새 소식은 열 때 설정 창 내용으로 높이를 재서 고정(`openSheet(..., {heightOf})`, `offsetHeight`라 강제 회전과 무관) → 안쪽 목록만 스크롤. 줄 높이 38px. 작은 패치는 묶어서 한 버전으로, **표시 버전은 빈 번호 없이 이어서** 붙인다(문서의 단계 번호와 다름): 10.2 = 10.2~10.3 · 10.3 = 10.4~10.5 · 10.4 = 10.6~10.7 · 10.5 = 10.8 · 10.6 = 10.9 · 10.7 = 10.10. 10.8 = 10.11 · 10.9 = 10.12 · 10.10 = 온실 로고 TIMES · 10.11 = 10.13 · 10.12 = 에어록 안내 · 10.13 = 10.15. 다음 배포는 표시 10.14부터.
+- **패치 내역 창**: 새 소식은 열 때 설정 창 내용으로 높이를 재서 고정(`openSheet(..., {heightOf})`, `offsetHeight`라 강제 회전과 무관) → 안쪽 목록만 스크롤. 줄 높이 38px. 작은 패치는 묶어서 한 버전으로, **표시 버전은 빈 번호 없이 이어서** 붙인다(문서의 단계 번호와 다름): 10.2 = 10.2~10.3 · 10.3 = 10.4~10.5 · 10.4 = 10.6~10.7 · 10.5 = 10.8 · 10.6 = 10.9 · 10.7 = 10.10. 10.8 = 10.11 · 10.9 = 10.12 · 10.10 = 온실 로고 TIMES · 10.11 = 10.13 · 10.12 = 에어록 안내 · 10.13 = 10.15 · 10.14 = 10.16. 다음 배포는 표시 10.15부터.
 
 ### 10.11 — 새 맵: 외계 온실 · 사막 기지 (표시 버전 10.8)
 - **맵 고르기**: 방 설정 `map`(enum `ship`|`greenhouse`|`desert`, 대기실 설정 "진행" 탭 첫 줄). 체험 모드는 첫 화면 "혼자 체험하기" 옆 맵 칩(`createPractice{map}`, localStorage `mafia11.practiceMap`). 맵마다 장소·미션·위기(사보타주)·`minOutdoor`가 `shared/theme*.js`·`SABOTAGE.CRISES[*].mapId`로 갈린다. 장소·미션 id는 맵 사이에서도 겹치지 않는다(`gh_`·`ds_`).
@@ -388,6 +390,16 @@ PLAYING ──report / emergency──▶ MEETING_DISCUSS ──discussTime(0이
 - **체험 맵 목록**: [혼자 체험하기]를 누르면 아래로 맵 목록(맵 이름 로고 + 한국어 이름)이 펼쳐지고, 고르면 바로 시작(`#practice-list`, 마지막으로 한 맵 표시). 바깥·Esc = 닫기.
 - **맵 무작위**: 설정 `map`에 `random`. 시작할 때 `pickRandomMap(room.mapHistory)`가 실제 맵을 골라 설정에 넣고(모두에게 `settings`), 대기실로 돌아오면 `random`으로 되돌린다. 최근에 한 맵일수록 덜 나온다(직전 0.12 · 그 전 0.4 · 그 전 0.75 — 화면 설명에는 쓰지 않음). 대기실은 무작위일 때 맵 로고·장면이 2.6초마다 차례로 바뀐다.
 - 미션 목록 위 바깥 안내 줄·"· 바깥" 꼬리 삭제(시작 알림·지도 마커·지점 글자는 유지).
+
+### 10.16 — 새 맵: 협곡 기지 파워팔레즈 (표시 10.14)
+- **맵**(`server/map/canyonLayout.js`, 150×90, 방 17, `shared/themeCanyon.js` 장소 17·미션 23, id `cn_`): 보랏빛 외계 협곡 탐사 기지. 가운데를 위에서 아래로 **협곡**(타일 코드 `5` = `TILE_CODE.CHASM`: 고체지만 불투명하지 않음 — 못 건너도 건너편이 보인다)이 가르고, 협곡 한가운데 **메사**(허브 `cn_hub`, 긴급 테이블)가 떠 있다. 방·미션은 서쪽·동쪽 절벽에 고르게. 양쪽은 맨 위 바위 띠를 뚫은 **터널**(행 8 복도)로 걸어서도 오간다.
+- **케이블카**(`server/systems/cable.js`, 레이아웃 `cables: [{id, a, b}]` → 직렬화 `map.cables[{id, a:{x,y}, b:{x,y}}]` — 배열이 아니라 객체): 서쪽 승강장 ↔ 메사 ↔ 동쪽 승강장 두 줄(`cw`·`ce`). 승강 지점(오브젝트 `cable:<id>:a|b`)에서 E(`missionStart`, 미니게임 없음) → `p.transit{kind:'cable'}`로 올라타(`CABLE.BOARD_MS`) 협곡 위를 건넌다(`cableRideMs`). 타는 동안 이동·능력·신고·미션·벤트 불가, 킬 대상 아님. 남에게는 `others[].cable`로 곤돌라와 함께 보인다. validateMap은 케이블을 다리(`bridges`)로 보고 도달성·이동 시간을 잰다. 클라 `cableUi.js`(늘어진 줄·곤돌라·승강장), 방 이름 칸은 타는 동안 "케이블카", 길은 "통로".
+- **위기**: 일식 정전(`cn_eclipse`, 시야형 blackout, 수리 relay — 전력실) · 협곡 지진(`cn_quake`, 제한 시간 + `stopsCables` — 새로 못 탐, 화면이 낮게 흔들림(reduced-motion·저사양 제외), 수리 crystal — 수정 동굴). 아이콘 `bulb`·`quake`.
+- **미니게임 6종**(서버·클라·봇 `minigameSolve.js`): drill(시추 — 지층 띠에서 떼기) · stars(별자리 잇기) · crystal(수정 밝기 순서) · plasma(펌프로 탱크 높이 맞추기) · relay(누르면 십자로 바뀌는 중계기 전부 켜기) · specimen(하나만 다른 표본 고르기).
+- **그림**(`render/mapLooksCanyon.js`, `html[data-map=canyon]` 토큰): 보라 암반 바닥·지층 벽·협곡 깊이 그라데이션과 안개·수정 소품·고유 소품, `mapFx` 수정 반짝임·협곡 안개·케이블 표시등. 미니맵·전체 지도에 케이블 선.
+- **로고 POWER FALAISE**(`mapTitles.js drawFalaise`): 작은 앰버 스텐실 POWER 위, 큰 깎은 바위 글자 FALAISE가 L 뒤에서 협곡으로 갈라지고(FAL은 왼쪽, AISE는 오른쪽에서 밀려옴), 두 철탑 사이 케이블에 곤돌라가 흔들리며, 양끝 수정·협곡 안개. 정적 화면(대기실·체험 목록)은 `reveal() => 9`로 꾸밈까지 다 보인다. 색 `--ttl-pf-*`.
+- **장면·연출·소리**: 대기실·시작 장면 `sceneCanyon`(고리 행성·메사 띠·층진 절벽·기지 불빛·케이블 곤돌라·안개·수정 먼지, 시작 연출에서 절벽이 열림, `--scene-cn-*`), 시작 소리 `introCanyon`(바람 휘파람·드론·케이블 울림·메아리·글자 팀파니·POWER 전원음), 대기실 `mapCanyon`, 배경 음악 `FALAISE`(G 도리안 72 BPM, 종 선율 + 메아리·케이블 딸깍·느린 북), 방 잡음 `cn_*` + `canyonWhistle`·`crystalRing`, 도움말 한 줄.
+- 봇: 메사·건너편 목표는 가까운 케이블을 타고(`viaCable`), 입력이 서버보다 6개 넘게 앞서면 보내지 않으며(늦은 위치로 방향을 틀어 맴도는 것 방지), 입력을 보내는데 2.5초 제자리면 세션을 닫고 경로를 다시 찾는다.
 
 ### 10.1 — 로고 그림 · 3/4 시점 맵
 - **로고** (`client/js/render/logo.js`): 글꼴이 아니라 직접 설계한 글자 도형(모서리 깎인 블록, 단위 높이 10)을 Canvas로 — 바깥 테두리 → 아래·오른쪽으로 뽑힌 두께(앞을 향한 변만, 면 방향별 명암) → 앞면 금속 세로 명암·광택 띠·이음새·리벳·긁힘·베벨, "11"은 앰버 금속, "I" 윗머리에 빨간 표시등 하나. `<canvas data-logo>`는 `main.js`가 `mountLogo`로 붙이고(CSS 높이에 맞춰 폭·DPR, ResizeObserver), 오프닝은 `mountLogo(…,{hidden})` → `play()`(글자가 하나씩 올라오고 마지막에 표시등이 한 번 켜짐, reduced-motion이면 즉시). 색은 `--logo-*` 토큰. 첫 화면·오프닝·로딩·대기실 머리 전부 같은 그림.
@@ -540,6 +552,7 @@ citizen: { filler: 'citizen', special: [{ roleId: 'police', minPlayers: 6 }] },
 - [x] **10.13 — 사막 에어록·질식·맵별 음악**(표시 10.11): 산소 장비실 + 산소통 끼우기 미니게임으로 나가고 hold로 들어오는 에어록(통과 연출), 바깥 산소 100초 → 3초 질식 → 모래 더미, 맵별 배경 음악 3곡, 맵 시작 효과음 강화
 - [x] **10.14 — 에어록 안내**(표시 10.12): 산소통 끼우기 단계 칩·점선 자리·누르면 끼우기, 사막 나가는 법 안내(시작 알림·미션 목록·지도 출구·지점 글자), 지도 제목 맵별
 - [x] **10.15 — 긴급 판·휘슬·미션 배정·사막 확장**(표시 10.13): 긴급 회의 판(유리 덮개), 휘슬 = 신고자, 미션 기본 2개 + 연계 floor(n/2)개, 양액 완화, 사막 건물 확장·하부 산소 장비실·로고 ALGAMOTO, 체험 맵 목록, 맵 무작위
+- [x] **10.16 — 협곡 기지 파워팔레즈**(표시 10.14): 협곡으로 갈린 150×90 맵·메사 허브, 케이블카·북쪽 터널, 미니게임 6종, 일식 정전·협곡 지진, 로고 POWER FALAISE·장면·시작 연출·음악·잡음
 - [x] **8.1 — 아옵 판정·능력 버튼**: 배 속 사람을 소화 전까지 산 사람으로 집계(마피아는 소화시키거나 아옵을 잡고 나온 사람까지), 능력 버튼 = KILL 글자 / 권총·금색 권총 + 작은 KILL / 아이콘, 횟수 xN, 스파이 킬 이름 골드건, 휘슬 화살 다시 그림·팝업 문구 줄임
 
 ### 문서

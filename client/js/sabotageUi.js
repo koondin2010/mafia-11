@@ -6,7 +6,7 @@ import { iconSvg } from './icons.js';
 import { sfx } from './sound.js';
 import { withAlpha } from './render/palette.js';
 
-const CRISIS_ICON = { power: 'bolt', oxygen: 'oxygen', gh_lights: 'bulb', gh_spores: 'spore', ds_blackout: 'bolt', ds_storm: 'storm' };
+const CRISIS_ICON = { power: 'bolt', oxygen: 'oxygen', gh_lights: 'bulb', gh_spores: 'spore', ds_blackout: 'bolt', ds_storm: 'storm', cn_eclipse: 'bulb', cn_quake: 'quake' };
 
 /** 남은 ms (스냅샷 사이에도 매끄럽게) */
 export function crisisLeftMs(world, now) {
@@ -29,6 +29,7 @@ export function updateCrisisHud(world, now, map, playing) {
     $('hud-sabotage-name').textContent = def?.name ?? '';
     $('hud-sabotage-where').textContent = map.rooms.find((r) => r.id === def?.roomId)?.name ?? '';
     sfx('alarm');
+    if (def?.stopsCables) sfx('quake'); // 협곡 지진: 땅울림
     lastSiren = now - SIREN_EVERY_MS + 700; // 첫 경보음은 시작 알림 뒤 0.7초
   }
   if (s.leftMs !== undefined && now - lastSiren >= SIREN_EVERY_MS) { lastSiren = now; sfx('crisisSiren'); }

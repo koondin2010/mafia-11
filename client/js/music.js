@@ -2,6 +2,7 @@
 //   ship(SPACE)       : A단조 96 BPM — 패드 + 베이스 펄스 + 아르페지오 + 하이햇 (처음부터 쓰던 곡)
 //   greenhouse(TIMES) : D 리디안 80 BPM — 느린 삼각파 패드 + 나무 건반 같은 뜯는 소리 + 물방울 + 아주 작은 셰이커
 //   desert(MINDS)     : E 프리지안 도미넌트 100 BPM — 낮은 드론 + 프레임 드럼(둠·텍) + 뜯는 현 선율
+//   canyon(FALAISE)   : G 도리안 72 BPM — 넓은 서스 패드 + 깊은 베이스 + 메아리 종 선율 + 케이블 딸깍 + 느린 북
 //   'play'    : 플레이 중
 //   'meeting' : 토론·결과. 같은 곡을 패드·베이스 위주로 낮게
 //   투표 중·대기실·결과 화면에서는 멈춘다(main.js가 페이즈마다 setMusic을 부른다).
@@ -175,7 +176,45 @@ const MINDS = {
   },
 };
 
-const SONGS = { ship: SPACE, greenhouse: TIMES, desert: MINDS };
+/* ── FALAISE (협곡 기지): G 도리안 72 BPM — Gsus2 · E♭maj7 · Cm7 · Dsus4 ── 넓은 패드 + 메아리 종 + 케이블 딸깍 + 느린 북 */
+const FALAISE = {
+  bpm: 72,
+  chords: [[55, 57, 62], [51, 55, 58, 62], [48, 51, 55, 58], [50, 55, 57]],
+  bass: [43, 39, 36, 38],
+  scale: [67, 69, 70, 72, 74, 77, 79],
+  // 2마디(32칸) 종 선율 — 뜸하게, 각 음은 3칸 뒤 작게 되울린다(골짜기 메아리)
+  melody: [4, -1, -1, -1, -1, -1, 3, -1, 2, -1, -1, -1, -1, -1, -1, -1, 1, -1, -1, 2, -1, -1, 4, -1, 5, -1, -1, -1, -1, -1, -1, -1],
+  play(ac, i, t, meeting, STEP) {
+    const bar = Math.floor(i / 16) % 4, s = i % 16;
+    const chord = this.chords[bar];
+    if (s === 0) {
+      const barDur = STEP * 16;
+      for (const n of chord) {
+        voice(ac, { f: hz(n), t, dur: barDur, type: 'sawtooth', v: 0.012, attack: 1.6, release: barDur + 1.2, detune: -7 });
+        voice(ac, { f: hz(n), t, dur: barDur, type: 'triangle', v: meeting ? 0.035 : 0.03, attack: 1.4, release: barDur + 1.2, detune: 6 });
+      }
+      voice(ac, { f: hz(this.bass[bar]), t, dur: barDur, type: 'sine', v: meeting ? 0.15 : 0.13, attack: 0.5, release: barDur });
+      voice(ac, { f: hz(this.bass[bar] - 12), t, dur: barDur * 0.6, type: 'sine', v: 0.06, attack: 0.8, release: barDur * 0.6 });
+    }
+    if (meeting) {
+      if (s === 0) drum(ac, t, { f0: 90, f1: 45, dur: 0.6, v: 0.12 });
+      return;
+    }
+    if (s === 0 || s === 11) drum(ac, t, { f0: 110, f1: 48, dur: 0.55, v: s === 0 ? 0.2 : 0.11 }); // 느린 북(심장처럼)
+    if (s === 4 || s === 12) noiseHit(ac, t, { type: 'bandpass', freq: 4200, q: 9, dur: 0.05, v: 0.018 }); // 케이블 도르래 딸깍
+    if (s === 8 && bar % 2 === 1) noiseHit(ac, t, { type: 'bandpass', freq: 900, q: 6, dur: 0.6, v: 0.02 }); // 골짜기 바람 한 줄기
+    const k = this.melody[(Math.floor(i / 16) % 2) * 16 + s];
+    if (k >= 0) {
+      const f = hz(this.scale[k]);
+      voice(ac, { f, t, dur: 0.9, type: 'sine', v: 0.05, attack: 0.004, release: 1.1 }); // 종
+      voice(ac, { f: f * 2.76, t, dur: 0.25, type: 'sine', v: 0.008, attack: 0.002, release: 0.3 }); // 종 배음
+      voice(ac, { f, t: t + STEP * 3, dur: 0.7, type: 'sine', v: 0.018, attack: 0.01, release: 0.9 }); // 메아리
+      voice(ac, { f, t: t + STEP * 6, dur: 0.5, type: 'sine', v: 0.007, attack: 0.01, release: 0.7 });
+    }
+  },
+};
+
+const SONGS = { ship: SPACE, greenhouse: TIMES, desert: MINDS, canyon: FALAISE };
 const songOf = () => SONGS[want.track] ?? SPACE;
 const stepSec = () => 60 / songOf().bpm / 4; // 16분음표(초)
 
@@ -214,7 +253,7 @@ function apply() {
   }
 }
 
-/** @param {{ active: boolean, mode?: 'play'|'meeting', track?: 'ship'|'greenhouse'|'desert' }} s */
+/** @param {{ active: boolean, mode?: 'play'|'meeting', track?: 'ship'|'greenhouse'|'desert'|'canyon' }} s */
 export function setMusic(s) {
   const next = { active: !!s.active, mode: s.mode ?? want.mode, track: s.track ?? want.track };
   if (next.mode !== want.mode && next.active) step = Math.floor(step / 16) * 16 + 16; // 모드가 바뀌면 다음 마디부터

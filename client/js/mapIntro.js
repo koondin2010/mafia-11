@@ -3,6 +3,7 @@
 //   ship       : 워프 별줄기가 점으로 줄며 도착 → 우주선이 미끄러져 들어옴 → SPACE(철판 딸깍) → 음파 핑
 //   greenhouse : 돔 뼈대가 그려지고 씨앗이 떨어져 싹이 자람 → 봉오리가 차례로 켜짐 → TIMES가 자라남(음 하나씩) → 외계 새
 //   desert     : 해가 언덕 뒤에서 떠오르고 바람이 크게 한 번 → 큰 북 → ALGAMOTO가 모래에서 솟아 내려앉음(둔탁) → 선인장이 자라고 수정에 빛이 지나감
+//   canyon     : 행성이 떠오르고 절벽이 양쪽으로 벌어짐 → 케이블이 그어지고 곤돌라가 들어옴 → FAL·AISE가 양쪽에서 밀려와 쿵 → POWER에 불이 들어옴
 // reduced-motion이면 움직임 없이 마지막 장면 한 장(소리는 그대로), 저사양이면 입자 수를 줄이고 해상도 1배.
 import { $ } from './dom.js';
 import { drawMapScene } from './render/mapScenes.js';
@@ -13,8 +14,8 @@ import { reducedMotion } from './audio.js';
 import { sfx } from './sound.js';
 
 const TITLE_AT = 1.45; // 로고 글자가 나오기 시작하는 초
-const NAME = { ship: '우주선', greenhouse: '외계 온실', desert: '사막 기지' };
-const SCORE = { ship: 'introShip', greenhouse: 'introGreenhouse', desert: 'introDesert' };
+const NAME = { ship: '우주선', greenhouse: '외계 온실', desert: '사막 기지', canyon: '협곡 기지' };
+const SCORE = { ship: 'introShip', greenhouse: 'introGreenhouse', desert: 'introDesert', canyon: 'introCanyon' };
 const kind = (id) => (NAME[id] ? id : 'ship');
 
 let raf = 0, t0 = 0, mapId = 'ship', active = false, hideTimer = 0, safety = 0;
@@ -36,7 +37,7 @@ function draw(now) {
   const cy = h * 0.4;
   const dur = TITLE_LETTER_DUR[mapId];
   const ms = (sec - TITLE_AT) * 1000;
-  drawMapTitle(g, mapId, w / 2, cy, capH, { t: sec, reveal: still ? () => 1 : (i) => (ms - titleLetterDelay(mapId, i)) / dur });
+  drawMapTitle(g, mapId, w / 2, cy, capH, { t: sec, reveal: still ? () => 9 : (i) => (ms - titleLetterDelay(mapId, i)) / dur });
   // 아래 한글 맵 이름(글자가 다 나온 뒤 천천히)
   const nameIn = still ? 1 : Math.max(0, Math.min(1, (ms - titleLetterDelay(mapId, titleLetterCount(mapId) - 1) - dur * 0.6) / 400));
   if (nameIn > 0) {

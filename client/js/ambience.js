@@ -49,6 +49,24 @@ const PROFILES = {
   ds_hub: { bed: [['hum', 150, 0.005], ['air', 650, 0.007]], events: { every: [6, 12], play: chirp } },
   ds_garage: { bed: [['rumble', 70, 0.018], ['air', 350, 0.008]] },
   outside: { bed: [['air', 260, 0.02], ['wobble', 180, 0.012, 0.18]] },
+  // 협곡 기지: 승강장·메사는 골짜기 바람(가끔 휘파람), 발전실 코일 지직, 수정 동굴 맑은 울림, 시추·정제는 낮은 진동
+  cn_hub: { bed: [['air', 380, 0.012], ['hum', 150, 0.004]], events: { every: [6, 12], play: canyonWhistle } },
+  cn_cable_w: { bed: [['air', 320, 0.016], ['hum', 98, 0.006]], events: { every: [4, 9], play: canyonWhistle } },
+  cn_cable_e: { bed: [['air', 320, 0.016], ['hum', 98, 0.006]], events: { every: [4, 9], play: canyonWhistle } },
+  cn_dock: { bed: [['air', 300, 0.014]], events: { every: [7, 13], play: canyonWhistle } },
+  cn_power: { bed: [['hum', 110, 0.01], ['throb', 62, 0.03, 0.9]], events: { every: [3.5, 8], play: crackle } },
+  cn_crystal: { bed: [['air', 500, 0.005]], events: { every: [3, 7], play: crystalRing } },
+  cn_drill: { bed: [['rumble', 75, 0.04], ['wobble', 38, 0.02, 0.6]] },
+  cn_reactor: { bed: [['throb', 58, 0.04, 1.3], ['hiss', 2600, 0.006, 0.2]] },
+  cn_lab: { bed: [['hum', 170, 0.004], ['air', 650, 0.006]], events: { every: [5, 10], play: monitor } },
+  cn_med: { bed: [['air', 600, 0.007]], events: { every: [4, 8], play: monitor } },
+  cn_beacon: { bed: [['hum', 140, 0.005], ['air', 500, 0.009]], events: { every: [5, 10], play: chirp } },
+  cn_observ: { bed: [['hum', 90, 0.006], ['air', 700, 0.006]] },
+  cn_archive: { bed: [['hum', 120, 0.004], ['air', 600, 0.006]] },
+  cn_hangar: { bed: [['rumble', 85, 0.016], ['air', 400, 0.008]] },
+  cn_mess: { bed: [['hum', 60, 0.014], ['air', 500, 0.006]] },
+  cn_quarters: { bed: [['air', 450, 0.007]] },
+  cn_store: { bed: [['air', 380, 0.008]] },
   default: { bed: [['air', 450, 0.008]] },
 };
 
@@ -215,6 +233,28 @@ function chirp(ac, dest) {
   const t = ac.currentTime;
   const n = 2 + Math.floor(Math.random() * 2);
   for (let i = 0; i < n; i++) beep(ac, dest, t + i * 0.11, 1400 + Math.random() * 600, 0.06, 0.012);
+}
+
+/** 협곡 휘파람 바람: 좁은 대역 잡음이 천천히 올라갔다 내려온다 */
+function canyonWhistle(ac, dest) {
+  const t = ac.currentTime, dur = 1.6 + Math.random() * 1.4, f0 = 500 + Math.random() * 500;
+  const src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+  src.buffer = noiseBuffer(ac);
+  f.type = 'bandpass'; f.Q.value = 14;
+  f.frequency.setValueAtTime(f0, t); f.frequency.linearRampToValueAtTime(f0 * 1.5, t + dur * 0.5); f.frequency.linearRampToValueAtTime(f0 * 1.1, t + dur);
+  g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.03, t + dur * 0.45); g.gain.linearRampToValueAtTime(0.0001, t + dur);
+  src.connect(f).connect(g).connect(dest); src.start(t, Math.random()); src.stop(t + dur + 0.05);
+}
+
+/** 수정 울림: 맑은 두 음이 길게 남는다 */
+function crystalRing(ac, dest) {
+  const t = ac.currentTime, base = [1568, 1760, 2093, 2349][Math.floor(Math.random() * 4)];
+  for (const [m, v] of [[1, 0.008], [2.76, 0.002]]) {
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.type = 'sine'; o.frequency.value = base * m;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.8);
+    o.connect(g).connect(dest); o.start(t); o.stop(t + 1.9);
+  }
 }
 
 /** 물방울: 높은 음이 짧게 떨어진다 */

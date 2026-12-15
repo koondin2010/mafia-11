@@ -397,10 +397,12 @@ const SOUNDS = {
   // 결과 무대에 한 명씩 올라설 때
   stand: (a, o) => tone(a, { f0: 330 + (o?.i ?? 0) * 45, f1: 400 + (o?.i ?? 0) * 45, dur: 0.08, type: 'triangle', v: 0.08 }),
   rolePop: (a) => tone(a, { f0: 880, f1: 1320, dur: 0.08, type: 'triangle', v: 0.1 }),
-  // 대기실에서 맵을 바꿨을 때(짧게): 우주선 = 음파 탐지음 · 온실 = 물방울 + 두 음 · 사막 = 바람 한 줄기 + 낮은 북
+  // 대기실에서 맵을 바꿨을 때(짧게): 우주선 = 음파 탐지음 · 온실 = 물방울 + 두 음 · 사막 = 바람 한 줄기 + 낮은 북 · 협곡 = 휘파람 바람 + 메아리
   mapShip: (a) => { tone(a, { f0: 1320, dur: 0.8, type: 'sine', v: 0.07 }); tone(a, { f0: 660, dur: 0.3, type: 'sine', v: 0.05 }); tone(a, { f0: 1320, dur: 0.5, type: 'sine', v: 0.025, at: 0.32 }); },
   mapGreenhouse: (a) => { tone(a, { f0: 900, f1: 1500, dur: 0.07, type: 'sine', v: 0.1 }); [659, 988].forEach((f, i) => tone(a, { f0: f, dur: 0.45, type: 'sine', v: 0.08, at: 0.1 + i * 0.12, attack: 0.01 })); },
   mapDesert: (a) => { noise(a, { dur: 0.7, v: 0.1, freq: 400, sweep: 1300, q: 0.7, type: 'lowpass', attack: 0.2 }); tone(a, { f0: 80, f1: 45, dur: 0.35, type: 'sine', v: 0.22, at: 0.15 }); },
+  // 협곡 = 골짜기를 울리는 휘파람 바람 + 케이블 웅 + 두 음 메아리
+  mapCanyon: (a) => { noise(a, { dur: 0.9, v: 0.08, freq: 700, sweep: 1100, q: 9, attack: 0.25 }); tone(a, { f0: 98, dur: 0.6, type: 'sawtooth', v: 0.03 }); [587, 440].forEach((f, i) => tone(a, { f0: f, dur: 0.5, type: 'triangle', v: 0.06 - i * 0.025, at: 0.12 + i * 0.22 })); },
   // 맵 시작 연출(mapIntro.js) — o.letters = 글자마다 거의 다 나온 초, 화면 시간표와 같은 초에 오디오 시계로 한 번에 예약
   // 시작 연출은 팀파니·금관 화음·상승음·긴 울림(withVerb)으로 크게. o.name = 한글 이름이 뜨는 초(마지막 큰 화음)
   introShip: (a, o) => withVerb(a, 0.45, () => {
@@ -441,6 +443,21 @@ const SOUNDS = {
     brass(a, [82, 123, 165, 208, 247], { at: nm, dur: 2.6, v: 0.055, attack: 0.25, open: 2400 }); // 이름: E 장조(프리지안 도미넌트의 으뜸 화음)
     brass(a, [175, 262], { at: nm - 0.5, dur: 0.7, v: 0.03, attack: 0.2, open: 1500 }); // 앞꾸밈: F → E 반음 내려앉기
     tone(a, { f0: 1760, dur: 1.0, type: 'triangle', v: 0.05, at: nm + 0.25 }); tone(a, { f0: 2640, dur: 0.7, type: 'sine', v: 0.03, at: nm + 0.25 }); // 햇빛 반짝
+  }),
+  introCanyon: (a, o) => withVerb(a, 0.65, () => {
+    const nm = o?.name ?? 2.7;
+    noise(a, { dur: 2.4, v: 0.1, freq: 520, sweep: 900, q: 10, attack: 0.7 }); // 골짜기를 울리는 휘파람 바람
+    noise(a, { dur: 2.0, v: 0.06, freq: 1300, sweep: 700, q: 12, at: 0.9, attack: 0.5 });
+    tone(a, { f0: 49, dur: 3.8, type: 'sawtooth', v: 0.045, at: 0.1, attack: 1.1 }); tone(a, { f0: 73.5, dur: 3.6, type: 'sine', v: 0.08, at: 0.3, attack: 1.1 }); // 드론(G·D)
+    tone(a, { f0: 110, f1: 150, dur: 1.6, type: 'sawtooth', v: 0.025, at: 0.6, attack: 0.3 }); // 케이블이 감기는 웅
+    [294, 392, 440].forEach((f, i) => tone(a, { f0: f, dur: 0.9, type: 'triangle', v: 0.05, at: 0.5 + i * 0.32 })); // 메아리 세 음
+    (o?.letters ?? []).forEach((at, i) => { timpani(a, { at, f: i <= 2 ? 58 : 52, v: 0.22, dur: 0.6 }); noise(a, { dur: 0.08, v: 0.09, freq: 1600, q: 1.5, at }); }); // 바위 글자가 맞물림
+    riser(a, { at: nm - 1.0, dur: 1.0, v: 0.08, from: 200, to: 2400 });
+    tone(a, { f0: 60, f1: 240, dur: 0.7, type: 'sawtooth', v: 0.05, at: nm - 0.25 }); // POWER 전원이 들어오는 상승음
+    [0, 0.07, 0.14].forEach((d) => noise(a, { dur: 0.03, v: 0.08, freq: 3400, q: 3, at: nm - 0.1 + d }));
+    withDrive(a, 2.0, () => timpani(a, { at: nm, f: 49, v: 0.45, dur: 2.4 }));
+    brass(a, [98, 147, 196, 220, 294], { at: nm, dur: 2.8, v: 0.05, attack: 0.3, open: 2000 }); // 이름: Gsus2 — 열린 골짜기
+    tone(a, { f0: 1175, dur: 1.2, type: 'sine', v: 0.04, at: nm + 0.3 }); tone(a, { f0: 1175, dur: 0.9, type: 'sine', v: 0.018, at: nm + 0.75 }); // 멀리서 돌아오는 메아리
   }),
   win: (a) => [523, 659, 784, 1047, 1319].forEach((f, i) => tone(a, { f0: f, dur: 0.35, type: 'triangle', v: 0.16, at: i * 0.11 })),
   lose: (a) => [392, 349, 311, 262].forEach((f, i) => tone(a, { f0: f, dur: 0.45, type: 'triangle', v: 0.16, at: i * 0.18 })),

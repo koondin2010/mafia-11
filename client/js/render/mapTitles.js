@@ -2,14 +2,16 @@
 //   SPACE (우주선)    : 넓은 각진 강철 글자 · 스텐실 이음새 · 청록 테두리선 · 글자를 감싸고 도는 궤도 고리(뒤 반은 글자 뒤, 앞 반은 앞)
 //                       + 위성 점 · 좌우 항법등(빨강/초록) · 왼쪽 속도선
 //   TIMES (외계 온실) : 굵은 줄기로 그린 둥근 글자 · 잎맥 · 끝에서 돋은 잎 · I 머리의 꽃 · 이슬 · 떠도는 포자
+//   POWER FALAISE (협곡 기지) : 깎은 보라 바위 글자를 FAL | AISE 협곡으로 가름 · 양끝 철탑 케이블 · 협곡 위 곤돌라 · 위에 작은 앰버 POWER · 발치 수정
 //   ALGAMOTO (사막 기지) : 슬래브 세리프 사암 글자 · 옅은 지층 · O 속 수정 결정 · 왼쪽 모래에서 솟은 수정 기둥 · 오른쪽 선인장 · 발치 풀과 모래 둔덕
 // 단위: 글자 높이 10. drawMapTitle(g, mapId, cx, cy, capH, { reveal(i) → 0..1, t(초) }) — (cx, cy) = 글자 묶음 가운데.
 // 등장 방식도 맵마다 다르다: SPACE = 오른쪽에서 미끄러져 들어옴 · TIMES = 아래에서 자라남 · ALGAMOTO = 모래 속에서 솟아올라 살짝 내려앉고, 끝나면 수정에 빛이 한 번 지나감.
 // 색은 전부 토큰(--ttl-*, --logo-outline).
 import { colors } from './palette.js';
 
-const TEXT = { ship: 'SPACE', greenhouse: 'TIMES', desert: 'ALGAMOTO' };
-export const mapTitleText = (id) => TEXT[id] ?? TEXT.ship;
+const TEXT = { ship: 'SPACE', greenhouse: 'TIMES', desert: 'ALGAMOTO', canyon: 'FALAISE' };
+const LABEL = { canyon: 'POWER FALAISE' };
+export const mapTitleText = (id) => LABEL[id] ?? TEXT[id] ?? TEXT.ship;
 const kindOf = (id) => (TEXT[id] ? id : 'ship');
 
 /* ───── 글자 도형 ───── */
@@ -45,21 +47,32 @@ const TIMES_G = {
 };
 const TIMES_STROKE = 2.3;
 
-const GAP = { ship: 1.3, greenhouse: 0.7, desert: 0.8 };
-const DEPTH = { ship: { x: 0.55, y: 1.0 }, greenhouse: { x: 0.35, y: 0.9 }, desert: { x: 0.5, y: 1.35 } };
-const GLYPHS = { ship: SPACE_G, greenhouse: TIMES_G, desert: ALG_G };
+// FALAISE: 깎아 낸 바위 글자(모서리가 비스듬히 떨어져 나감)
+const PF_G = {
+  F: { w: 7.6, outer: [[0, 0.6], [0.6, 0], [7.6, 0], [7.2, 2.3], [2.7, 2.3], [2.7, 4], [6.3, 4], [5.9, 6.1], [2.7, 6.1], [2.7, 10], [0, 10]] },
+  A: { w: 9, outer: [[3, 0], [6, 0], [9, 10], [6.2, 10], [5.7, 8], [3.3, 8], [2.8, 10], [0, 10]], holes: [[[4.5, 3], [5.3, 6], [3.7, 6]]] },
+  L: { w: 7.2, outer: [[0, 0], [2.7, 0], [2.7, 7.6], [7.2, 7.6], [6.8, 10], [0.5, 10], [0, 9.5]] },
+  I: { w: 2.8, outer: [[0, 0.4], [0.4, 0], [2.8, 0], [2.8, 9.4], [2.3, 10], [0, 10]] },
+  S: { w: 8, outer: [[1, 0], [8, 0], [7.6, 2.3], [2.7, 2.3], [2.7, 3.8], [7, 3.8], [8, 4.8], [8, 9], [7, 10], [0, 10], [0.4, 7.7], [5.3, 7.7], [5.3, 6.2], [1, 6.2], [0, 5.2], [0, 1]] },
+  E: { w: 7.6, outer: [[0, 0], [7.6, 0], [7.2, 2.3], [2.7, 2.3], [2.7, 3.9], [6.4, 3.9], [6.1, 6.1], [2.7, 6.1], [2.7, 7.7], [7.6, 7.7], [7.6, 10], [0, 10]] },
+};
+const PF_SPLIT = 2, PF_CHASM = 4.4; // L 뒤가 협곡(단위 폭)
+const GAP = { ship: 1.3, greenhouse: 0.7, desert: 0.8, canyon: 1.1 };
+const DEPTH = { ship: { x: 0.55, y: 1.0 }, greenhouse: { x: 0.35, y: 0.9 }, desert: { x: 0.5, y: 1.35 }, canyon: { x: 0.45, y: 1.2 } };
+const GLYPHS = { ship: SPACE_G, greenhouse: TIMES_G, desert: ALG_G, canyon: PF_G };
 
 const LAYOUTS = {};
 function layoutOf(kind) {
   if (LAYOUTS[kind]) return LAYOUTS[kind];
   const set = GLYPHS[kind];
   let x = 0;
-  const items = [...TEXT[kind]].map((ch, i) => { const at = { ch, i, x, g: set[ch] }; x += set[ch].w + GAP[kind]; return at; });
+  const items = [...TEXT[kind]].map((ch, i) => { const at = { ch, i, x, g: set[ch] }; x += set[ch].w + GAP[kind] + (kind === 'canyon' && i === PF_SPLIT ? PF_CHASM : 0); return at; });
   const W = x - GAP[kind];
   // 장식까지 포함한 상자(단위) — 글자 묶음 가운데 기준으로 그릴 때 크기 계산용
   const box = kind === 'ship' ? { x0: -5, y0: -1.2, x1: W + 3.2, y1: 12 }
     : kind === 'greenhouse' ? { x0: -1.2, y0: -2.8, x1: W + 1.2, y1: 12 }
-      : { x0: -4.6, y0: -1.6, x1: W + 4.4, y1: 12.6 };
+      : kind === 'canyon' ? { x0: -4.2, y0: -6.6, x1: W + 4.2, y1: 15.4 }
+        : { x0: -4.6, y0: -1.6, x1: W + 4.4, y1: 12.6 };
   return (LAYOUTS[kind] = { items, W, box });
 }
 /** 장식 포함 상자 크기(글자 높이 1 기준 배수) — 캔버스 크기 잡기용 */
@@ -400,9 +413,138 @@ function drawAlgamoto(g, ox, oy, k, C, reveal, t) {
   g.globalAlpha = 1;
 }
 
+/* ───── POWER FALAISE ───── */
+// 작은 POWER: 굵은 선으로 그린 스텐실 글자(단위 높이 10, 폭 7)
+const POWER_G = {
+  P: (p) => { p.moveTo(0, 10); p.lineTo(0, 0); p.lineTo(6, 0); p.lineTo(7, 1); p.lineTo(7, 4); p.lineTo(6, 5); p.lineTo(0, 5); },
+  O: (p) => { p.moveTo(1, 0); p.lineTo(6, 0); p.lineTo(7, 1); p.lineTo(7, 9); p.lineTo(6, 10); p.lineTo(1, 10); p.lineTo(0, 9); p.lineTo(0, 1); p.closePath(); },
+  W: (p) => { p.moveTo(0, 0); p.lineTo(1.7, 10); p.lineTo(3.5, 4); p.lineTo(5.3, 10); p.lineTo(7, 0); },
+  E: (p) => { p.moveTo(7, 0); p.lineTo(0, 0); p.lineTo(0, 10); p.lineTo(7, 10); p.moveTo(0, 5); p.lineTo(5, 5); },
+  R: (p) => { p.moveTo(0, 10); p.lineTo(0, 0); p.lineTo(6, 0); p.lineTo(7, 1); p.lineTo(7, 4); p.lineTo(6, 5); p.lineTo(0, 5); p.moveTo(3.6, 5); p.lineTo(7, 10); },
+};
+/** 케이블 위의 점: 왼쪽 기둥(ax, ay) → 오른쪽(bx, by), 가운데가 sag만큼 처짐 */
+const cablePt = (ax, ay, bx, by, sag, u) => [ax + (bx - ax) * u, ay + (by - ay) * u + sag * 4 * u * (1 - u)];
+function drawFalaise(g, ox, oy, k, C, reveal, t) {
+  const { items, W } = layoutOf('canyon');
+  const dp = DEPTH.canyon, dx = dp.x * k, dy = dp.y * k;
+  const all = clamp01(Math.min(...items.map((a) => reveal(a.i))));
+  const last = items.length - 1;
+  const after = clamp01((reveal(last) - 1) * 2); // 글자가 다 선 뒤 0 → 1 (케이블·POWER·곤돌라)
+  const base = oy + 10 * k + dy; // 바위 바닥선
+  const gapL = items[PF_SPLIT].x + items[PF_SPLIT].g.w + 0.4, gapR = items[PF_SPLIT + 1].x - 0.4; // 협곡 양끝(단위)
+  const gx0 = ox + gapL * k, gx1 = ox + gapR * k, gmid = (gx0 + gx1) / 2;
+  // 케이블(글자 뒤): 양끝 철탑 꼭대기 사이, 왼쪽부터 그어짐
+  const ax = ox - 2.9 * k, bx = ox + (W + 2.9) * k, ay = oy - 1.6 * k, by = oy - 1.6 * k, sag = 3.4 * k;
+  const ca = clamp01(after * 1.6);
+  if (ca > 0) {
+    for (const [w, c] of [[0.5, C.logoOutline], [0.22, C.ttlPfCable]]) {
+      for (const off of [0, 0.55 * k]) {
+        g.strokeStyle = c; g.lineWidth = Math.max(1, w * k); g.beginPath();
+        for (let u = 0; u <= ca + 1e-6; u += 0.02) { const [x, y] = cablePt(ax, ay + off, bx, by + off, sag, Math.min(u, ca)); g.lineTo(x, y); }
+        g.stroke();
+      }
+    }
+  }
+  // 철탑 둘(글자 뒤, 바깥 끝)
+  const ta = clamp01(reveal(0) * 1.4);
+  if (ta > 0) {
+    g.globalAlpha = ta;
+    for (const px of [ax, bx]) {
+      g.strokeStyle = C.logoOutline; g.lineWidth = Math.max(2, 0.75 * k); g.lineCap = 'round';
+      const legs = () => { g.beginPath(); g.moveTo(px - 0.9 * k, base); g.lineTo(px, ay); g.lineTo(px + 0.9 * k, base); g.moveTo(px - 0.6 * k, base - 3 * k); g.lineTo(px + 0.45 * k, base - 7 * k); g.moveTo(px + 0.6 * k, base - 3 * k); g.lineTo(px - 0.45 * k, base - 7 * k); };
+      legs(); g.stroke();
+      g.strokeStyle = C.ttlPfSide; g.lineWidth = Math.max(1, 0.3 * k); legs(); g.stroke();
+      g.fillStyle = C.logoOutline; g.fillRect(px - 0.9 * k, ay - 0.5 * k, 1.8 * k, 0.9 * k);
+      g.fillStyle = C.ttlPfPowerLo; g.fillRect(px - 0.7 * k, ay - 0.35 * k, 1.4 * k, 0.6 * k);
+      g.fillStyle = C.ttlPfPower; g.beginPath(); g.arc(px, ay - 1.1 * k, 0.38 * k, 0, Math.PI * 2); g.fill(); // 표시등(켜짐)
+    }
+    g.globalAlpha = 1;
+  }
+  // 바위 땅 + 가운데 협곡(V자로 깊게 갈라짐)
+  g.globalAlpha = Math.max(clamp01(reveal(0) * 2), all);
+  const floor = (x0, x1, edgeIn) => {
+    g.beginPath(); g.moveTo(x0, base - 0.2 * k); g.lineTo(x1, base - 0.2 * k); g.lineTo(x1 + edgeIn * k, base + 4.6 * k); g.lineTo(x0, base + 4.6 * k); g.closePath();
+  };
+  // 협곡 안쪽(깊은 어둠 → 아래로 갈수록 더 어둡게)
+  const cg = g.createLinearGradient(0, base, 0, base + 4.8 * k);
+  cg.addColorStop(0, C.ttlPfSide); cg.addColorStop(1, C.ttlPfSideDark);
+  g.beginPath(); g.moveTo(gx0 - 0.6 * k, base - 0.2 * k); g.lineTo(gx1 + 0.6 * k, base - 0.2 * k); g.lineTo(gmid + 0.3 * k, base + 4.8 * k); g.lineTo(gmid - 0.3 * k, base + 4.8 * k); g.closePath();
+  g.fillStyle = cg; g.fill();
+  for (const [x0, x1, e] of [[ox - 4.2 * k, gx0 - 0.6 * k, 1.4], [gx1 + 0.6 * k, ox + (W + 4.2) * k, 0]]) {
+    if (e) floor(x0, x1, e); else { g.beginPath(); g.moveTo(x0, base - 0.2 * k); g.lineTo(x1, base - 0.2 * k); g.lineTo(x1, base + 4.6 * k); g.lineTo(x0 - 1.4 * k, base + 4.6 * k); g.closePath(); }
+    g.strokeStyle = C.logoOutline; g.lineWidth = Math.max(2, 0.5 * k); g.stroke();
+    g.fillStyle = C.ttlPfSide; g.fill();
+    g.fillStyle = C.ttlPfLo; g.fillRect(Math.min(x0, x1), base - 0.2 * k, Math.abs(x1 - x0), 0.5 * k); // 윗면
+    g.strokeStyle = C.ttlPfStrata; g.lineWidth = Math.max(1, 0.2 * k);
+    for (const yy of [1.4, 2.6, 3.7]) { g.beginPath(); g.moveTo(Math.min(x0, x1) + 0.4 * k, base + yy * k); g.lineTo(Math.max(x0, x1) - 0.4 * k, base + (yy + 0.15) * k); g.stroke(); }
+  }
+  g.globalAlpha = 1;
+  // 글자: 왼쪽 절반은 왼쪽에서, 오른쪽 절반은 오른쪽에서 밀려와 협곡을 사이에 두고 선다
+  for (const a of items) {
+    const p = clamp01(reveal(a.i)); if (p <= 0) continue;
+    const e = ease(p), dir = a.i <= PF_SPLIT ? -1 : 1;
+    const lx = ox + (a.x + dir * (1 - e) * 9) * k, ly = oy;
+    g.save(); g.globalAlpha = clamp01(p * 2.5);
+    extrudePoly(g, a.g, lx, ly, k, dx, dy, C.ttlPfSide, C.ttlPfSideDark, C.logoOutline);
+    const grad = g.createLinearGradient(0, ly, 0, ly + 10 * k);
+    grad.addColorStop(0, C.ttlPfHi); grad.addColorStop(0.42, C.ttlPf); grad.addColorStop(1, C.ttlPfLo);
+    polyPath(g, a.g, lx, ly, k); g.fillStyle = grad; g.fill('evenodd');
+    g.save(); polyPath(g, a.g, lx, ly, k); g.clip('evenodd');
+    g.strokeStyle = C.ttlPfStrata; g.lineWidth = Math.max(1, 0.24 * k); // 비스듬한 지층
+    for (const yy of [3.4 + (a.i % 2) * 0.5, 6.6 - (a.i % 3) * 0.3, 8.8]) {
+      g.beginPath(); g.moveTo(lx - k, ly + (yy + 0.5) * k); g.lineTo(lx + (a.g.w + 1) * k, ly + (yy - 0.5) * k); g.stroke();
+    }
+    g.fillStyle = C.logoShine; g.globalAlpha = 0.55; g.fillRect(lx - k, ly, (a.g.w + 2) * k, 0.34 * k);
+    g.restore();
+    g.restore();
+  }
+  // 글자 발치의 작은 수정 무리(F 왼쪽·E 오른쪽)
+  const cr = ease(after);
+  crystal(g, ox - 0.9 * k, base + 0.1 * k, 2.6 * cr * k, 1 * k, -0.3, C, k);
+  crystal(g, ox + (W + 0.9) * k, base + 0.1 * k, 3.4 * cr * k, 1.2 * k, 0.28, C, k);
+  crystal(g, ox + (W + 2) * k, base + 0.2 * k, 1.8 * cr * k, 0.8 * k, 0.45, C, k);
+  // 곤돌라: 협곡 위 케이블에 매달려 천천히 오가며 살짝 흔들림
+  if (after >= 1) {
+    const u0 = ((gx0 + gx1) / 2 - ax) / (bx - ax);
+    const u = u0 + Math.sin(t * 0.5) * 0.018;
+    const [cx, cy] = cablePt(ax, ay, bx, by, sag, u);
+    const sw = Math.sin(t * 1.3) * 0.06;
+    g.save(); g.translate(cx, cy); g.rotate(sw);
+    g.strokeStyle = C.logoOutline; g.lineWidth = Math.max(2, 0.4 * k);
+    g.beginPath(); g.moveTo(0, 0); g.lineTo(0, 1.6 * k); g.stroke(); // 매단 팔
+    g.fillStyle = C.logoOutline; g.beginPath(); g.arc(0, 0, 0.45 * k, 0, Math.PI * 2); g.fill();
+    const bw = 3.8 * k, bh = 2.7 * k, by0 = 1.6 * k;
+    g.fillStyle = C.logoOutline; g.fillRect(-bw / 2 - 0.25 * k, by0 - 0.25 * k, bw + 0.5 * k, bh + 0.5 * k);
+    g.fillStyle = C.ttlPfGondola; g.fillRect(-bw / 2, by0, bw, bh);
+    g.fillStyle = C.ttlPfPowerLo; g.fillRect(-bw / 2, by0 + bh * 0.72, bw, bh * 0.28);
+    g.fillStyle = C.ttlPfSideDark; g.fillRect(-bw / 2 + 0.35 * k, by0 + 0.35 * k, bw - 0.7 * k, bh * 0.36); // 창
+    g.fillStyle = C.ttlPfHi; g.globalAlpha = 0.5; g.fillRect(-bw / 2 + 0.35 * k, by0 + 0.35 * k, 0.5 * k, bh * 0.36); g.globalAlpha = 1;
+    g.restore();
+  }
+  // POWER: 위쪽 가운데, 글자 하나씩 불이 들어오듯(밝기만 차오름)
+  const ps = 0.42 * k, pw = 7 * 5 + 2.4 * 4, px0 = ox + (W / 2) * k - (pw / 2) * ps, py0 = oy - 6.4 * k;
+  [...'POWER'].forEach((ch, i) => {
+    const pa = clamp01(after * 2.2 - i * 0.22); if (pa <= 0) return;
+    const x = px0 + i * (7 + 2.4) * ps;
+    const path = () => { g.beginPath(); g.save(); g.translate(x, py0); g.scale(ps, ps); POWER_G[ch](g); g.restore(); };
+    g.globalAlpha = pa; g.lineCap = 'square'; g.lineJoin = 'bevel';
+    path(); g.strokeStyle = C.logoOutline; g.lineWidth = 3.4 * ps; g.stroke();
+    path(); g.strokeStyle = pa < 1 ? C.ttlPfPowerLo : C.ttlPfPower; g.lineWidth = 1.9 * ps; g.stroke();
+  });
+  g.globalAlpha = 1; g.lineJoin = 'round';
+  // 협곡에서 피어오르는 옅은 안개 몇 줄
+  g.fillStyle = C.ttlPfHi;
+  for (let i = 0; i < 4; i++) {
+    const ph = (t * 0.25 + i * 0.25) % 1;
+    g.globalAlpha = all * 0.18 * Math.sin(ph * Math.PI);
+    g.fillRect(gmid - (0.6 + i * 0.25) * k, base + (4 - ph * 4.4) * k, (1.2 + i * 0.5) * k, 0.2 * k);
+  }
+  g.globalAlpha = 1;
+}
+
 /**
  * 맵 이름 로고. (cx, cy) = 글자 묶음 가운데, capH = 글자 높이(px).
- * opts.reveal(i) → 0..1 글자별 등장(없으면 전부 1) · opts.t = 초(위성·포자·모래 같은 잔잔한 움직임)
+ * opts.reveal(i) → 0..1 글자별 등장(없으면 전부 다 선 상태 — 1을 넘는 값은 '다 선 뒤' 장식(선인장·케이블 등)까지) · opts.t = 초(위성·포자·모래 같은 잔잔한 움직임)
  */
 export function drawMapTitle(g, mapId, cx, cy, capH, opts = {}) {
   const kind = kindOf(mapId);
@@ -410,20 +552,21 @@ export function drawMapTitle(g, mapId, cx, cy, capH, opts = {}) {
   const k = capH / 10;
   const { W } = layoutOf(kind);
   const ox = cx - (W / 2) * k, oy = cy - 5 * k;
-  const reveal = opts.reveal ?? (() => 1);
+  const reveal = opts.reveal ?? (() => 9);
   const t = opts.t ?? 0;
   g.save();
   g.lineJoin = 'round';
   if (kind === 'ship') drawSpace(g, ox, oy, k, C, reveal, t);
   else if (kind === 'greenhouse') drawSoul(g, ox, oy, k, C, reveal, t);
+  else if (kind === 'canyon') drawFalaise(g, ox, oy, k, C, reveal, t);
   else drawAlgamoto(g, ox, oy, k, C, reveal, t);
   g.restore();
 }
 
 /** 글자 i가 등장하기 시작하는 시각(ms) — 맵마다 리듬이 다르다 */
-export function titleLetterDelay(mapId, i) { const kind = kindOf(mapId); return kind === 'ship' ? i * 90 : kind === 'greenhouse' ? i * 170 : i * 95; }
-export const TITLE_LETTER_DUR = { ship: 420, greenhouse: 700, desert: 560 };
-export const titleLetterCount = (mapId) => mapTitleText(mapId).length;
+export function titleLetterDelay(mapId, i) { const kind = kindOf(mapId); return kind === 'ship' ? i * 90 : kind === 'greenhouse' ? i * 170 : kind === 'canyon' ? i * 110 : i * 95; }
+export const TITLE_LETTER_DUR = { ship: 420, greenhouse: 700, desert: 560, canyon: 520 };
+export const titleLetterCount = (mapId) => layoutOf(kindOf(mapId)).items.length;
 
 /**
  * <canvas>에 맵 이름 로고를 붙인다(대기실). CSS 높이에 맞춰 폭을 정하고, 잔잔한 움직임을 그린다.
@@ -449,7 +592,7 @@ export function mountMapTitle(cv, { still = () => false } = {}) {
     const st = still();
     const ms = now - playFrom;
     const dur = TITLE_LETTER_DUR[kindOf(mapId)];
-    const reveal = playFrom < 0 || st ? () => 1 : (i) => (ms - titleLetterDelay(mapId, i)) / dur;
+    const reveal = playFrom < 0 || st ? () => 9 : (i) => (ms - titleLetterDelay(mapId, i)) / dur;
     drawMapTitle(g, mapId, cx, cy, capH, { reveal, t: st ? 0 : (now - t0) / 1000 });
     if (!st) raf = requestAnimationFrame(frame);
   };

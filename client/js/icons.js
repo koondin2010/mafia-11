@@ -61,6 +61,7 @@ const P = {
   oxygen: '<circle cx="9" cy="14" r="5"/><circle cx="16.5" cy="7.5" r="3.5"/><path d="M7.5 14h3"/>',
   bulb: '<path d="M9 18h6M10 21h4"/><path d="M8.5 15c-1.8-1.3-3-3.3-3-5.5a6.5 6.5 0 0 1 13 0c0 2.2-1.2 4.2-3 5.5z"/>',
   spore: '<circle cx="12" cy="12" r="3"/><circle cx="5" cy="7" r="1.6"/><circle cx="18.5" cy="6" r="1.4"/><circle cx="19" cy="16.5" r="1.8"/><circle cx="6" cy="18" r="1.3"/><path d="M9.6 10.2 6.3 8M14.4 10.3l3-3M14.6 13.6l3 1.8M9.7 14 7 16.8"/>',
+  quake: '<path d="M2 12h4l2-5 3 10 3-8 2 5 2-2h4"/><path d="M5 20l2-2M17 20l2-2"/>',
   storm: '<path d="M3 8h11a3 3 0 1 0-3-3"/><path d="M3 12h16a3 3 0 1 1-3 3"/><path d="M3 16h8"/>',
   tank: '<rect x="8" y="5" width="8" height="16" rx="3"/><path d="M10 5V3h4v2M11 10h2"/>',
   door: '<path d="M5 21V4h14v17M3 21h18"/><path d="M12 4v17"/><path d="M9.5 12.5v.1M14.5 12.5v.1"/>',

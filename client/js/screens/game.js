@@ -327,7 +327,7 @@ function nearestCable(x) {
   const ts = world.map.tileSize;
   let best = null, bd = Infinity;
   for (const c of world.map.cables ?? []) {
-    const lo = Math.min(c.a[0], c.b[0]) * ts - ts, hi = Math.max(c.a[0], c.b[0]) * ts + ts;
+    const lo = Math.min(c.a.x, c.b.x) * ts - ts, hi = Math.max(c.a.x, c.b.x) * ts + ts;
     const d = x < lo ? lo - x : x > hi ? x - hi : 0;
     if (d < bd) { bd = d; best = c.id; }
   }
@@ -522,7 +522,7 @@ function setMapAlert(on) {
 function setMapMode(sabotage) {
   sabotageMapOpen = sabotage;
   $('map-overlay').classList.toggle('map-overlay-sabotage', sabotage);
-  $('map-title').textContent = sabotage ? '사보타주' : ({ greenhouse: '온실 지도', desert: '사막 기지 지도' }[world?.map.look] ?? '우주선 지도');
+  $('map-title').textContent = sabotage ? '사보타주' : ({ greenhouse: '온실 지도', desert: '사막 기지 지도', canyon: '협곡 기지 지도' }[world?.map.look] ?? '우주선 지도');
   show($('sabotage-layer'), sabotage);
   invalidateSabotageLayer();
 }
@@ -610,6 +610,12 @@ function frame(t) {
   const sufK = playing && world.alive && world.suffocateAt != null ? Math.min(1, (now - world.suffocateAt) / AIR.SUFFOCATE_MS) : null;
   const sway = suffocationSway(sufK, now / 1000, reducedMotion());
   shx += sway.dx; shy += sway.dy;
+  // 협곡 지진(케이블을 멈추는 위기): 낮고 느린 흔들림이 몇 초마다 한 번씩 커졌다 잦아든다(깜빡임 없음, 움직임 줄이기면 없음)
+  if (playing && fx.shake && SABOTAGE.CRISES[world.sabotage?.kind]?.stopsCables) {
+    const q = now / 1000, surge = Math.max(0, Math.sin(q * 0.9)) ** 3;
+    shx += (Math.sin(q * 23) * 1.2 + Math.sin(q * 37) * 0.8) * (0.4 + surge * 2.2);
+    shy += Math.sin(q * 29) * 0.9 * (0.4 + surge * 2.2);
+  }
   cam.x += shx; cam.y += shy;
   cam.scale *= sway.zoom;
   g.setTransform(1, 0, 0, 1, 0, 0);
@@ -779,7 +785,7 @@ function frame(t) {
 
   // HUD
   const room = roomAt(world.map, selfX, selfY);
-  hud.setRoomLabel(room ? room.name : world.outdoor ? '바깥 모래밭' : world.map.look === 'greenhouse' ? '흙길' : '복도');
+  hud.setRoomLabel(world.transit?.kind === 'cable' ? '케이블카' : room ? room.name : world.outdoor ? '바깥 모래밭' : world.map.look === 'greenhouse' ? '흙길' : world.map.look === 'canyon' ? '통로' : '복도');
   // 배 속 / 삼키기 / 게임 중 채팅
   if ((world.eatenBy ?? null) !== lastEaten) {
     if (world.eatenBy && !lastEaten) {

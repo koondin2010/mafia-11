@@ -4,6 +4,8 @@
 //                (연출: 돔 뼈대가 그려지고 · 씨앗이 떨어져 싹이 자라고 · 봉오리가 차례로 켜짐)
 //   desert     : 노을 하늘 · 줄무늬 해 · 모래 언덕 세 겹 · 왼쪽 언덕 위 기지 실루엣(도는 레이더·빨간 표시등) · 앞 언덕 선인장 실루엣·반짝이는 수정 · 날리는 모래
 //                (연출: 해가 언덕 뒤에서 떠오르고 · 바람이 한 번 크게 분다)
+//   canyon     : 보라 하늘 · 큰 고리 행성 · 가운데가 갈라진 절벽 세 겹 · 양쪽 절벽 위 기지 불빛 · 협곡을 건너는 케이블과 곤돌라 · 안개 · 수정 먼지
+//                (연출: 행성이 떠오르고 절벽이 양쪽으로 벌어지며 케이블이 그어지고 곤돌라가 들어옴)
 // drawMapScene(g, mapId, w, h, t, { intro?: 초, lite?: 저사양 }) — 매 프레임 전체를 칠한다. 색은 전부 토큰.
 import { colors, withAlpha } from './palette.js';
 
@@ -266,11 +268,153 @@ function sceneDesert(g, C, w, h, t, o) {
   }
 }
 
+/* ───── 협곡 기지 ───── */
+/** 절벽 안쪽 면의 x: 위에서 아래로 계단처럼 툭툭 튀어나온 바위 턱(같은 seed면 같은 모양) */
+function ledgeX(y, top, h, edge, side, ph, unit) {
+  const k = Math.floor((y - top) / (h * 0.055));
+  const jag = Math.sin(k * 12.9898 + ph) * 43758.5453; // 결정적 잡음
+  const r = jag - Math.floor(jag);
+  return edge + side * ((r - 0.5) * unit * 1.6 + ((y - top) / h) * unit * 2.2); // 아래로 갈수록 살짝 벌어짐(안쪽이 패임)
+}
+/** 한쪽 절벽 덩어리: 평평한 메사 윗면 + 계단 턱 안쪽 면 + 지층 줄 + 안쪽 면 빛 */
+function cliffMass(g, C, w, h, { side, top, edge, col, face, ph, unit, drift }) {
+  const outer = side < 0 ? -10 : w + 10, e = edge + side * drift;
+  g.beginPath(); g.moveTo(outer, top);
+  g.lineTo(e - side * unit * 0.8, top); g.lineTo(e, top + unit * 0.6); // 모서리 살짝 깎임
+  for (let y = top + unit; y <= h + 6; y += h * 0.0275) g.lineTo(ledgeX(y, top, h, e, side, ph, unit), y);
+  g.lineTo(outer, h + 6); g.closePath();
+  g.fillStyle = col; g.fill();
+  g.save(); g.clip();
+  // 안쪽 면(협곡 쪽) 띠: 행성빛을 받아 살짝 밝음
+  g.fillStyle = face;
+  g.beginPath(); g.moveTo(e, top + unit * 0.6);
+  for (let y = top + unit; y <= h + 6; y += h * 0.0275) g.lineTo(ledgeX(y, top, h, e, side, ph, unit), y);
+  for (let y = h + 6; y >= top + unit; y -= h * 0.0275) g.lineTo(ledgeX(y, top, h, e, side, ph, unit) - side * unit * 2.4, y);
+  g.closePath(); g.fill();
+  // 지층(가로 줄, 바깥으로 갈수록 옅게)
+  g.strokeStyle = withAlpha(C.sceneCnSkyTop, 0.28); g.lineWidth = 1;
+  for (let j = 1; j < 7; j++) {
+    const yy = top + (h - top) * (j / 7) + Math.sin(j * 3.1 + ph) * unit * 0.3;
+    g.beginPath(); g.moveTo(outer, yy + j); g.lineTo(e + side * unit * 3, yy); g.stroke();
+  }
+  // 윗면 가장자리 밝은 선
+  g.fillStyle = withAlpha(C.sceneCnPlanet, 0.22); g.fillRect(Math.min(outer, e), top, Math.abs(e - outer), 1.5);
+  g.restore();
+}
+function sceneCanyon(g, C, w, h, t, o) {
+  const u = Math.min(w, h * 1.6), s = u / 300;
+  const sky = g.createLinearGradient(0, 0, 0, h);
+  sky.addColorStop(0, C.sceneCnSkyTop); sky.addColorStop(1, C.sceneCnSkyBot);
+  g.fillStyle = sky; g.fillRect(0, 0, w, h);
+  seed = 41;
+  for (let i = 0; i < (o.lite ? 40 : 90); i++) {
+    const x = rnd() * w, y = rnd() * h * 0.55, a = 0.2 + rnd() * 0.5;
+    g.fillStyle = withAlpha(C.sceneCnPlanet, a * 0.6); g.fillRect(x, y, 1.2, 1.2);
+  }
+  // 고리 행성(오른쪽 위) — 연출 때 떠오름
+  const rise = o.intro != null ? easeIO(o.intro / 1.8) : 1;
+  const px = w * 0.8, py = h * 0.2 + (1 - rise) * h * 0.25, pr = u * 0.11;
+  g.strokeStyle = withAlpha(C.sceneCnPlanet, 0.4); g.lineWidth = Math.max(1.5, 2.4 * s);
+  g.beginPath(); g.ellipse(px, py, pr * 1.8, pr * 0.34, -0.3, Math.PI * 1.02, Math.PI * 1.98); g.stroke(); // 고리 뒤쪽
+  g.save();
+  g.fillStyle = C.sceneCnPlanet; g.beginPath(); g.arc(px, py, pr, 0, Math.PI * 2); g.fill();
+  g.beginPath(); g.arc(px, py, pr, 0, Math.PI * 2); g.clip();
+  g.fillStyle = C.sceneCnPlanetDark; g.beginPath(); g.arc(px + pr * 0.5, py + pr * 0.4, pr * 1.05, 0, Math.PI * 2); g.fill();
+  g.fillStyle = withAlpha(C.sceneCnPlanetDark, 0.45);
+  for (const [dy, hh] of [[-0.5, 0.08], [-0.15, 0.12], [0.28, 0.06]]) g.fillRect(px - pr, py + dy * pr, pr * 2, hh * pr);
+  g.restore();
+  g.strokeStyle = withAlpha(C.sceneCnPlanet, 0.75);
+  g.beginPath(); g.ellipse(px, py, pr * 1.8, pr * 0.34, -0.3, Math.PI * -0.02, Math.PI * 1.02); g.stroke(); // 고리 앞쪽
+  const cx = w * 0.5;
+  const open = o.intro != null ? 1 - easeIO(o.intro / 2.2) : 0; // 연출: 절벽이 양쪽으로 벌어짐
+  // 먼 메사 띠(끊기지 않는 지평선, 뷰트 몇 개)
+  g.fillStyle = C.sceneCnCliff1; g.beginPath(); g.moveTo(0, h);
+  const fy = h * 0.56;
+  for (const [x0, x1, hh] of [[0, 0.12, 0], [0.12, 0.2, 0.05], [0.2, 0.42, 0.01], [0.42, 0.47, 0.07], [0.47, 0.66, 0], [0.66, 0.74, 0.045], [0.74, 1.01, 0.01]]) {
+    g.lineTo(w * x0, fy - h * hh); g.lineTo(w * x1, fy - h * hh);
+  }
+  g.lineTo(w, h); g.closePath(); g.fill();
+  // 협곡 바닥 깊은 어둠 + 아래에서 피어오르는 옅은 안개 빛
+  const deep = g.createLinearGradient(0, h * 0.6, 0, h);
+  deep.addColorStop(0, withAlpha(C.sceneCnCliff3, 0)); deep.addColorStop(1, C.sceneCnSkyTop);
+  g.fillStyle = deep; g.fillRect(0, h * 0.6, w, h * 0.4);
+  // 가운데 절벽(기지·케이블이 걸린 겹)
+  const unit = u * 0.018;
+  const midTop = h * 0.5, midGap = w * 0.13 + open * w * 0.05;
+  const L = { side: -1, top: midTop, edge: cx - midGap, col: C.sceneCnCliff2, face: withAlpha(C.sceneCnPlanetDark, 0.35), ph: 1, unit, drift: 0 };
+  const R = { side: 1, top: midTop + h * 0.02, edge: cx + midGap, col: C.sceneCnCliff2, face: withAlpha(C.sceneCnPlanetDark, 0.22), ph: 5, unit, drift: 0 };
+  cliffMass(g, C, w, h, L); cliffMass(g, C, w, h, R);
+  // 절벽 위 기지(왼쪽·오른쪽 승강장) + 불빛
+  const base = (bx, by, side) => {
+    g.fillStyle = C.sceneCnCliff2;
+    g.fillRect(bx - 22 * s, by - 12 * s, 44 * s, 12 * s); g.fillRect(bx - 8 * s, by - 22 * s, 16 * s, 10 * s);
+    g.fillRect(bx - side * 16 * s, by - 36 * s, 2 * s, 24 * s); // 안테나
+    g.fillStyle = withAlpha(C.sceneCnLight, 0.85);
+    for (let k = 0; k < 5; k++) g.fillRect(bx - 18 * s + k * 8 * s, by - 8 * s, 3.5 * s, 2.5 * s);
+    const on = 0.5 + 0.5 * Math.sin(t * Math.PI); // 0.5Hz
+    g.fillStyle = withAlpha(C.sceneCnLight, 0.3 + on * 0.6); g.beginPath(); g.arc(bx - side * 15 * s, by - 37 * s, 2.2 * s, 0, Math.PI * 2); g.fill();
+    // 케이블 철탑
+    const gx = bx + side * 30 * s;
+    g.strokeStyle = C.sceneCnCliff2; g.lineWidth = 2 * s;
+    g.beginPath(); g.moveTo(gx - 5 * s, by); g.lineTo(gx, by - 26 * s); g.lineTo(gx + 5 * s, by); g.stroke();
+    return { x: gx, y: by - 26 * s };
+  };
+  const pa = base(L.edge - 36 * s, L.top, -1), pb = base(R.edge + 36 * s, R.top, 1);
+  // 케이블 + 곤돌라
+  const draw = o.intro != null ? ease((o.intro - 0.4) / 1.2) : 1;
+  const sag = h * 0.06;
+  const at = (q) => [pa.x + (pb.x - pa.x) * q, pa.y + (pb.y - pa.y) * q + sag * 4 * q * (1 - q)];
+  g.strokeStyle = C.sceneCnCable; g.lineWidth = Math.max(1, 1.3 * s);
+  for (const off of [0, 3 * s]) {
+    g.beginPath();
+    for (let q = 0; q <= draw + 1e-6; q += 0.02) { const [x, y] = at(Math.min(q, draw)); g.lineTo(x, y + off); }
+    g.stroke();
+  }
+  if (draw >= 1) {
+    const q = o.intro != null ? 0.06 + ease((o.intro - 1.6) / 2.2) * 0.4 : 0.5 - 0.42 * Math.cos((t / 16) * Math.PI * 2);
+    const [gx, gy] = at(Math.max(0.05, Math.min(0.95, q)));
+    g.save(); g.translate(gx, gy); g.rotate(Math.sin(t * 1.4) * 0.05);
+    g.strokeStyle = C.sceneCnCable; g.lineWidth = Math.max(1, 1.5 * s); g.beginPath(); g.moveTo(0, 0); g.lineTo(0, 6 * s); g.stroke();
+    g.fillStyle = C.sceneCnCable; g.fillRect(-8 * s, 5.5 * s, 16 * s, 11 * s);
+    g.fillStyle = C.ttlPfGondola; g.fillRect(-7 * s, 6.5 * s, 14 * s, 9 * s);
+    g.fillStyle = withAlpha(C.sceneCnLight, 0.9); g.fillRect(-5.5 * s, 8 * s, 11 * s, 3 * s);
+    g.restore();
+  }
+  // 협곡 안 안개: 부드러운 띠 두 개가 천천히 흐름
+  for (let i = 0; i < 2; i++) {
+    const y = h * (0.74 + i * 0.1), hh = h * 0.08;
+    const mx = cx + Math.sin(t * 0.15 + i * 2) * w * 0.03;
+    const mg = g.createRadialGradient(mx, y, 0, mx, y, w * 0.2);
+    mg.addColorStop(0, C.sceneCnMist); mg.addColorStop(1, withAlpha(C.sceneCnSkyBot, 0));
+    g.fillStyle = mg; g.fillRect(mx - w * 0.2, y - hh, w * 0.4, hh * 2);
+  }
+  // 앞 절벽(가장 어둡고 크게, 화면 양옆을 막아 깊이감)
+  const nearGap = w * 0.26 + open * w * 0.08;
+  cliffMass(g, C, w, h, { side: -1, top: h * 0.72, edge: cx - nearGap, col: C.sceneCnCliff3, face: withAlpha(C.sceneCnPlanetDark, 0.18), ph: 9, unit: unit * 1.3, drift: 0 });
+  cliffMass(g, C, w, h, { side: 1, top: h * 0.76, edge: cx + nearGap, col: C.sceneCnCliff3, face: withAlpha(C.sceneCnPlanetDark, 0.12), ph: 3, unit: unit * 1.3, drift: 0 });
+  // 앞 절벽 위 수정 몇 개(천천히 반짝)
+  seed = 77;
+  for (let i = 0; i < 4; i++) {
+    const left = i < 2, cxr = left ? w * (0.06 + rnd() * 0.12) : w * (0.82 + rnd() * 0.12), cyr = h * (left ? 0.72 : 0.76);
+    const r = (4 + rnd() * 4) * s, tw = 0.5 + 0.5 * Math.sin(t * 1.1 + i * 1.7);
+    g.fillStyle = withAlpha(C.ttlAlgCrystal, 0.55 + tw * 0.25);
+    g.beginPath(); g.moveTo(cxr, cyr - r * 2.2); g.lineTo(cxr + r * 0.6, cyr); g.lineTo(cxr - r * 0.6, cyr); g.closePath(); g.fill();
+    g.beginPath(); g.moveTo(cxr + r * 0.9, cyr - r * 1.3); g.lineTo(cxr + r * 1.3, cyr); g.lineTo(cxr + r * 0.5, cyr); g.closePath(); g.fill();
+  }
+  // 떠오르는 수정 먼지
+  seed = 87;
+  for (let i = 0; i < (o.lite ? 6 : 14); i++) {
+    const x = cx + (rnd() - 0.5) * w * 0.5, sp = 4 + rnd() * 8, y = h - ((t * sp + rnd() * h) % (h * 0.6));
+    g.fillStyle = withAlpha(C.ttlAlgCrystalHi, 0.2 + rnd() * 0.3); g.fillRect(x, y, 1.6, 1.6);
+  }
+}
+
 export function drawMapScene(g, mapId, w, h, t, o = {}) {
   const C = colors();
   g.save();
   if (mapId === 'greenhouse') sceneGreenhouse(g, C, w, h, t, o);
   else if (mapId === 'desert') sceneDesert(g, C, w, h, t, o);
+  else if (mapId === 'canyon') sceneCanyon(g, C, w, h, t, o);
   else sceneShip(g, C, w, h, t, o);
   g.restore();
 }

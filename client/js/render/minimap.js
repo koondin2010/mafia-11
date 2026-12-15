@@ -38,7 +38,7 @@ function renderSchematic(map, w, h, { names, pad, fontPx }) {
   // 협곡 케이블카: 승강장 사이 점선
   if (map.cables?.length) {
     g.strokeStyle = C.text3; g.lineWidth = Math.max(1, s * 0.35); g.setLineDash([Math.max(2, s), Math.max(2, s)]);
-    for (const c of map.cables) { g.beginPath(); g.moveTo(c.a[0] * s, c.a[1] * s); g.lineTo(c.b[0] * s, c.b[1] * s); g.stroke(); }
+    for (const c of map.cables) { g.beginPath(); g.moveTo(c.a.x * s, c.a.y * s); g.lineTo(c.b.x * s, c.b.y * s); g.stroke(); }
     g.setLineDash([]);
   }
   // 긴급 버튼

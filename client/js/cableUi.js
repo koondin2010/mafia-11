@@ -8,21 +8,21 @@ import { withAlpha } from './render/palette.js';
 const LIFT = 1.7; // 케이블 높이(타일, 3/4 시점에서 위로 올려 그림)
 
 function sag(a, b, t, ts) { // 두 점 사이 케이블 높이(가운데가 처짐)
-  const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const len = Math.hypot(b.x - a.x, b.y - a.y);
   return Math.sin(Math.PI * t) * Math.min(0.7, len * 0.05) * ts;
 }
 
 export function cableY(map, cableId, x, ts) {
   const c = map.cables?.find((k) => k.id === cableId);
   if (!c) return null;
-  const ax = c.a[0] * ts, bx = c.b[0] * ts;
+  const ax = c.a.x * ts, bx = c.b.x * ts;
   const t = Math.max(0, Math.min(1, (x - ax) / (bx - ax || 1)));
-  return (c.a[1] + (c.b[1] - c.a[1]) * t) * ts - LIFT * ts + sag(c.a, c.b, t, ts);
+  return (c.a.y + (c.b.y - c.a.y) * t) * ts - LIFT * ts + sag(c.a, c.b, t, ts);
 }
 
 export function drawCables(g, map, ts, C, view) {
   for (const c of map.cables ?? []) {
-    const ax = c.a[0] * ts, ay = c.a[1] * ts, bx = c.b[0] * ts, by = c.b[1] * ts;
+    const ax = c.a.x * ts, ay = c.a.y * ts, bx = c.b.x * ts, by = c.b.y * ts;
     if (view && (Math.max(ax, bx) < view.x0 || Math.min(ax, bx) > view.x1 || Math.max(ay, by) < view.y0 || Math.min(ay, by) > view.y1)) continue;
     // 승강장 철판(양 끝): 경고 띠 테두리 + 건너는 쪽 화살표
     for (const [px, py, dir] of [[ax, ay, Math.sign(bx - ax)], [bx, by, Math.sign(ax - bx)]]) {
