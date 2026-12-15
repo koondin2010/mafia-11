@@ -92,17 +92,16 @@ export function beginMeeting(game, { cause, callerId = null, bodyId = null, plag
 }
 
 /**
- * 투표 시작: 신고된 시체의 직업이 whistleOnReport(휘슬블로어)면, 마피아팀(canSabotage)이 아니고 범인도 아닌
- * 산 사람 한 명을 무작위로 골라 그 사람에게만 범인을 알린다. 직업 ID로 분기하지 않는다.
+ * 투표 시작: 신고된 시체의 직업이 whistleOnReport(휘슬블로어)면, 그 시체를 신고한 사람에게만(진영 무관)
+ * 범인을 알린다. 직업 ID로 분기하지 않는다.
  */
 export function whistleOnVote(game) {
   const m = game.meeting;
   if (!m || m.whistle || m.cause !== MEETING_CAUSE.REPORT || !m.bodyKillerId) return null;
   const victim = game.getPlayer(m.bodyPlayerId);
   if (!victim || !game.getRoleOf(victim)?.whistleOnReport) return null;
-  const pool = [...game.players.values()].filter((p) => p.alive && !p.eatenBy && p.id !== m.bodyKillerId && !game.getRoleOf(p)?.canSabotage);
-  if (!pool.length) return null;
-  const to = pool[game.randInt(pool.length)];
+  const to = game.getPlayer(m.callerId);
+  if (!to) return null;
   m.whistle = { toId: to.id, killerId: m.bodyKillerId, victimId: victim.id };
   game.emit('private', { playerId: to.id, msg: { t: S2C.WHISTLE, killerId: m.bodyKillerId, victimId: victim.id } });
   return m.whistle;

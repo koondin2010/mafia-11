@@ -2,7 +2,7 @@
 //   ship       : 별 두 겹 · 오른쪽 아래 고리 행성 · 지나가는 우주선 (연출: 워프 별줄기가 점으로 줄며 도착 → 배가 들어옴)
 //   greenhouse : 보랏빛 외계 밤하늘 · 큰 달과 작은 초록 달 · 언덕 · 유리 돔 · 흔들리는 외계 식물(끝에 빛나는 봉오리) · 떠오르는 포자
 //                (연출: 돔 뼈대가 그려지고 · 씨앗이 떨어져 싹이 자라고 · 봉오리가 차례로 켜짐)
-//   desert     : 노을 하늘 · 줄무늬 해 · 모래 언덕 세 겹 · 왼쪽 언덕 위 기지 실루엣(도는 레이더·빨간 표시등) · 날리는 모래
+//   desert     : 노을 하늘 · 줄무늬 해 · 모래 언덕 세 겹 · 왼쪽 언덕 위 기지 실루엣(도는 레이더·빨간 표시등) · 앞 언덕 선인장 실루엣·반짝이는 수정 · 날리는 모래
 //                (연출: 해가 언덕 뒤에서 떠오르고 · 바람이 한 번 크게 분다)
 // drawMapScene(g, mapId, w, h, t, { intro?: 초, lite?: 저사양 }) — 매 프레임 전체를 칠한다. 색은 전부 토큰.
 import { colors, withAlpha } from './palette.js';
@@ -233,15 +233,35 @@ function sceneDesert(g, C, w, h, t, o) {
       g.fillStyle = on ? C.sceneDsLight : withAlpha(C.sceneDsLight, 0.25); g.beginPath(); g.arc(bx + 30.7 * s, by - 35 * s, 2.2 * s, 0, Math.PI * 2); g.fill();
       g.fillStyle = withAlpha(C.sceneGhWindow, 0.7); g.fillRect(bx - 28 * s, by - 11 * s, 4 * s, 3 * s); g.fillRect(bx + 2 * s, by - 18 * s, 4 * s, 3 * s); // 창 불빛
     }
+    if (li === 2) { // 앞 언덕: 사와로 선인장 실루엣 두 그루 + 모래에 박힌 수정(천천히 반짝)
+      const s = u / 300;
+      for (const [fx, hh] of [[0.78, 46], [0.88, 30]]) {
+        const cx = w * fx, cy = duneY(cx + off, w, h, base, amp, f, li * 2) + 3;
+        g.strokeStyle = C.sceneDsBase; g.lineCap = 'round'; g.lineWidth = 7 * s;
+        g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx, cy - hh * s);
+        g.moveTo(cx, cy - hh * 0.45 * s); g.lineTo(cx - 8 * s, cy - hh * 0.45 * s); g.lineTo(cx - 8 * s, cy - hh * 0.72 * s);
+        g.moveTo(cx, cy - hh * 0.6 * s); g.lineTo(cx + 7 * s, cy - hh * 0.6 * s); g.lineTo(cx + 7 * s, cy - hh * 0.84 * s);
+        g.stroke();
+      }
+      seed = 77;
+      for (let i = 0; i < 5; i++) {
+        const cx = w * (0.08 + rnd() * 0.84), cy = duneY(cx + off, w, h, base, amp, f, li * 2) + 10 * s + rnd() * 30 * s;
+        const tw = 0.5 + 0.5 * Math.sin(t * 1.1 + i * 1.7); // 약 0.2Hz
+        const r = (3 + rnd() * 3) * s;
+        g.fillStyle = withAlpha(C.ttlAlgCrystal, 0.55); g.beginPath(); g.moveTo(cx, cy - r * 1.6); g.lineTo(cx + r * 0.7, cy); g.lineTo(cx - r * 0.7, cy); g.closePath(); g.fill();
+        g.fillStyle = withAlpha(C.ttlAlgCrystalHi, 0.15 + tw * 0.6);
+        g.beginPath(); g.moveTo(cx, cy - r * 3.2 * tw); g.lineTo(cx + r * 0.25, cy - r * 1.2); g.lineTo(cx + r * 1.6 * tw, cy - r * 1.1); g.lineTo(cx + r * 0.25, cy - r); g.lineTo(cx, cy + r * 1.2 * tw - r); g.lineTo(cx - r * 0.25, cy - r); g.lineTo(cx - r * 1.6 * tw, cy - r * 1.1); g.lineTo(cx - r * 0.25, cy - r * 1.2); g.closePath(); g.fill();
+      }
+    }
   });
   // 날리는 모래 줄(오른쪽 → 왼쪽). 연출 중간에 한 번 크게 분다
   const gust = o.intro != null ? Math.max(0, Math.sin(clamp01((o.intro - 0.5) / 1.4) * Math.PI)) : 0;
   seed = 57;
-  const n = (o.lite ? 14 : 34) + Math.round(gust * 40);
+  const n = (o.lite ? 12 : 26) + Math.round(gust * 22);
   for (let i = 0; i < n; i++) {
     const y = h * (0.55 + rnd() * 0.45), sp = (90 + rnd() * 160) * (1 + gust * 2), len = 8 + rnd() * 26 + gust * 30;
     const x = w + 40 - ((t * sp + rnd() * 2000) % (w + 80));
-    g.strokeStyle = withAlpha(C.sceneDsSand, 0.18 + rnd() * 0.25 + gust * 0.2); g.lineWidth = 1;
+    g.strokeStyle = withAlpha(C.sceneDsSand, 0.14 + rnd() * 0.2 + gust * 0.14); g.lineWidth = 1;
     g.beginPath(); g.moveTo(x, y); g.lineTo(x + len, y - len * 0.05); g.stroke();
   }
 }

@@ -133,12 +133,17 @@ function startBot(i, { host = false, onRoom } = {}) {
   // 사막 에어록: 목표가 해치 반대편이면 에어록 작업 지점을 먼저 간다(나가기 = 산소통 끼우기, 들어오기 = 해치 열기).
   // 바깥에서 산소통이 30초 아래로 떨어지거나 바깥에 할 일이 없으면 들어온다.
   const viaAirlock = (goal) => {
-    const a = mapData?.airlocks?.[0];
-    if (!a || !alive || !self) return goal;
+    const locks = mapData?.airlocks ?? [];
+    if (!locks.length || !alive || !self) return goal;
     const outAt = (st) => mapData.outdoor?.[Math.floor(st.y) * mapData.width + Math.floor(st.x)] === '1';
-    const go = (side, st) => ({ m: { missionId: `airlock:${a.id}:${side}`, stationId: `airlock:${a.id}:${side}` }, st });
-    if (self.outdoor) return !goal || !outAt(goal.st) || (self.air ?? 0) < 30_000 ? go('in', a.outside) : goal;
-    return goal && outAt(goal.st) ? go('out', a.inside) : goal;
+    // 해치가 여럿이면(상부·하부) 나갈 땐 목표에 가까운 해치, 들어올 땐 지금 나에게 가까운 해치
+    const near = (pt, key) => locks.reduce((b, a) => (Math.hypot(a[key].x - pt.x, a[key].y - pt.y) < Math.hypot(b[key].x - pt.x, b[key].y - pt.y) ? a : b));
+    const go = (a, side, st) => ({ m: { missionId: `airlock:${a.id}:${side}`, stationId: `airlock:${a.id}:${side}` }, st });
+    const me = { x: self.x / TS, y: self.y / TS };
+    if (self.outdoor) { const a = near(me, 'outside'); return !goal || !outAt(goal.st) || (self.air ?? 0) < 30_000 ? go(a, 'in', a.outside) : goal; }
+    if (!goal || !outAt(goal.st)) return goal;
+    const a = near(goal.st, 'outside');
+    return go(a, 'out', a.inside);
   };
   const nextMission = () => viaAirlock(nextMissionRaw());
   const nextMissionRaw = () => {
@@ -224,7 +229,7 @@ function startBot(i, { host = false, onRoom } = {}) {
         break;
       case S2C.ROOM_STATE: {
         settings = m.settings;
-        if (settings?.map && settings.map !== currentMapId) { currentMapId = settings.map; mapData = null; }
+        if (settings?.map && settings.map !== 'random' && settings.map !== currentMapId) { currentMapId = settings.map; mapData = null; }
         if (host && m.code && !room) {
           room = m.code; onRoom?.(room);
           if (mapOpt) send(C2S.SET_SETTINGS, { settings: { map: mapOpt } });

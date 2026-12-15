@@ -164,8 +164,8 @@ test('사막: 기지 정전은 기지 안에서만 · 모래폭풍은 바깥에�
 });
 
 /** 에어록 작업 하나를 끝낸다(지점으로 옮겨 시작 → 최소 시간 뒤 정답 제출) */
-function doAirlock(game, clock, p, side) {
-  const obj = game.map.objects.find((o) => o.type === 'airlock' && o.side === side);
+function doAirlock(game, clock, p, side, lockId = 'ds_lock') {
+  const obj = game.map.objects.find((o) => o.type === 'airlock' && o.side === side && o.airlockId === lockId);
   [p.x, p.y] = [obj.x * TS, obj.y * TS];
   assert.equal(game.startMission(p.id, { missionId: obj.id }).ok, true, `에어록 ${side} 시작`);
   const pz = p.missionSession;
@@ -179,12 +179,12 @@ const passTransit = (clock) => { for (let t = 0; t <= AIR.TRANSIT_MS + 100; t +=
 test('사막: 걸어서는 못 나간다 · 산소 장비실 에어록(산소통 끼우기) → 해치 통과 → 바깥 + 산소통 100초', () => {
   const { game, clock, list: [, c, d] } = playing('desert');
   const map = game.map;
-  assert.equal(map.airlocks.length, 1);
+  assert.equal(map.airlocks.length, 2);
   const hub = map.rooms.find((r) => r.id === 'ds_hub');
-  // 관제 센터 동쪽 벽 너머는 이제 벽(정문 없음)
-  assert.equal(map.tiles[(hub.y + 6) * map.width + hub.x + hub.w], 1);
+  // 관제 센터 동쪽 벽 아래쪽은 벽(정문 없음)
+  assert.equal(map.tiles[(hub.y + 11) * map.width + hub.x + hub.w], 1);
   // 아무 미션도 없어도 누구나(마피아 포함) 쓸 수 있고, 너무 빠르면·틀리면 실패
-  const obj = map.objects.find((o) => o.type === 'airlock' && o.side === 'out');
+  const obj = map.objects.find((o) => o.type === 'airlock' && o.side === 'out' && o.airlockId === 'ds_lock');
   assert.equal(obj.roomId, 'ds_suit');
   [c.x, c.y] = [obj.x * TS, obj.y * TS];
   assert.equal(game.startMission(c.id, { missionId: obj.id }).ok, true);
@@ -213,6 +213,13 @@ test('사막: 걸어서는 못 나간다 · 산소 장비실 에어록(산소통
   assert.equal(s2.self.outdoor, undefined);
   assert.equal(s2.self.air, undefined);
   assert.equal(c.roomId, 'ds_suit');
+  // 상부로 나가서 하부 해치로 들어와도 된다
+  doAirlock(game, clock, c, 'out', 'ds_lock');
+  passTransit(clock);
+  doAirlock(game, clock, c, 'in', 'ds_lock2');
+  passTransit(clock);
+  assert.equal(game.buildSnapshot(c).self.outdoor, undefined);
+  assert.equal(c.roomId, 'ds_suit2');
 });
 
 test('사막: 바깥에서 산소통이 다 떨어지면 점점 느려지다 3초 뒤 시체 없이 죽고 모래 더미(장식)만 남음', () => {
@@ -266,9 +273,10 @@ test('사막: 사람마다 바깥 미션이 최소 minOutdoor개 (서로 다른 
     assert.equal(new Set(outs.slice(0, min).map((id) => getMission(id).steps[0].roomId)).size, min);
   }
   const { game } = playing('desert');
+  const need = Math.min(min, Math.max(1, Math.floor(game.settings.missionsPerPlayer / 2)));
   for (const p of game.playerList()) {
     if (p.roleId !== 'citizen') continue;
-    assert.ok(p.missions.filter((x) => isOutdoorMission(x.missionId)).length >= min);
+    assert.ok(p.missions.filter((x) => isOutdoorMission(x.missionId)).length >= need);
   }
   assert.equal(getMap('ship').hasOutdoor, false);
 });
@@ -280,4 +288,46 @@ test('맵 설정: 온실·사막을 고르면 그 맵으로 시작 · 미션은 
     const prefix = id === 'greenhouse' ? 'gh_' : 'ds_';
     for (const p of game.playerList()) for (const x of p.missions) assert.ok(x.missionId.startsWith(prefix), x.missionId);
   }
+});
+
+test('미션 배정: 연계(단계 2개 이상) 미션은 정확히 floor(n/2)개', () => {
+  for (const mapId of ['ship', 'greenhouse', 'desert']) {
+    const pool = themeOf(mapId).missions;
+    for (const n of [2, 3, 4, 6]) {
+      for (let seed = 1; seed <= 20; seed++) {
+        const ids = pickMissions(n, seededRand(seed), pool, { minOutdoor: themeOf(mapId).minOutdoor ?? 0 });
+        assert.equal(ids.length, n);
+        assert.equal(new Set(ids).size, n);
+        assert.equal(ids.filter((id) => getMission(id).steps.length > 1).length, Math.floor(n / 2), `${mapId} n=${n} seed=${seed}`);
+      }
+    }
+  }
+});
+
+/* ───────── 맵 무작위 ───────── */
+test('맵 무작위: 최근에 한 맵일수록 덜 나온다 · 모든 맵이 나올 수 있다', async () => {
+  const { pickRandomMap } = await import('../server/lobby.js');
+  const { MAP_IDS } = await import('../shared/theme.js');
+  const rand = seededRand(7);
+  const count = Object.fromEntries(MAP_IDS.map((id) => [id, 0]));
+  const last = MAP_IDS[0];
+  for (let i = 0; i < 3000; i++) count[pickRandomMap([last], rand)] += 1;
+  for (const id of MAP_IDS) assert.ok(count[id] > 0, id);
+  for (const id of MAP_IDS.slice(1)) assert.ok(count[last] < count[id] / 3, `직전 맵(${last})이 ${id}보다 훨씬 적게`);
+});
+
+test('맵 무작위: 시작하면 실제 맵으로 바뀌고 대기실로 돌아오면 다시 무작위', async () => {
+  const { Lobby } = await import('../server/lobby.js');
+  const { setupRoom } = await import('./_helpers.js');
+  const { MAP_IDS } = await import('../shared/theme.js');
+  const { lobby, host, room, clock } = setupRoom(Lobby, 4, { rand: seededRand(3) });
+  lobby.handle(host, { t: 'setSettings', settings: { map: 'random' } });
+  assert.equal(room.settings.map, 'random');
+  lobby.handle(host, { t: 'startGame' });
+  assert.ok(MAP_IDS.includes(room.settings.map), room.settings.map);
+  assert.equal(room.game.map.id ?? room.settings.map, room.settings.map);
+  clock.advance(START);
+  lobby.handle(host, { t: 'backToLobby' });
+  assert.equal(room.settings.map, 'random');
+  assert.equal(room.mapHistory.length, 1);
 });

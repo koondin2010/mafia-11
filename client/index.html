@@ -102,12 +102,8 @@
         </div>
         <button id="btn-create" type="button" class="btn btn-primary">방 만들기</button>
         <div class="practice-link">
-          <div id="practice-maps" class="practice-maps" role="group" aria-label="체험할 맵">
-            <button type="button" class="link-btn" data-map="ship" aria-pressed="true">우주선</button>
-            <button type="button" class="link-btn" data-map="greenhouse" aria-pressed="false">온실</button>
-            <button type="button" class="link-btn" data-map="desert" aria-pressed="false">사막</button>
-          </div>
-          <button id="btn-practice" type="button" class="link-btn" title="봇과 함께 혼자 바로 시작 — 직업을 바꿔 가며 연습">혼자 체험하기</button>
+          <button id="btn-practice" type="button" class="link-btn" aria-expanded="false" aria-controls="practice-list" title="봇과 함께 혼자 바로 시작 — 직업을 바꿔 가며 연습">혼자 체험하기</button>
+          <div id="practice-list" class="practice-list hidden" role="menu" aria-label="체험할 맵"></div>
         </div>
         <div class="field">
           <span class="field-label">방 코드</span>
@@ -359,6 +355,19 @@
           </div>
           <div id="mission-body" class="mission-body"></div>
           <button class="icon-btn mission-close" id="btn-mission-close" aria-label="미션 닫기 (Esc)" data-icon="close" data-quiet></button>
+        </div>
+      </div>
+
+      <div id="emergency-overlay" class="overlay mission-overlay hidden">
+        <div class="panel mission-panel" role="dialog" aria-modal="true" aria-labelledby="emergency-name">
+          <div class="mission-info">
+            <p class="field-label">긴급 테이블</p>
+            <h2 id="emergency-name">긴급 회의</h2>
+            <p class="mission-desc">가운데 버튼을 눌러 회의를 열어요.</p>
+            <p id="emergency-status" class="mission-status" aria-live="polite"></p>
+          </div>
+          <div id="emergency-body" class="mission-body"></div>
+          <button class="icon-btn mission-close" id="btn-emergency-close" aria-label="닫기 (Esc)" data-icon="close" data-quiet></button>
         </div>
       </div>
 

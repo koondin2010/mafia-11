@@ -7,6 +7,7 @@ import { hasLineOfSight } from '/shared/physics.js';
 import { $, el, show } from '../dom.js';
 import { iconSvg, ICON_PATHS } from '../icons.js';
 import { createMissionModal } from '../missionModal.js';
+import { createEmergencyPanel } from '../emergencyPanel.js';
 import { canvasDpr, getPref } from '../prefs.js';
 import { isTouch, onLayoutChange } from '../orientation.js';
 import { loadMap, createWorld, predict, applySnapshot, sampleOthers, resetPrediction, roomAt, cooldownLeft, syncDoors } from '../world.js';
@@ -53,6 +54,8 @@ const examined = new Set(); // 내가 조사한 시체 id (장의사 — 같은 
 let nearBody = null;
 const GHOST_TINT_ALPHA = 0.25;
 let modal = null;
+let emPanel = null; // 긴급 회의 판
+const uiBusy = () => !!(modal?.isOpen() || emPanel?.isOpen());
 let stationById = new Map(); // stationId → 맵 스테이션 {stationId, missionId, stepIndex, type, x, y, roomId}
 let stationStatus = new Map(); // stationId → 'active' | 'done' (내 목록 기준, 나머지는 idle)
 let pendingStart = 0; // missionStart를 보낸 시각 (응답 전 중복 전송 방지)
@@ -90,7 +93,7 @@ function resize() {
 /* ───── 상호작용 대상 (정적 맵 데이터로 클라가 판단) ───── */
 
 function findNearTarget() {
-  if (!world?.ready || ctx.state.phase !== PHASE.PLAYING || modal?.isOpen()) return null;
+  if (!world?.ready || ctx.state.phase !== PHASE.PLAYING || uiBusy()) return null;
   const ts = world.map.tileSize;
   const sx = world.self.x, sy = world.self.y;
   let best = null, bestD = Infinity;
@@ -160,7 +163,7 @@ function findNearTarget() {
 }
 
 function useAction() {
-  if (ctx.state.phase !== PHASE.PLAYING || modal?.isOpen()) return;
+  if (ctx.state.phase !== PHASE.PLAYING || uiBusy()) return;
   if (!nearTarget) return;
   if (nearTarget.kind === 'mission') {
     const now = performance.now();
@@ -169,7 +172,7 @@ function useAction() {
     ctx.sendQuiet(C2S.MISSION_START, { missionId: nearTarget.missionId });
     return;
   }
-  if (nearTarget.kind === 'emergency') { sfx('press'); ctx.sendQuiet(C2S.EMERGENCY, {}); return; }
+  if (nearTarget.kind === 'emergency') { emPanel.open(); return; }
   if (nearTarget.kind === 'vent' || nearTarget.kind === 'ventExit') {
     const now = performance.now();
     if (now - pendingVent < 300) return;
@@ -256,23 +259,19 @@ function renderMissionList() {
   $('mission-list-toggle').setAttribute('aria-expanded', String(!listCollapsed));
   const done = list.filter((m) => m.done).length;
   $('mission-list-count').textContent = `${done}/${list.length}`;
-  const guide = airlockGuide();
   const items = list.map((m) => {
     const mark = el('span', { class: 'mi-mark' });
     if (m.done) mark.innerHTML = iconSvg('check');
     return el('li', { class: `mission-item${m.done ? ' is-done' : ''}` },
       mark,
       el('span', { class: 'mi-name' }, m.name),
-      el('span', { class: 'mi-room' }, m.done ? '' : guide && !world.outdoor && stationOutdoor(m.stationId) ? `${m.roomName} · 바깥` : m.roomName),
+      el('span', { class: 'mi-room' }, m.done ? '' : m.roomName),
       m.stepCount > 1 ? el('span', { class: 'mi-step num' }, m.done ? `${m.stepCount}/${m.stepCount}단계` : `${m.stepIndex + 1}/${m.stepCount}단계`) : null);
   });
-  if (guide) items.unshift(el('li', { class: 'mission-item mission-guide' }, el('span', { class: 'mi-name' }, guide.text)));
   $('mission-list-items').replaceChildren(...items);
-  lastGuideKey = guide?.text ?? '';
 }
 
-/** 사막: 바깥 미션이 남았는데 기지 안이면 → 산소 장비실로, 바깥이면 → 나온 해치로 (내 목록·내 위치로만) */
-let lastGuideKey = '';
+/** 사막: 바깥 미션이 남았는데 기지 안이면 → 가까운 산소 장비실로, 바깥이면 → 가까운 해치로 (내 목록·내 위치로만) */
 function stationOutdoor(stationId) {
   const st = stationById.get(stationId), map = world?.map;
   if (!st || !map?.outdoorArr) return false;
@@ -281,9 +280,19 @@ function stationOutdoor(stationId) {
 function airlockGuide() {
   if (!world?.map.airlocks?.length || !world.alive) return null;
   const objs = world.map.objects.filter((o) => o.type === 'airlock');
-  if (world.outdoor) return { text: '돌아올 땐 나온 해치 앞에서 E', target: objs.find((o) => o.side === 'in') };
+  const me = world.self ?? { x: 0, y: 0 };
+  const nearest = (side) => {
+    let best = null, bd = Infinity;
+    for (const o of objs) {
+      if (o.side !== side) continue;
+      const d = Math.hypot(o.x * WORLD.TILE - me.x, o.y * WORLD.TILE - me.y);
+      if (d < bd) { bd = d; best = o; }
+    }
+    return best;
+  };
+  if (world.outdoor) return { text: '돌아올 땐 해치 앞에서 E', target: nearest('in') };
   if (!ctx.state.missions.some((m) => !m.done && stationOutdoor(m.stationId))) return null;
-  return { text: '바깥 미션은 산소 장비실에서 나가요', target: objs.find((o) => o.side === 'out') };
+  return { text: '바깥 미션은 산소 장비실에서 나가요', target: nearest('out') };
 }
 
 export function onMissions() {
@@ -366,7 +375,7 @@ function pressGroup(key) {
 
 /** 능력 사용: 표시 중인 대상에게 useAbility. 판정은 서버. */
 function useAbility(a) {
-  if (ctx.state.phase !== PHASE.PLAYING || !world?.alive || world.vent || modal?.isOpen()) return;
+  if (ctx.state.phase !== PHASE.PLAYING || !world?.alive || world.vent || uiBusy()) return;
   if (world.uses?.[a.id] === 0) { ctx.toast('더 이상 쓸 수 없어요'); sfx('deny'); return; }
   if (cooldownLeft(world, a.id, performance.now()) > 0) return;
   const target = abilityTargets.get(a.id);
@@ -376,13 +385,13 @@ function useAbility(a) {
 }
 
 function report() {
-  if (ctx.state.phase !== PHASE.PLAYING || !world?.alive || !nearBody || world.vent || modal?.isOpen()) return;
+  if (ctx.state.phase !== PHASE.PLAYING || !world?.alive || !nearBody || world.vent || uiBusy()) return;
   sfx('press');
   ctx.sendQuiet(C2S.REPORT, {});
 }
 
 function onKey(code) {
-  if (ctx.state.phase !== PHASE.PLAYING || modal?.isOpen()) return false;
+  if (ctx.state.phase !== PHASE.PLAYING || uiBusy()) return false;
   if (code === 'Escape' && !$('map-overlay').classList.contains('hidden')) { setMapMode(false); show($('map-overlay'), false); return true; }
   if (code === 'KeyR') { report(); return true; }
   for (const g of abilityGroups(ctx.state.role)) {
@@ -558,7 +567,7 @@ function frame(t) {
   predict(world, input.vector(), dt, now, {
     send: (m) => ctx.sendQuiet(C2S.INPUT, m),
     moveSpeed,
-    active: playing && ctx.net.isOpen() && !world.vent && !world.eatenBy && !world.transit && !hud.isOverlayOpen('menu-overlay') && !modal.isOpen(), // 지도가 열려 있어도 이동 가능, 미션·벤트 중·연결 끊김엔 정지
+    active: playing && ctx.net.isOpen() && !world.vent && !world.eatenBy && !world.transit && !hud.isOverlayOpen('menu-overlay') && !uiBusy(), // 지도가 열려 있어도 이동 가능, 미션·벤트 중·연결 끊김엔 정지
   });
   sampleOthers(world, now, dt);
   if (!world.ready) { drawWaiting(); return; }
@@ -800,7 +809,7 @@ function updateEmergencyHud(now) {
   const box = $('hud-emergency');
   const on = ctx.state.phase === PHASE.PLAYING && canAct();
   show(box, on);
-  if (!on) return;
+  if (!on) { if (emPanel?.isOpen()) emPanel.close(true); return; }
   const left = Math.max(0, world.emergencyMs - (now - world.emergencyAt));
   const locked = !!world.sabotage; // 위기(정전·산소) 중엔 버튼이 유리 덮개로 잠김 — "가능"을 띄우지 않는다
   const txt = locked ? '긴급 회의 잠김' : left > 0 ? `긴급 회의 ${Math.ceil(left / 1000)}초` : '긴급 회의 가능';
@@ -879,9 +888,13 @@ function drawMark(g, x, y, C) {
 }
 
 /** 연결이 끊김: 입력을 멈추고 미션 창을 닫는다(서버도 세션을 취소한다). 화면은 그대로 두고 재접속을 기다린다 */
+/** 서버가 긴급 회의를 거부함 → 판의 버튼을 다시 누를 수 있게 */
+export function onEmergencyDenied() { emPanel?.denied(); }
+
 export function onConnectionLost() {
   input?.reset();
   if (modal?.isOpen()) modal.close();
+  emPanel?.close(true);
 }
 
 /** 재접속 복구 직전: 예측 기록과 입력 번호를 처음부터 (서버도 seq를 초기화했다) */
@@ -894,6 +907,7 @@ export function onResumed() {
 export function onMeetingStart() {
   input?.reset();
   modal?.close();
+  emPanel?.close(true);
   show($('vent-arrows'), false);
   ventArrowKey = '';
 }
@@ -935,6 +949,13 @@ export function init(c) {
   modal = createMissionModal({
     onSubmit: (answer) => ctx.sendQuiet(C2S.MISSION_SUBMIT, { answer }),
     onCancel: () => ctx.sendQuiet(C2S.MISSION_CANCEL, {}),
+  });
+  emPanel = createEmergencyPanel({
+    state: () => {
+      const left = world ? Math.max(0, world.emergencyMs - (performance.now() - world.emergencyAt)) : 0;
+      return { lockedBy: world?.sabotage ? 'sabotage' : left > 0 ? 'cooldown' : null, leftMs: left };
+    },
+    onPress: () => ctx.sendQuiet(C2S.EMERGENCY, {}),
   });
   $('mission-list-toggle').addEventListener('click', () => { listCollapsed = !listCollapsed; renderMissionList(); });
   $('act-report').addEventListener('click', report);
@@ -1043,7 +1064,6 @@ function updateAirHud(now, playing) {
 /** 에어록 통과 시작·끝, 질식 시작 소리와 안내(내 상태로만) */
 let lastTransit = null, lastSuf = null, airlockTipAt = 0;
 function updateAirlockSounds(now, sufK) {
-  if ((airlockGuide()?.text ?? '') !== lastGuideKey) renderMissionList();
   if (!airlockTipAt && world.map.airlocks?.length && world.alive && ctx.state.phase === PHASE.PLAYING) airlockTipAt = now + 1500;
   if (airlockTipAt > 0 && now >= airlockTipAt) {
     airlockTipAt = -1;
@@ -1051,7 +1071,7 @@ function updateAirlockSounds(now, sufK) {
   }
   const tr = world.transit?.side ?? null;
   if (tr && !lastTransit) sfx('airlock', { side: tr });
-  if (!tr && lastTransit === 'out' && world.outdoor && world.alive) showCenter('밖으로 나왔어요', `산소 ${Math.round(AIR.TANK_MS / 1000)}초 · 다 쓰기 전에 나온 해치 앞에서 E로 들어오세요`, { ms: 3400 });
+  if (!tr && lastTransit === 'out' && world.outdoor && world.alive) showCenter('밖으로 나왔어요', `산소 ${Math.round(AIR.TANK_MS / 1000)}초 · 다 쓰기 전에 해치 앞에서 E로 들어오세요`, { ms: 3400 });
   lastTransit = tr;
   const suf = sufK != null;
   if (suf && !lastSuf) sfx('suffocate');
@@ -1067,6 +1087,7 @@ export function leave() {
   for (const id of ['map-overlay', 'menu-overlay', 'phase-overlay', 'death-fx', 'vent-arrows', 'hud-sabotage', 'alarm-edge', 'center-msg']) show($(id), false);
   meeting.close(true);
   if (modal?.isOpen()) { modal.close(); ctx.sendQuiet(C2S.MISSION_CANCEL, {}); }
+  emPanel?.close(true);
   abilityRoleKey = ''; abilityTargets.clear(); cooldownTotals.clear();
 }
 
@@ -1087,6 +1108,7 @@ export function render(c) {
   if (world && state.phaseInfo?.prev === PHASE.MEETING_RESULT && state.phase === PHASE.PLAYING) { world.history.length = 0; }
   if (state.phase !== PHASE.PLAYING) {
     input?.reset();
+    emPanel?.close(true);
     modal?.close(); // 회의·종료: 서버가 세션을 닫는다(5단계 회의 시작 시 cancelAllMissionSessions)
   }
   if (running) renderMissionList();

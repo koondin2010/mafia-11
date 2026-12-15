@@ -4,11 +4,11 @@
 //  밖으로 걸어 나가는 문은 없다: 산소 장비실의 에어록(airlocks)에서 산소통을 끼우면(미니게임) 해치로 나가고,
 //  바깥 해치 앞에서 짧은 작업을 해야 다시 들어온다(server/systems/air.js). 바깥 장소 6곳은 모래밭 위 작업장이다.
 //
-//   숙소 ─ 식당 ─ 의무실 ─ [산소 장비실] ═해치═▶ 펌프장   태양광 단지
-//    │             │                 (모래밭)
-//   발전실 ─ 정수 ─ [관제 센터]                      기상 레이더
-//    │                        ~~~~~~~~~~~~~~~~
-//   탐사차 차고              채굴장     추락선 잔해      발굴 현장
+//   숙소 ─ 식당 ─ 의무실 ─ [상부 산소 장비실] ═해치═▶ 태양광 단지   펌프장
+//    │             │                             (모래밭)        기상 레이더
+//   발전실 ─ 정수 ─ [관제 센터]                    추락선 잔해
+//    │              │
+//   탐사차 차고 ═══ 아래 통로 ═══ [하부 산소 장비실] ═해치═▶ 채굴장   발굴 현장
 //
 // 바깥: outdoorOutsideHull = true → hull 밖 바닥이 전부 바깥(공기 없음). sand = 넓은 모래밭(복도와 같은 HALL),
 // rocks = 모래밭의 바위·절벽(벽). 바깥 장소는 theme(themeDesert.js)의 outdoor: true.
@@ -30,7 +30,7 @@ export default {
 
   // 기지 건물 외곽(시계 방향). 밖은 모래밭
   hull: [
-    [3, 4], [26, 4], [27, 6], [45, 6], [46, 8], [63, 8], [65, 12], [73, 12], [73, 48], [38, 48], [38, 71], [3, 71],
+    [3, 4], [26, 4], [27, 6], [45, 6], [46, 8], [63, 8], [65, 10], [85, 10], [85, 74], [3, 74],
   ],
 
   rooms: [
@@ -101,7 +101,7 @@ export default {
       stations: { 'ds_hub_signal:0': [11, 2], 'ds_wreck_data:1': [5, 11] },
     },
     {
-      id: 'ds_garage', rect: { x: 14, y: 54, w: 20, h: 14 }, cut: 0, tint: '#B07A50',
+      id: 'ds_garage', rect: { x: 12, y: 55, w: 22, h: 15 }, cut: 0, tint: '#B07A50',
       deco: { floor: 'lanes', edge: 'hazard', wall: ['tools', 'lamp', 'rack', 'sign', 'tools', 'extinguisher'], items: [['spill', 9, 10], ['toolbox', 15, 3], ['tape', 3, 11, 5], ['tire', 17, 10], ['cone', 2, 4]] },
       props: [
         { kind: 'rover', x: 5, y: 3, w: 5, h: 4, solid: true },
@@ -112,19 +112,63 @@ export default {
     },
 
     {
-      id: 'ds_suit', rect: { x: 62, y: 17, w: 10, h: 10 }, cut: 0, tint: '#6FA8C9',
+      id: 'ds_suit', rect: { x: 74, y: 14, w: 10, h: 10 }, cut: 0, tint: '#6FA8C9',
       deco: { floor: 'grate', edge: 'hazard', wall: ['suits', 'gauge', 'lamp', 'suits', 'sign'], items: [['helmet', 1, 8], ['boots', 3, 8], ['hose', 5, 1], ['mat', 6, 3, 2, 3]] },
       props: [
         { kind: 'locker', x: 0, y: 1, w: 1, h: 3, solid: true },
         { kind: 'o2rack', x: 2, y: 0, w: 3, h: 1, solid: true },
       ],
-      stations: { 'ds_suit_charge:0': [2, 5] },
+      stations: { 'ds_suit_charge:0': [3, 6] },
+    },
+    {
+      id: 'ds_store', rect: { x: 40, y: 48, w: 16, h: 11 }, cut: 0, tint: '#B8915E',
+      deco: { floor: 'lanes', wall: ['rack', 'lamp', 'clipboard', 'rack', 'sign'], items: [['pallet', 2, 8, 2, 2], ['tape', 6, 9, 5], ['cone', 14, 8], ['cart', 9, 2]] },
+      props: [
+        { kind: 'crate', x: 1, y: 1, w: 2, h: 2, solid: true, color: 'orange' },
+        { kind: 'crate', x: 3, y: 1, w: 1, h: 1, solid: true, color: 'blue' },
+        { kind: 'crate', x: 12, y: 1, w: 3, h: 2, solid: true, color: 'green' },
+        { kind: 'barrel', x: 14, y: 5, w: 1, h: 1, solid: true },
+        { kind: 'watertank', x: 1, y: 5, w: 2, h: 2, solid: true },
+      ],
+      stations: { 'ds_store_lift:0': [8, 5] },
+    },
+    {
+      id: 'ds_lab', rect: { x: 74, y: 31, w: 10, h: 12 }, cut: 0, tint: '#C77B5A',
+      deco: { floor: 'tile', wall: ['screen', 'lamp', 'chart', 'shelf'], items: [['scale', 2, 9], ['bin', 8, 10], ['books', 1, 6]] },
+      props: [
+        { kind: 'console', x: 1, y: 1, w: 3, h: 1, solid: true },
+        { kind: 'orepile', x: 7, y: 1, w: 2, h: 2, solid: true },
+        { kind: 'table', x: 5, y: 6, w: 3, h: 2, solid: true },
+      ],
+      stations: { 'ds_lab_scan:0': [2, 4] },
+    },
+    // 하부 산소 장비실: 같은 장비를 다르게 — 산소통 선반은 남쪽 벽, 사물함은 북쪽, 가운데 긴 의자
+    {
+      id: 'ds_suit2', rect: { x: 74, y: 59, w: 10, h: 10 }, cut: 0, tint: '#7FB3C2',
+      deco: { floor: 'grate', edge: 'hazard', wall: ['sign', 'lamp', 'suits', 'gauge'], items: [['boots', 1, 1], ['helmet', 7, 8], ['hose', 1, 8], ['mat', 6, 3, 2, 3]] },
+      props: [
+        { kind: 'o2rack', x: 2, y: 9, w: 4, h: 1, solid: true },
+        { kind: 'locker', x: 3, y: 0, w: 3, h: 1, solid: true },
+        { kind: 'bench', x: 3, y: 6, w: 3, h: 1, solid: true },
+      ],
+      stations: { 'ds_suit2_valve:0': [2, 2] },
     },
 
     /* ── 바깥 ── */
     {
-      id: 'ds_pump', rect: { x: 78, y: 6, w: 12, h: 10 }, cut: 0, tint: '#7FA0B5',
-      deco: { floor: 'sandpad', wall: [], items: [['bucket', 2, 7], ['hose', 8, 7], ['stones', 9, 2, 2, 1]] },
+      id: 'ds_solar', rect: { x: 89, y: 4, w: 18, h: 12 }, cut: 0, tint: '#4F7FD1',
+      deco: { floor: 'sandpad', wall: [], items: [['cables', 2, 10, 4], ['crate', 15, 10]] },
+      props: [
+        { kind: 'solarpanel', x: 2, y: 2, w: 5, h: 2, solid: true },
+        { kind: 'solarpanel', x: 10, y: 2, w: 5, h: 2, solid: true },
+        { kind: 'solarpanel', x: 2, y: 7, w: 5, h: 2, solid: true },
+        { kind: 'solarpanel', x: 11, y: 7, w: 5, h: 2, solid: true },
+      ],
+      stations: { 'ds_solar_link:0': [8, 5], 'ds_solar_aim:0': [9, 10] },
+    },
+    {
+      id: 'ds_pump', rect: { x: 110, y: 5, w: 11, h: 10 }, cut: 0, tint: '#7FA0B5',
+      deco: { floor: 'sandpad', wall: [], items: [['bucket', 2, 7], ['hose', 8, 7], ['stones', 8, 1, 2, 1]] },
       props: [
         { kind: 'well', x: 4, y: 2, w: 3, h: 3, solid: true },
         { kind: 'pumpjack', x: 8, y: 4, w: 2, h: 2, solid: true },
@@ -132,56 +176,44 @@ export default {
       stations: { 'ds_pump_crank:0': [5, 6] },
     },
     {
-      id: 'ds_solar', rect: { x: 96, y: 4, w: 22, h: 16 }, cut: 0, tint: '#4F7FD1',
-      deco: { floor: 'sandpad', wall: [], items: [['cables', 3, 13, 6], ['cables', 13, 13, 6], ['crate', 19, 12]] },
+      id: 'ds_radar', rect: { x: 108, y: 24, w: 13, h: 12 }, cut: 0, tint: '#D1D1D1',
+      deco: { floor: 'sandpad', wall: [], items: [['cables', 5, 10, 3], ['stones', 10, 1, 2, 1]] },
       props: [
-        { kind: 'solarpanel', x: 2, y: 2, w: 5, h: 2, solid: true },
-        { kind: 'solarpanel', x: 9, y: 2, w: 5, h: 2, solid: true },
-        { kind: 'solarpanel', x: 16, y: 2, w: 4, h: 2, solid: true },
-        { kind: 'solarpanel', x: 2, y: 8, w: 5, h: 2, solid: true },
-        { kind: 'solarpanel', x: 13, y: 8, w: 5, h: 2, solid: true },
+        { kind: 'radar', x: 4, y: 2, w: 4, h: 4, solid: true },
+        { kind: 'console', x: 10, y: 3, w: 2, h: 1, solid: true },
       ],
-      stations: { 'ds_solar_link:0': [9, 6], 'ds_solar_aim:0': [10, 12] },
+      stations: { 'ds_radar_tune:0': [6, 8] },
+      sabotage: { ds_storm: [2, 9] }, // 모래폭풍 수리(방풍 셔터)
     },
     {
-      id: 'ds_radar', rect: { x: 104, y: 30, w: 15, h: 14 }, cut: 0, tint: '#D1D1D1',
-      deco: { floor: 'sandpad', wall: [], items: [['cables', 2, 11, 4], ['stones', 12, 12, 2, 1]] },
+      id: 'ds_wreck', rect: { x: 89, y: 30, w: 15, h: 11 }, cut: 0, tint: '#8A93A3',
+      deco: { floor: 'sandpad', wall: [], items: [['scrap', 2, 8, 2, 1], ['scrap', 12, 2, 2, 1], ['cables', 9, 9, 3]] },
       props: [
-        { kind: 'radar', x: 5, y: 2, w: 4, h: 4, solid: true },
-        { kind: 'console', x: 11, y: 3, w: 2, h: 1, solid: true },
+        { kind: 'wreck', x: 3, y: 2, w: 7, h: 4, solid: true },
+        { kind: 'wing', x: 11, y: 6, w: 3, h: 2, solid: true },
       ],
-      stations: { 'ds_radar_tune:0': [7, 8] },
-      sabotage: { ds_storm: [3, 9] }, // 모래폭풍 수리(방풍 셔터)
+      stations: { 'ds_wreck_data:0': [7, 8] },
     },
     {
-      id: 'ds_wreck', rect: { x: 80, y: 50, w: 18, h: 13 }, cut: 0, tint: '#8A93A3',
-      deco: { floor: 'sandpad', wall: [], items: [['scrap', 3, 9, 2, 1], ['scrap', 13, 3, 2, 1], ['cables', 7, 10, 3]] },
-      props: [
-        { kind: 'wreck', x: 4, y: 3, w: 7, h: 4, solid: true },
-        { kind: 'wing', x: 12, y: 7, w: 4, h: 2, solid: true },
-      ],
-      stations: { 'ds_wreck_data:0': [8, 9] },
-    },
-    {
-      id: 'ds_dig', rect: { x: 104, y: 56, w: 16, h: 15 }, cut: 0, tint: '#C97D4A',
+      id: 'ds_dig', rect: { x: 106, y: 50, w: 15, h: 13 }, cut: 0, tint: '#C97D4A',
       deco: { floor: 'sandpad', wall: [], items: [['rope', 2, 2, 6, 1], ['rope', 2, 2, 1, 8], ['basket', 12, 11], ['bones', 6, 11]] },
       props: [
         { kind: 'ruin', x: 4, y: 4, w: 2, h: 2, solid: true },
         { kind: 'ruin', x: 10, y: 4, w: 2, h: 2, solid: true },
         { kind: 'ruin', x: 7, y: 8, w: 2, h: 1, solid: true },
-        { kind: 'tent', x: 12, y: 1, w: 3, h: 2, solid: true },
+        { kind: 'tent', x: 11, y: 1, w: 3, h: 2, solid: true },
       ],
       stations: { 'ds_dig_brush:0': [7, 5], 'ds_dig_weigh:0': [4, 11] },
     },
     {
-      id: 'ds_mine', rect: { x: 48, y: 62, w: 16, h: 11 }, cut: 0, tint: '#B5534A',
-      deco: { floor: 'sandpad', wall: [], items: [['ore', 2, 8, 2, 1], ['ore', 12, 2, 2, 1], ['helmet', 6, 9]] },
+      id: 'ds_mine', rect: { x: 89, y: 56, w: 14, h: 11 }, cut: 0, tint: '#B5534A',
+      deco: { floor: 'sandpad', wall: [], items: [['ore', 2, 8, 2, 1], ['ore', 11, 4, 2, 1], ['helmet', 6, 9]] },
       props: [
         { kind: 'orepile', x: 2, y: 2, w: 3, h: 3, solid: true },
-        { kind: 'minecart', x: 10, y: 6, w: 2, h: 1, solid: true },
-        { kind: 'drill', x: 13, y: 7, w: 2, h: 2, solid: true },
+        { kind: 'minecart', x: 9, y: 6, w: 2, h: 1, solid: true },
+        { kind: 'drill', x: 11, y: 7, w: 2, h: 2, solid: true },
       ],
-      stations: { 'ds_ore_haul:0': [7, 3], 'ds_mine_route:0': [6, 8] },
+      stations: { 'ds_ore_haul:0': [7, 3], 'ds_mine_route:0': [5, 8] },
     },
   ],
 
@@ -194,25 +226,25 @@ export default {
     { id: 'dv_garage', room: 'ds_garage', at: [3, 2], links: ['dv_power', 'dv_water'] },
     // 바깥 모래 굴(땅굴)
     { id: 'dv_pump', room: 'ds_pump', at: [1, 1], links: ['dv_solar', 'dv_radar'] },
-    { id: 'dv_solar', room: 'ds_solar', at: [19, 6], links: ['dv_pump', 'dv_radar'] },
-    { id: 'dv_radar', room: 'ds_radar', at: [12, 10], links: ['dv_pump', 'dv_solar'] },
-    { id: 'dv_wreck', room: 'ds_wreck', at: [15, 11], links: ['dv_dig', 'dv_mine'] },
+    { id: 'dv_solar', room: 'ds_solar', at: [16, 5], links: ['dv_pump', 'dv_radar'] },
+    { id: 'dv_radar', room: 'ds_radar', at: [11, 10], links: ['dv_pump', 'dv_solar'] },
+    { id: 'dv_wreck', room: 'ds_wreck', at: [13, 9], links: ['dv_dig', 'dv_mine'] },
     { id: 'dv_dig', room: 'ds_dig', at: [13, 7], links: ['dv_wreck', 'dv_mine'] },
-    { id: 'dv_mine', room: 'ds_mine', at: [13, 2], links: ['dv_wreck', 'dv_dig'] },
+    { id: 'dv_mine', room: 'ds_mine', at: [12, 2], links: ['dv_wreck', 'dv_dig'] },
   ],
 
   doorRooms: ['ds_quarters', 'ds_med', 'ds_water'],
 
-  // 에어록: 산소 장비실 동쪽 벽의 해치 ↔ 바깥 모래밭
+  // 에어록: 상부·하부 산소 장비실 동쪽 벽의 해치 ↔ 바깥 모래밭 (들어올 땐 어느 해치든 된다)
   airlocks: [
-    { id: 'ds_lock', room: 'ds_suit', station: [8, 4], hatch: [9, 3, 3], outside: [75, 21], outHatch: [73, 20, 3] },
+    { id: 'ds_lock', room: 'ds_suit', station: [8, 4], hatch: [9, 3, 3], outside: [87, 18], outHatch: [85, 17, 3] },
+    { id: 'ds_lock2', room: 'ds_suit2', station: [8, 5], hatch: [9, 4, 3], outside: [87, 64], outHatch: [85, 63, 3] },
   ],
 
   // 바깥 모래밭의 바위·절벽(벽) — 시야를 끊고 길을 고르지 않게
   rocks: [
-    [78, 26, 4, 3], [88, 25, 4, 6], [96, 34, 4, 3], [84, 42, 5, 3], [100, 46, 3, 4], [110, 47, 6, 3],
-    [92, 40, 3, 3], [118, 22, 3, 6], [70, 56, 4, 3], [56, 52, 3, 3], [44, 52, 3, 2], [96, 66, 4, 4],
-    [88, 68, 4, 5], [67, 68, 4, 3], [76, 63, 3, 3], [94, 12, 2, 5], [84, 30, 2, 2],
+    [94, 19, 4, 3], [118, 17, 3, 4], [104, 40, 3, 4], [91, 46, 4, 3], [112, 42, 5, 3],
+    [99, 69, 4, 3], [112, 66, 4, 4], [101, 24, 2, 3],
   ],
 
   corridors: [
@@ -223,10 +255,15 @@ export default {
     { id: 'power-quarters', x: 10, y: 17, w: 3, h: 14 },
     { id: 'quarters-mess', x: 21, y: 10, w: 8, h: 3 },
     { id: 'mess-med', x: 42, y: 14, w: 7, h: 3 },
-    { id: 'power-garage', x: 15, y: 43, w: 3, h: 12 },
-    { id: 'med-suit', x: 59, y: 21, w: 3, h: 4 },
+    { id: 'power-garage', x: 15, y: 43, w: 3, h: 13 },
+    { id: 'med-suit', x: 59, y: 18, w: 16, h: 3 },
+    { id: 'hub-lower', x: 60, y: 45, w: 4, h: 20 },
+    { id: 'lower-hall', x: 33, y: 62, w: 42, h: 3 }, // 차고에서 하부 산소 장비실까지 쭉
+    { id: 'water-lower', x: 33, y: 44, w: 3, h: 19 },
+    { id: 'store-lower', x: 46, y: 58, w: 3, h: 5 },
+    { id: 'mid-store', x: 46, y: 40, w: 3, h: 8 },
+    { id: 'hub-lab', x: 70, y: 36, w: 5, h: 3 },
     // 바깥 모래밭(넓은 바닥)
-    { id: 'sand-east', x: 73, y: 2, w: 49, h: 74 },
-    { id: 'sand-south', x: 39, y: 49, w: 34, h: 27 },
+    { id: 'sand-east', x: 85, y: 2, w: 37, h: 74 },
   ],
 };

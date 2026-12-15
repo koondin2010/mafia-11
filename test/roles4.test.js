@@ -234,7 +234,7 @@ test('연인 승리: 시민-마피아 연인이 마지막 3명 안에 들면 즉
 
 /* ───────── 휘슬블로어 ───────── */
 
-test('휘슬블로어: 시체가 신고되면 투표 시작 때 마피아·범인이 아닌 한 명에게만 범인', () => {
+test('휘슬블로어: 시체가 신고되면 투표 시작 때 신고한 사람에게만 범인', () => {
   const { game, clock, list, inbox } = playing({ roles: ['mafia', 'whistleblower', 'citizen', 'citizen', 'citizen', 'mafia'] });
   const [m, w, r] = list;
   readyKill(clock, game);
@@ -248,10 +248,24 @@ test('휘슬블로어: 시체가 신고되면 투표 시작 때 마피아·범�
   const got = list.filter((p) => (inbox.get(p.id) ?? []).some((x) => x.t === S2C.WHISTLE));
   assert.equal(got.length, 1, '딱 한 명');
   const to = got[0];
-  assert.ok(to.alive && !game.getRoleOf(to).canSabotage, '마피아가 아닌 산 사람');
+  assert.equal(to.id, r.id, '신고한 사람');
   const msg = inbox.get(to.id).find((x) => x.t === S2C.WHISTLE);
   assert.equal(msg.killerId, m.id);
   assert.equal(msg.victimId, w.id);
+});
+
+test('휘슬블로어: 마피아가 신고해도 신고한 사람에게 간다', () => {
+  const { game, clock, list, inbox } = playing({ roles: ['mafia', 'whistleblower', 'citizen', 'citizen', 'citizen', 'mafia'] });
+  const [m, w] = list;
+  const m2 = list[5];
+  readyKill(clock, game);
+  put(m, 44.5, 28.5); put(w, 45.5, 28.5);
+  assert.equal(game.useAbility(m.id, { id: 'kill', targetId: w.id }).ok, true);
+  put(m2, 45.5, 29.5);
+  assert.equal(game.report(m2.id).ok, true);
+  clock.advance(game.settings.discussTime * 1000);
+  const got = list.filter((p) => (inbox.get(p.id) ?? []).some((x) => x.t === S2C.WHISTLE));
+  assert.deepEqual(got.map((p) => p.id), [m2.id]);
 });
 
 test('휘슬블로어: 긴급 회의·다른 직업 시체면 아무 일도 없다', () => {

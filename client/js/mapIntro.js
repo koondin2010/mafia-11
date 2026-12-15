@@ -2,7 +2,7 @@
 // 서버 ROLE_REVEAL = 카운트다운 + 직업 카드 + MAP_INTRO_MS 이고, PLAYING이 오면 main.js가 endMapIntro() → 0.7초 페이드아웃으로 게임이 드러난다.
 //   ship       : 워프 별줄기가 점으로 줄며 도착 → 우주선이 미끄러져 들어옴 → SPACE(철판 딸깍) → 음파 핑
 //   greenhouse : 돔 뼈대가 그려지고 씨앗이 떨어져 싹이 자람 → 봉오리가 차례로 켜짐 → TIMES가 자라남(음 하나씩) → 외계 새
-//   desert     : 해가 언덕 뒤에서 떠오르고 바람이 크게 한 번 → 큰 북 → MINDS가 모래에서 솟음(둔탁) → 햇빛 반짝
+//   desert     : 해가 언덕 뒤에서 떠오르고 바람이 크게 한 번 → 큰 북 → ALGAMOTO가 모래에서 솟아 내려앉음(둔탁) → 선인장이 자라고 수정에 빛이 지나감
 // reduced-motion이면 움직임 없이 마지막 장면 한 장(소리는 그대로), 저사양이면 입자 수를 줄이고 해상도 1배.
 import { $ } from './dom.js';
 import { drawMapScene } from './render/mapScenes.js';

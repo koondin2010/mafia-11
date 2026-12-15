@@ -251,6 +251,15 @@
   --ttl-minds-sand: #E7B877;
   --ttl-minds-sand-dark: #B9844A;
   --ttl-minds-sun: #F2A65A;
+  --ttl-alg-crystal-hi: #F2F7FF;
+  --ttl-alg-crystal: #B9D7EC;
+  --ttl-alg-crystal-lo: #7E9FC9;
+  --ttl-alg-crystal-deep: #5A6FA8;
+  --ttl-alg-cactus-hi: #8CC46A;
+  --ttl-alg-cactus: #4E8F45;
+  --ttl-alg-cactus-dark: #2E5E31;
+  --ttl-alg-spine: #F3E3B8;
+  --ttl-alg-bloom: #E9677A;
   /* 맵 장면(대기실 배경·맵 시작 연출) */
   --scene-ship-planet: #1B2431;
   --scene-ship-planet-line: #2C3A4E;

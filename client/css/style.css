@@ -353,8 +353,6 @@ kbd { font-family: inherit; font-size: 0.9em; font-weight: var(--fw-semi); color
 .mission-list.is-collapsed .mission-list-items { display: none; }
 .mission-list-items { list-style: none; margin: 0; padding: 0 var(--s3) var(--s2); display: flex; flex-direction: column; gap: 2px; }
 .mission-item { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; column-gap: var(--s2); align-items: baseline; line-height: 1.35; }
-.mission-item.mission-guide { grid-template-columns: minmax(0, 1fr); padding-bottom: var(--s1); }
-.mission-item.mission-guide .mi-name { color: var(--accent-hover); white-space: normal; }
 .mission-item .mi-mark { width: 7px; height: 7px; border: 1.5px solid var(--accent); border-radius: 50%; align-self: center; }
 .mission-item .mi-name { color: var(--text-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mission-item .mi-room { color: var(--text-3); white-space: nowrap; }
@@ -374,6 +372,7 @@ kbd { font-family: inherit; font-size: 0.9em; font-weight: var(--fw-semi); color
 .mission-close { position: absolute; top: var(--s2); right: var(--s2); width: 44px; height: 44px; }
 .mission-body { min-width: 0; display: grid; place-items: center; padding-top: calc(44px + var(--s1)); }
 .mission-panel.is-success { border-color: var(--ok-line); }
+.mission-status.is-locked { color: var(--alarm); }
 .mission-panel.is-success .mission-body { opacity: 0.55; pointer-events: none; transition: opacity var(--t-fast); }
 /* 가로로 눕힌 폰처럼 낮은 화면: 여백을 줄이고 미니게임을 한 화면에 (옆으로 밀어야 보이는 일이 없게) */
 @media (max-height: 460px) {
@@ -1145,10 +1144,15 @@ html.rotated .loading { position: absolute; }
 }
 
 /* ── 체험 모드 (작고 눈에 덜 띄게) ── */
-.practice-link { align-self: flex-end; margin-top: calc(var(--s2) * -1); display: flex; align-items: center; gap: var(--s2); }
-.practice-maps { display: flex; gap: var(--s1); }
-.practice-maps .link-btn { text-decoration: none; padding: 2px var(--s1); border-radius: var(--radius-sm); border: 1px solid transparent; }
-.practice-maps .link-btn[aria-pressed="true"] { color: var(--text-2); border-color: var(--line); }
+.practice-link { position: relative; align-self: flex-end; margin-top: calc(var(--s2) * -1); display: flex; align-items: center; gap: var(--s2); }
+.practice-list { position: absolute; top: calc(100% + var(--s1)); right: 0; z-index: 5; display: flex; flex-direction: column; gap: 2px; min-width: 220px; max-height: min(320px, 60vh); overflow: hidden auto; padding: var(--s1); border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--bg-1); box-shadow: var(--float-shadow); animation: practice-drop var(--t-fast) ease-out; }
+.practice-map { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); min-height: 44px; padding: 0 var(--s2); border: 1px solid transparent; border-radius: var(--radius-sm); background: transparent; color: var(--text-2); font: inherit; font-size: var(--fs-14); cursor: pointer; text-align: left; }
+.practice-map:hover, .practice-map:focus-visible { background: var(--sheen), var(--bg-2); border-color: var(--line); color: var(--text-1); }
+.practice-map[aria-current="true"] { border-color: var(--line-strong); }
+.practice-map-logo { height: 20px; width: 80px; flex: none; }
+.practice-map-name { font-size: var(--fs-12); color: var(--text-3); white-space: nowrap; }
+@keyframes practice-drop { from { opacity: 0; transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) { .practice-list { animation: none; } }
 .practice-bar { display: flex; flex-direction: column; gap: var(--s1); pointer-events: auto; font-size: var(--fs-12); }
 .practice-row { display: flex; align-items: center; gap: var(--s1); opacity: 0.72; transition: opacity var(--t-fast); }
 .practice-bar:hover .practice-row, .practice-bar:focus-within .practice-row { opacity: 1; }

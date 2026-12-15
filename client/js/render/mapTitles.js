@@ -2,13 +2,13 @@
 //   SPACE (우주선)    : 넓은 각진 강철 글자 · 스텐실 이음새 · 청록 테두리선 · 글자를 감싸고 도는 궤도 고리(뒤 반은 글자 뒤, 앞 반은 앞)
 //                       + 위성 점 · 좌우 항법등(빨강/초록) · 왼쪽 속도선
 //   TIMES (외계 온실) : 굵은 줄기로 그린 둥근 글자 · 잎맥 · 끝에서 돋은 잎 · I 머리의 꽃 · 이슬 · 떠도는 포자
-//   MINDS (사막 기지) : 무거운 슬래브 세리프 사암 글자 · 지층 줄 · 금 · 발치에 쌓인 모래 둔덕
+//   ALGAMOTO (사막 기지) : 슬래브 세리프 사암 글자 · 옅은 지층 · O 속 수정 결정 · 왼쪽 모래에서 솟은 수정 기둥 · 오른쪽 선인장 · 발치 풀과 모래 둔덕
 // 단위: 글자 높이 10. drawMapTitle(g, mapId, cx, cy, capH, { reveal(i) → 0..1, t(초) }) — (cx, cy) = 글자 묶음 가운데.
-// 등장 방식도 맵마다 다르다: SPACE = 오른쪽에서 미끄러져 들어옴 · TIMES = 아래에서 자라남 · MINDS = 모래 속에서 솟아오름.
+// 등장 방식도 맵마다 다르다: SPACE = 오른쪽에서 미끄러져 들어옴 · TIMES = 아래에서 자라남 · ALGAMOTO = 모래 속에서 솟아올라 살짝 내려앉고, 끝나면 수정에 빛이 한 번 지나감.
 // 색은 전부 토큰(--ttl-*, --logo-outline).
 import { colors } from './palette.js';
 
-const TEXT = { ship: 'SPACE', greenhouse: 'TIMES', desert: 'MINDS' };
+const TEXT = { ship: 'SPACE', greenhouse: 'TIMES', desert: 'ALGAMOTO' };
 export const mapTitleText = (id) => TEXT[id] ?? TEXT.ship;
 const kindOf = (id) => (TEXT[id] ? id : 'ship');
 
@@ -20,13 +20,15 @@ const SPACE_G = {
   C: { w: 9, outer: [[1.2, 0], [9, 0], [9, 2.4], [2.6, 2.4], [2.6, 7.6], [9, 7.6], [9, 10], [1.2, 10], [0, 8.8], [0, 1.2]] },
   E: { w: 9, outer: [[0, 0], [9, 0], [9, 2.4], [2.6, 2.4], [2.6, 3.8], [7.4, 3.8], [7.4, 6.2], [2.6, 6.2], [2.6, 7.6], [9, 7.6], [9, 10], [0, 10]] },
 };
-const MINDS_G = {
+const O_HOLE = [[3.3, 2.2], [5.7, 2.2], [6.7, 3.2], [6.7, 6.8], [5.7, 7.8], [3.3, 7.8], [2.3, 6.8], [2.3, 3.2]];
+const ALG_G = {
+  A: { w: 9.4, outer: [[3.2, 0], [6.2, 0], [8.8, 8.4], [9.4, 8.6], [9.4, 10], [6, 10], [6, 8.6], [6.5, 8.4], [6.1, 7.1], [3.3, 7.1], [2.9, 8.4], [3.4, 8.6], [3.4, 10], [0, 10], [0, 8.6], [0.6, 8.4]],
+    holes: [[[4.7, 2.5], [5.6, 5.3], [3.8, 5.3]]] },
+  L: { w: 7.6, outer: [[0, 0], [4, 0], [4, 1.6], [3.1, 1.8], [3.1, 7.9], [5.9, 7.9], [6.1, 6.6], [7.6, 6.6], [7.6, 10], [0, 10], [0, 8.4], [0.8, 8.2], [0.8, 1.8], [0, 1.6]] },
+  G: { w: 9, outer: [[2.2, 0], [7.2, 0], [8.6, 1.2], [8.6, 3.4], [6.6, 3.4], [6.2, 2.2], [3.2, 2.2], [2.4, 3], [2.4, 7], [3.2, 7.8], [6, 7.8], [6.4, 7.2], [6.4, 6.2], [4.8, 6.2], [4.8, 4.6], [9, 4.6], [9, 8.6], [7.6, 10], [2.2, 10], [0, 7.8], [0, 2.2]] },
   M: { w: 9.2, outer: [[0, 0], [3, 0], [4.6, 3.6], [6.2, 0], [9.2, 0], [9.2, 1.4], [8.4, 1.6], [8.4, 8.4], [9.2, 8.6], [9.2, 10], [5.8, 10], [5.8, 8.6], [6.4, 8.4], [6.4, 4.8], [5.2, 7.4], [4, 7.4], [2.8, 4.8], [2.8, 8.4], [3.4, 8.6], [3.4, 10], [0, 10], [0, 8.6], [0.8, 8.4], [0.8, 1.6], [0, 1.4]] },
-  I: { w: 5, outer: [[0, 0], [5, 0], [5, 1.6], [3.7, 1.8], [3.7, 8.2], [5, 8.4], [5, 10], [0, 10], [0, 8.4], [1.3, 8.2], [1.3, 1.8], [0, 1.6]] },
-  N: { w: 9, outer: [[0, 0], [3, 0], [6.4, 5.6], [6.4, 1.8], [5.6, 1.6], [5.6, 0], [9, 0], [9, 1.6], [8.4, 1.8], [8.4, 10], [6.4, 10], [2.6, 4], [2.6, 8.2], [3.4, 8.4], [3.4, 10], [0, 10], [0, 8.4], [0.6, 8.2], [0.6, 1.8], [0, 1.6]] },
-  D: { w: 9.2, outer: [[0, 0], [6, 0], [8.6, 1.6], [9.2, 5], [8.6, 8.4], [6, 10], [0, 10], [0, 8.4], [0.8, 8.2], [0.8, 1.8], [0, 1.6]],
-    holes: [[[3, 2.2], [5.4, 2.2], [6.6, 3.4], [6.8, 5], [6.6, 6.6], [5.4, 7.8], [3, 7.8]]] },
-  S: { w: 8.6, outer: [[1.6, 0], [8.4, 0], [8.4, 3], [6.8, 3], [6.6, 2.1], [3, 2.1], [2.6, 2.6], [3, 3.2], [7.4, 4.2], [8.6, 5.4], [8.6, 8.4], [7, 10], [0.2, 10], [0.2, 7], [1.8, 7], [2, 7.9], [5.8, 7.9], [6.2, 7.3], [5.8, 6.8], [1.4, 5.8], [0.2, 4.6], [0.2, 1.4]] },
+  O: { w: 9, outer: [[2.4, 0], [6.6, 0], [9, 2.4], [9, 7.6], [6.6, 10], [2.4, 10], [0, 7.6], [0, 2.4]], holes: [O_HOLE], gem: O_HOLE },
+  T: { w: 8.6, outer: [[0, 0], [8.6, 0], [8.6, 3], [7.2, 3], [6.9, 1.9], [5.4, 1.9], [5.4, 8.2], [6.4, 8.4], [6.4, 10], [2.2, 10], [2.2, 8.4], [3.2, 8.2], [3.2, 1.9], [1.7, 1.9], [1.4, 3], [0, 3]] },
 };
 // TIMES: 줄기 중심선(굵은 둥근 선으로 그림) + 잎 자리 [x, y, 각도, 크기] · dew 이슬 · bloom 꽃(I 머리)
 const TIMES_G = {
@@ -43,9 +45,9 @@ const TIMES_G = {
 };
 const TIMES_STROKE = 2.3;
 
-const GAP = { ship: 1.3, greenhouse: 0.7, desert: 0.9 };
+const GAP = { ship: 1.3, greenhouse: 0.7, desert: 0.8 };
 const DEPTH = { ship: { x: 0.55, y: 1.0 }, greenhouse: { x: 0.35, y: 0.9 }, desert: { x: 0.5, y: 1.35 } };
-const GLYPHS = { ship: SPACE_G, greenhouse: TIMES_G, desert: MINDS_G };
+const GLYPHS = { ship: SPACE_G, greenhouse: TIMES_G, desert: ALG_G };
 
 const LAYOUTS = {};
 function layoutOf(kind) {
@@ -57,7 +59,7 @@ function layoutOf(kind) {
   // 장식까지 포함한 상자(단위) — 글자 묶음 가운데 기준으로 그릴 때 크기 계산용
   const box = kind === 'ship' ? { x0: -5, y0: -1.2, x1: W + 3.2, y1: 12 }
     : kind === 'greenhouse' ? { x0: -1.2, y0: -2.8, x1: W + 1.2, y1: 12 }
-      : { x0: -1.4, y0: -0.9, x1: W + 1.4, y1: 12.6 };
+      : { x0: -4.6, y0: -1.6, x1: W + 4.4, y1: 12.6 };
   return (LAYOUTS[kind] = { items, W, box });
 }
 /** 장식 포함 상자 크기(글자 높이 1 기준 배수) — 캔버스 크기 잡기용 */
@@ -238,79 +240,162 @@ function drawSoul(g, ox, oy, k, C, reveal, t) {
   g.globalAlpha = 1;
 }
 
-/* ───── MINDS ───── */
-function drawMinds(g, ox, oy, k, C, reveal, t) {
+/* ───── ALGAMOTO ───── */
+/** 수정 결정 하나(육각 기둥 + 뾰족한 머리): 밑 (x, y), 높이 h, 폭 w, 기울기 lean — 면마다 명암 */
+function crystal(g, x, y, h, w, lean, C, k, a = 1) {
+  if (h <= 0) return;
+  const tip = [x + lean * h, y - h], sh = h * 0.72;
+  const L = [x - w / 2 + lean * sh * 0.2, y - sh], R = [x + w / 2 + lean * sh * 0.2, y - sh], M = [x + w * 0.08 + lean * sh * 0.2, y - sh * 1.02];
+  g.globalAlpha = a;
+  g.beginPath(); g.moveTo(x - w / 2, y); g.lineTo(...L); g.lineTo(...tip); g.lineTo(...R); g.lineTo(x + w / 2, y); g.closePath();
+  g.strokeStyle = C.logoOutline; g.lineWidth = Math.max(1.5, 0.45 * k); g.stroke();
+  g.beginPath(); g.moveTo(x - w / 2, y); g.lineTo(...L); g.lineTo(...tip); g.lineTo(...M); g.lineTo(x + w * 0.08, y); g.closePath();
+  g.fillStyle = C.ttlAlgCrystal; g.fill();
+  g.beginPath(); g.moveTo(x + w * 0.08, y); g.lineTo(...M); g.lineTo(...tip); g.lineTo(...R); g.lineTo(x + w / 2, y); g.closePath();
+  g.fillStyle = C.ttlAlgCrystalLo; g.fill();
+  g.beginPath(); g.moveTo(...L); g.lineTo(...tip); g.lineTo(...M); g.closePath();
+  g.fillStyle = C.ttlAlgCrystalHi; g.fill();
+  g.strokeStyle = C.ttlAlgCrystalHi; g.lineWidth = Math.max(1, 0.12 * k); g.globalAlpha = a * 0.8;
+  g.beginPath(); g.moveTo(x - w * 0.22, y - h * 0.1); g.lineTo(x - w * 0.22 + lean * sh * 0.2, y - sh * 0.9); g.stroke();
+  g.globalAlpha = 1;
+}
+/** 사와로 선인장: 밑 (x, y), 높이 h(단위) — 둥근 줄기 + 위로 굽은 팔 두 개 + 가시 점 + 꼭대기 꽃 */
+function cactus(g, x, y, h, C, k, grow, t) {
+  if (grow <= 0) return;
+  const H = h * grow, wv = Math.sin(t * 0.8) * 0.04; // 아주 살짝 흔들림
+  g.save(); g.translate(x, y); g.rotate(wv * grow); g.lineCap = 'round';
+  const trunk = (p) => { p.moveTo(0, 0); p.lineTo(0, -H * k); };
+  const armL = (p) => { p.moveTo(0, -H * 0.42 * k); p.lineTo(-1.5 * k, -H * 0.42 * k); p.quadraticCurveTo(-2.1 * k, -H * 0.42 * k, -2.1 * k, -H * 0.55 * k); p.lineTo(-2.1 * k, -H * 0.74 * k); };
+  const armR = (p) => { p.moveTo(0, -H * 0.56 * k); p.lineTo(1.4 * k, -H * 0.56 * k); p.quadraticCurveTo(2 * k, -H * 0.56 * k, 2 * k, -H * 0.68 * k); p.lineTo(2 * k, -H * 0.86 * k); };
+  const parts = grow > 0.55 ? [trunk, armL, armR] : [trunk];
+  for (const [w, c] of [[2.3, C.logoOutline], [1.7, C.ttlAlgCactusDark], [1.25, C.ttlAlgCactus]]) {
+    g.strokeStyle = c; g.lineWidth = w * k;
+    for (const f of parts) { g.beginPath(); f(g); g.stroke(); }
+  }
+  g.strokeStyle = C.ttlAlgCactusHi; g.lineWidth = 0.3 * k; // 세로 골(밝은 줄)
+  g.beginPath(); g.moveTo(-0.25 * k, -0.3 * k); g.lineTo(-0.25 * k, -(H - 0.4) * k); g.stroke();
+  g.fillStyle = C.ttlAlgSpine;
+  for (let yy = 0.8; yy < H - 0.4; yy += 1.1) for (const sx of [-0.55, 0.5]) g.fillRect((sx - 0.07) * k, -(yy + (sx > 0 ? 0.5 : 0)) * k, 0.14 * k, 0.14 * k);
+  if (grow >= 1) { // 꼭대기 꽃
+    g.fillStyle = C.ttlAlgBloom;
+    for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2; g.beginPath(); g.arc(Math.cos(a) * 0.32 * k, -H * k - 0.25 * k + Math.sin(a) * 0.32 * k, 0.26 * k, 0, Math.PI * 2); g.fill(); }
+  }
+  g.restore();
+}
+/** 풀 한 포기(가는 잎 몇 장) */
+function tuft(g, x, y, h, C, k, a, t) {
+  if (a <= 0) return;
+  g.globalAlpha = a; g.lineCap = 'round';
+  for (const [dx, lean, hh] of [[-0.35, -0.5, 0.75], [0, 0.1, 1], [0.32, 0.55, 0.8], [0.12, -0.15, 0.6]]) {
+    const sway = Math.sin(t * 1.3 + x * 0.01 + dx * 3) * 0.12;
+    g.strokeStyle = C.logoOutline; g.lineWidth = Math.max(1.5, 0.42 * k);
+    const path = () => { g.beginPath(); g.moveTo(x + dx * k, y); g.quadraticCurveTo(x + (dx + (lean + sway) * 0.3) * k, y - h * hh * 0.6 * k, x + (dx + lean + sway) * k, y - h * hh * k); };
+    path(); g.stroke();
+    g.strokeStyle = hh > 0.9 ? C.ttlAlgCactusHi : C.ttlAlgCactus; g.lineWidth = Math.max(1, 0.2 * k); path(); g.stroke();
+  }
+  g.globalAlpha = 1;
+}
+function drawAlgamoto(g, ox, oy, k, C, reveal, t) {
   const { items, W } = layoutOf('desert');
   const dp = DEPTH.desert, dx = dp.x * k, dy = dp.y * k;
   const all = clamp01(Math.min(...items.map((a) => reveal(a.i))));
+  const last = items.length - 1;
+  const after = clamp01((reveal(last) - 1) * 2.2); // 마지막 글자가 다 선 뒤 0 → 1 (선인장·수정 기둥·빛)
   const base = oy + 10 * k + dy; // 모래 바닥선
+  // 왼쪽 수정 기둥 무리(글자 뒤)
+  const cg = clamp01(reveal(0) * 1.2) * 0.35 + after * 0.65;
+  crystal(g, ox - 3.8 * k, base + 0.5 * k, 4.6 * cg * k, 1.5 * k, -0.32, C, k);
+  crystal(g, ox - 2.2 * k, base + 0.4 * k, 8.4 * cg * k, 2 * k, 0.06, C, k);
+  crystal(g, ox - 0.8 * k, base + 0.6 * k, 3.4 * cg * k, 1.1 * k, 0.38, C, k);
   for (const a of items) {
     const p = clamp01(reveal(a.i)); if (p <= 0) continue;
-    const e = ease(p);
+    // 솟아오름: 아래에서 위로 + 살짝 넘쳤다가 내려앉음(ease-out back)
+    const e = p < 1 ? 1 + 2.2 * (p - 1) ** 3 + 1.2 * (p - 1) ** 2 : 1;
     const lx = ox + a.x * k, ly = oy + (1 - e) * 11 * k;
     g.save();
     g.beginPath(); g.rect(lx - 3 * k, oy - 4 * k, (a.g.w + 6) * k, base - oy + 4 * k + 0.6 * k); g.clip(); // 모래 아래는 안 보임
     extrudePoly(g, a.g, lx, ly, k, dx, dy, C.ttlMindsSide, C.ttlMindsSideDark, C.logoOutline);
     const grad = g.createLinearGradient(0, ly, 0, ly + 10 * k);
-    grad.addColorStop(0, C.ttlMindsHi); grad.addColorStop(0.5, C.ttlMinds); grad.addColorStop(1, C.ttlMindsLo);
+    grad.addColorStop(0, C.ttlMindsHi); grad.addColorStop(0.45, C.ttlMinds); grad.addColorStop(1, C.ttlMindsLo);
     polyPath(g, a.g, lx, ly, k); g.fillStyle = grad; g.fill('evenodd');
     g.save(); polyPath(g, a.g, lx, ly, k); g.clip('evenodd');
-    // 지층 줄(살짝 물결) — 글자마다 높이가 조금씩 다름
-    g.strokeStyle = C.ttlMindsStrata; g.lineWidth = Math.max(1, 0.28 * k);
-    for (let yy = 1.4 + (a.i % 2) * 0.5; yy < 10; yy += 1.7) {
+    // 옅은 지층 두 줄(깔끔하게)
+    g.strokeStyle = C.ttlMindsStrata; g.lineWidth = Math.max(1, 0.22 * k);
+    for (const yy of [4.1 + (a.i % 2) * 0.4, 7.2 - (a.i % 3) * 0.3]) {
       g.beginPath();
-      for (let x = -0.5; x <= a.g.w + 0.5; x += 0.5) g.lineTo(lx + x * k, ly + (yy + Math.sin(x * 1.3 + a.i * 2 + yy) * 0.18) * k);
+      for (let x = -0.5; x <= a.g.w + 0.5; x += 0.5) g.lineTo(lx + x * k, ly + (yy + Math.sin(x * 1.1 + a.i * 2) * 0.12) * k);
       g.stroke();
     }
-    // 금(지그재그) 두 줄
-    seed = 7 + a.i * 31;
-    g.strokeStyle = C.ttlMindsCrack; g.lineWidth = Math.max(1, 0.2 * k);
-    for (let c = 0; c < 2; c++) {
-      let x = 0.6 + rnd() * (a.g.w - 1.2), y = rnd() * 3;
-      g.beginPath(); g.moveTo(lx + x * k, ly + y * k);
-      for (let s = 0; s < 4; s++) { x += (rnd() - 0.5) * 1.4; y += 0.6 + rnd() * 1.1; g.lineTo(lx + x * k, ly + y * k); }
-      g.stroke();
+    // 윗모서리 햇빛
+    g.fillStyle = C.logoShine; g.globalAlpha = 0.6; g.fillRect(lx - k, ly, (a.g.w + 2) * k, 0.34 * k); g.globalAlpha = 1;
+    g.restore();
+    // O 속 수정 결정(면 4개 + 반짝 선)
+    if (a.g.gem) {
+      const gm = a.g.gem, P = (q) => [lx + q[0] * k, ly + q[1] * k];
+      const c = P([4.5, 5]);
+      const faces = [[gm[0], gm[1], gm[2], gm[3]], [gm[3], gm[4], gm[5], gm[6]], [gm[6], gm[7], gm[0]], [gm[2], gm[3], gm[4]]];
+      const fills = [C.ttlAlgCrystalHi, C.ttlAlgCrystalLo, C.ttlAlgCrystal, C.ttlAlgCrystalDeep];
+      faces.forEach((f, i) => { g.beginPath(); g.moveTo(...c); for (const q of f) g.lineTo(...P(q)); g.closePath(); g.fillStyle = fills[i]; g.fill(); });
+      g.strokeStyle = C.ttlAlgCrystalHi; g.lineWidth = Math.max(1, 0.14 * k); g.globalAlpha = 0.7;
+      for (const q of [gm[0], gm[2], gm[4], gm[6]]) { g.beginPath(); g.moveTo(...c); g.lineTo(...P(q)); g.stroke(); }
+      g.globalAlpha = 1;
+      g.strokeStyle = C.logoOutline; g.lineWidth = Math.max(1, 0.3 * k);
+      g.beginPath(); trace(g, gm, lx, ly, k); g.stroke();
     }
-    // 윗모서리 햇빛(밝은 선) — 위에서 비추는 사막 해
-    g.fillStyle = C.logoShine; g.globalAlpha = 0.55; g.fillRect(lx - k, ly, (a.g.w + 2) * k, 0.38 * k); g.globalAlpha = 1;
+    // 빛 한 줄기: 다 선 뒤 4.5초마다 왼쪽에서 오른쪽으로 비스듬히 지나감(깜빡임 아님)
+    if (after >= 1) {
+      const sweep = ((t % 4.5) / 1.4) * (W + 8) - 4; // 단위 x
+      const rel = sweep - a.x;
+      if (rel > -3 && rel < a.g.w + 3) {
+        g.save(); polyPath(g, a.g, lx, ly, k); g.clip('evenodd');
+        const sx = lx + rel * k;
+        const gr = g.createLinearGradient(sx - 1.6 * k, 0, sx + 1.6 * k, 0);
+        gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(0.5, C.ttlAlgCrystalHi); gr.addColorStop(1, 'rgba(0,0,0,0)');
+        g.globalAlpha = 0.32; g.fillStyle = gr;
+        g.beginPath(); g.moveTo(sx - 1.2 * k, ly - k); g.lineTo(sx + 2.2 * k, ly - k); g.lineTo(sx + 0.6 * k, ly + 11 * k); g.lineTo(sx - 2.8 * k, ly + 11 * k); g.fill();
+        g.restore();
+      }
+    }
     g.restore();
-    g.restore();
-    // 솟아오르는 동안 글자 어깨에서 흘러내리는 모래
+    // 솟아오르는 동안 글자 어깨에서 흘러내리는 모래(가늘게)
     if (p > 0 && p < 1) {
       seed = 3 + a.i * 13;
       g.fillStyle = C.ttlMindsSand;
-      for (let s = 0; s < 10; s++) {
+      for (let s2 = 0; s2 < 8; s2++) {
         const sx = lx + rnd() * a.g.w * k, fall = ((t * 3 + rnd()) % 1) * (base - ly);
-        g.globalAlpha = (1 - e) * 0.9; g.fillRect(sx, ly + fall, 0.28 * k, 0.28 * k);
+        g.globalAlpha = (1 - p) * 0.8; g.fillRect(sx, ly + fall, 0.22 * k, 0.22 * k);
       }
       g.globalAlpha = 1;
     }
   }
-  // 발치에 쌓인 모래 둔덕(글자마다 하나씩 이어짐)
+  // 오른쪽 끝 선인장(글자가 다 선 뒤 자라남)
+  cactus(g, ox + (W + 2.3) * k, base + 0.5 * k, 9, C, k, ease(after), t);
+  // 발치에 쌓인 모래 둔덕
   g.globalAlpha = all > 0 ? Math.max(0.6, all) : clamp01(reveal(0)) * 0.6;
-  g.beginPath(); g.moveTo(ox - 1.4 * k, base + 0.8 * k);
+  g.beginPath(); g.moveTo(ox - 4.6 * k, base + 0.8 * k);
   for (const a of items) {
-    const x0 = ox + (a.x - 0.4) * k, x1 = ox + (a.x + a.g.w + 0.4) * k, h = (0.9 + (a.i % 3) * 0.25) * k;
+    const x0 = ox + (a.x - 0.4) * k, x1 = ox + (a.x + a.g.w + 0.4) * k, h = (0.8 + (a.i % 3) * 0.2) * k;
     g.quadraticCurveTo(x0 + (x1 - x0) * 0.3, base - h, x0 + (x1 - x0) * 0.6, base - h * 0.4);
     g.quadraticCurveTo(x1, base + 0.2 * k, x1, base + 0.4 * k);
   }
-  g.lineTo(ox + (W + 1.4) * k, base + 0.8 * k); g.lineTo(ox + (W + 1.4) * k, base + 1.6 * k); g.lineTo(ox - 1.4 * k, base + 1.6 * k); g.closePath();
-  g.strokeStyle = C.logoOutline; g.lineWidth = Math.max(2, 0.6 * k); g.stroke();
+  g.lineTo(ox + (W + 4.4) * k, base + 0.8 * k); g.lineTo(ox + (W + 4.4) * k, base + 1.6 * k); g.lineTo(ox - 4.6 * k, base + 1.6 * k); g.closePath();
+  g.strokeStyle = C.logoOutline; g.lineWidth = Math.max(2, 0.55 * k); g.stroke();
   g.fillStyle = C.ttlMindsSand; g.fill();
-  // 잔물결
-  g.strokeStyle = C.ttlMindsSandDark; g.lineWidth = Math.max(1, 0.18 * k);
-  for (let r = 0; r < 2; r++) {
-    g.beginPath();
-    for (let x = -1; x <= W + 1; x += 0.5) g.lineTo(ox + x * k, base + (0.75 + r * 0.45 + Math.sin(x * 1.6 + r + t * 0.4) * 0.1) * k);
-    g.stroke();
-  }
-  // 바람에 날리는 모래 알갱이(오른쪽으로)
+  g.strokeStyle = C.ttlMindsSandDark; g.lineWidth = Math.max(1, 0.16 * k);
+  g.beginPath();
+  for (let x = -4; x <= W + 4; x += 0.5) g.lineTo(ox + x * k, base + (1.05 + Math.sin(x * 1.4 + t * 0.4) * 0.09) * k);
+  g.stroke();
+  g.globalAlpha = 1;
+  // 풀 포기: 글자 사이 몇 군데
+  const ga = clamp01(after * 1.5);
+  for (const [i, off] of [[0, -1.0], [2, 9.4], [4, -0.8], [6, 9.0]]) { const a = items[i]; if (a) tuft(g, ox + (a.x + off) * k, base + 0.4 * k, 1.6, C, k, ga, t); }
+  // 바람에 날리는 모래 알갱이(적게)
   seed = 99;
   g.fillStyle = C.ttlMindsSand;
-  for (let i = 0; i < 12; i++) {
-    const y = oy + (3 + rnd() * 8) * k, sp = 0.6 + rnd();
-    const x = ox + (((t * sp * 4 + rnd() * 20) % (W + 4)) - 2) * k;
-    g.globalAlpha = all * 0.7; g.fillRect(x, y, 0.5 * k, 0.16 * k);
+  for (let i = 0; i < 8; i++) {
+    const y = oy + (4 + rnd() * 7) * k, sp = 0.6 + rnd();
+    const x = ox + (((t * sp * 4 + rnd() * 20) % (W + 8)) - 4) * k;
+    g.globalAlpha = all * 0.55; g.fillRect(x, y, 0.45 * k, 0.14 * k);
   }
   g.globalAlpha = 1;
 }
@@ -331,12 +416,12 @@ export function drawMapTitle(g, mapId, cx, cy, capH, opts = {}) {
   g.lineJoin = 'round';
   if (kind === 'ship') drawSpace(g, ox, oy, k, C, reveal, t);
   else if (kind === 'greenhouse') drawSoul(g, ox, oy, k, C, reveal, t);
-  else drawMinds(g, ox, oy, k, C, reveal, t);
+  else drawAlgamoto(g, ox, oy, k, C, reveal, t);
   g.restore();
 }
 
 /** 글자 i가 등장하기 시작하는 시각(ms) — 맵마다 리듬이 다르다 */
-export function titleLetterDelay(mapId, i) { const kind = kindOf(mapId); return kind === 'ship' ? i * 90 : kind === 'greenhouse' ? i * 170 : i * 120; }
+export function titleLetterDelay(mapId, i) { const kind = kindOf(mapId); return kind === 'ship' ? i * 90 : kind === 'greenhouse' ? i * 170 : i * 95; }
 export const TITLE_LETTER_DUR = { ship: 420, greenhouse: 700, desert: 560 };
 export const titleLetterCount = (mapId) => mapTitleText(mapId).length;
 

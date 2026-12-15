@@ -63,7 +63,7 @@ export const S2C = Object.freeze({
   VENT_STATE: 'ventState', // { ventId|null, links:[{id,x,y}] } — 본인에게만
   VENT_DENIED: 'ventDenied', // { action, reason }
   SABOTAGE_DENIED: 'sabotageDenied', // { kind, reason, remainingMs? } — 요청자에게만
-  WHISTLE: 'whistle', // { killerId, victimId } — 휘슬블로어: 투표 시작 때 고른 한 명에게만
+  WHISTLE: 'whistle', // { killerId, victimId } — 휘슬블로어: 투표 시작 때 신고한 사람에게만
   ACCOUNT_RESULT: 'accountResult', // { won, xpGained, levelBefore, level, levelXp, levelNeed, ..., newAchievements[{id,name,desc}] } — 로그인한 본인에게만(GAME_OVER)
   ABILITY_RESULT: 'abilityResult', // 직업 능력이 본인에게만 보내는 결과 (예: 조사 → { ability, targetId, team })
   ERROR: 'error',
@@ -263,7 +263,7 @@ export const crisesOfMap = (mapId) => Object.keys(SABOTAGE.CRISES).filter((k) =>
 
 /**
  * 바깥 공기(사막 기지): 기지(선체) 밖으로는 걸어 나갈 수 없다. 산소 장비실 에어록에서 산소통을 끼우면(EXIT 미니게임)
- * 해치를 지나 바깥으로 나가고, 산소통은 TANK_MS 동안 버틴다(바깥에서 다시 차지 않는다). 나온 해치 앞에서 ENTER 작업을 하면 기지로 돌아온다.
+ * 해치를 지나 바깥으로 나가고, 산소통은 TANK_MS 동안 버틴다(바깥에서 다시 차지 않는다). 바깥 해치(어느 것이든) 앞에서 ENTER 작업을 하면 기지로 돌아온다.
  * 바깥에서 다 떨어지면(다시 들어가는 작업 중이어도) SUFFOCATE_MS 동안 점점 느려지다가 시체 없이 죽고, 그 자리에 모래 더미(장식)가 쌓인다.
  * 유령·배 속·체험 봇은 해당 없음. 벤트 안·에어록 통과 중에는 줄지 않는다.
  */
@@ -274,7 +274,7 @@ export const AIR = Object.freeze({
   SUFFOCATE_MIN_SPEED: 0.15, // 쓰러지기 직전 이동 속도 배율(그동안 선형으로 줄어든다)
   TRANSIT_MS: 1700, // 에어록 통과 연출 전체(이동 불가)
   TRANSIT_SWAP_MS: 850, // 이 시각에 해치 반대편으로 옮겨진다(앞은 해치로 걸어 들어감, 뒤는 걸어 나옴)
-  EXIT: Object.freeze({ type: 'tank', params: Object.freeze({ notches: 6 }), name: '밖으로 나가기', desc: '바깥은 숨을 쉴 수 없어서 산소통을 끼워야 나갈 수 있어요. ① ◀ ▶로 산소통을 돌려 노란 홈을 점선 자리에 맞추고 ② 왼쪽 소켓으로 끌어 넣은 뒤 ③ 밸브를 누르면 자동으로 밖에 나가요. 산소는 100초, 다 쓰기 전에 나온 해치로 돌아와야 해요.' }),
+  EXIT: Object.freeze({ type: 'tank', params: Object.freeze({ notches: 6 }), name: '밖으로 나가기', desc: '바깥은 숨을 쉴 수 없어서 산소통을 끼워야 나갈 수 있어요. ① ◀ ▶로 산소통을 돌려 노란 홈을 점선 자리에 맞추고 ② 왼쪽 소켓으로 끌어 넣은 뒤 ③ 밸브를 누르면 자동으로 밖에 나가요. 산소는 100초, 다 쓰기 전에 아무 해치로나 돌아와야 해요.' }),
   ENTER: Object.freeze({ type: 'hold', params: Object.freeze({ durationMs: 2500 }), name: '안으로 들어가기', desc: '해치 손잡이를 꾹 누르고 있으면 기압이 맞춰지고 기지 안으로 들어가요. 손을 떼면 게이지가 천천히 줄어요.' }),
 });
 export const airlockMissionId = (id, side) => `airlock:${id}:${side}`;
@@ -351,6 +351,7 @@ export const SETTINGS_SCHEMA = Object.freeze({
       { value: 'ship', label: '우주선' },
       { value: 'greenhouse', label: '외계 온실' },
       { value: 'desert', label: '사막 기지' },
+      { value: 'random', label: '무작위' },
     ],
   },
   maxPlayers: { type: 'int', default: 10, min: 4, max: 15, step: 1, label: '최대 인원', unit: '명' },
@@ -370,7 +371,7 @@ export const SETTINGS_SCHEMA = Object.freeze({
   },
   visionCrew: { type: 'float', default: 5.5, min: 3, max: 11, step: 0.5, label: '시민 시야', unit: '타일' },
   visionMafia: { type: 'float', default: 6.5, min: 3, max: 11, step: 0.5, label: '마피아 시야', unit: '타일' },
-  missionsPerPlayer: { type: 'int', default: 4, min: 2, max: 8, step: 1, label: '플레이어당 미션 수', unit: '개' },
+  missionsPerPlayer: { type: 'int', default: 2, min: 2, max: 6, step: 1, label: '플레이어당 미션 수', unit: '개' },
   missionBarMode: {
     type: 'enum', default: 'always', label: '미션 진행 바',
     options: [
@@ -405,7 +406,7 @@ export const SETTINGS_SCHEMA = Object.freeze({
   roleSpy: { type: 'int', default: 0, min: 0, max: 3, step: 1, label: '스파이', unit: '명', hint: '가짜 미션을 다 하면 골드건' },
   roleDisciplinarian: { type: 'int', default: 0, min: 0, max: 3, step: 1, label: '군기반장', unit: '명', hint: '킬 + 회의 음소거' },
   rolePsycho: { type: 'int', default: 0, min: 0, max: 1, step: 1, label: '사이코패스', unit: '명', hint: '투표로 추방되면 단독 승리' },
-  roleWhistle: { type: 'int', default: 0, min: 0, max: 2, step: 1, label: '휘슬블로어', unit: '명', hint: '내 시체가 신고되면 한 명에게 범인 공개' },
+  roleWhistle: { type: 'int', default: 0, min: 0, max: 2, step: 1, label: '휘슬블로어', unit: '명', hint: '내 시체를 신고한 사람에게 범인 공개' },
   roleAop: { type: 'int', default: 0, min: 0, max: 1, step: 1, label: '아옵', unit: '명', hint: '사람을 통째로 삼킴 · 혼자 남으면 승리' },
   loversPairs: { type: 'int', default: 0, min: 0, max: 1, step: 1, label: '연인', unit: '쌍', hint: '함께 죽고, 둘 다 마지막 3명 안이면 연인 승리' },
   killInitialCooldown: {

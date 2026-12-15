@@ -12,7 +12,10 @@ import { getPref } from '../prefs.js';
 
 /* ───── 맵 띠: 고른 맵의 이름 로고 + 배경 장면(대기실이 어느 맵인지 한눈에) ───── */
 const MAP_SFX = { ship: 'mapShip', greenhouse: 'mapGreenhouse', desert: 'mapDesert' };
-let mapTitle = null, shownMap = null, shownRoom = null;
+let mapTitle = null, shownMap = null, shownRoom = null, cycleTimer = 0;
+const REAL_MAPS = SETTINGS_SCHEMA.map.options.map((o) => o.value).filter((v) => v !== 'random');
+const CYCLE_MS = 2600; // "무작위": 맵 로고·장면이 차례로 넘어간다
+function showMapLook(id) { mapTitle.setMap(id, { play: true }); setStarsMap(id); }
 function renderMap(state) {
   const id = state.settings?.map ?? state.room?.settings?.map ?? 'ship';
   mapTitle ??= mountMapTitle($('room-map-title'), { still: () => reducedMotion() || getPref('lowSpec') });
@@ -20,14 +23,22 @@ function renderMap(state) {
   if (!first && shownMap === id) return;
   const opt = SETTINGS_SCHEMA.map.options.find((o) => o.value === id);
   $('room-map-name').textContent = opt?.label ?? '';
-  $('room-map-title').setAttribute('aria-label', `${mapTitleText(id)} · ${opt?.label ?? ''}`);
-  mapTitle.setMap(id, { play: true });
-  setStarsMap(id);
-  if (!first) sfx(MAP_SFX[id] ?? 'mapShip'); // 처음 들어온 순간은 도킹 소리가 대신
+  clearInterval(cycleTimer); cycleTimer = 0;
+  if (id === 'random') {
+    $('room-map-title').setAttribute('aria-label', opt?.label ?? '');
+    let i = Math.max(0, REAL_MAPS.indexOf(shownMap));
+    showMapLook(REAL_MAPS[i]);
+    if (!reducedMotion()) cycleTimer = setInterval(() => { i = (i + 1) % REAL_MAPS.length; showMapLook(REAL_MAPS[i]); }, CYCLE_MS);
+    if (!first) sfx('slideIn');
+  } else {
+    $('room-map-title').setAttribute('aria-label', `${mapTitleText(id)} · ${opt?.label ?? ''}`);
+    showMapLook(id);
+    if (!first) sfx(MAP_SFX[id] ?? 'mapShip'); // 처음 들어온 순간은 도킹 소리가 대신
+  }
   shownMap = id; shownRoom = state.room?.code;
 }
 /** 대기실을 떠날 때: 로고 움직임 멈춤 */
-export function leave() { mapTitle?.stop(); }
+export function leave() { mapTitle?.stop(); clearInterval(cycleTimer); cycleTimer = 0; }
 
 const rows = {}; // 설정 key → { row, render(value, editable) }
 let activeGroup = SETTINGS_GROUPS[0].id;

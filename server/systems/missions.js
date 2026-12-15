@@ -40,26 +40,35 @@ export function pickMissions(count, rand, pool = missionsOf('ship'), { minOutdoo
   const n = Math.min(count, pool.length);
   const order = pool.map((m) => m.id);
   for (let i = order.length - 1; i > 0; i--) { const j = rand(i + 1); [order[i], order[j]] = [order[j], order[i]]; }
+  // 연계(단계 2개 이상) 미션은 정확히 floor(n/2)개 — 풀이 모자라면 있는 만큼, 나머지는 단일
+  const isChain = (id) => getMission(id).steps.length > 1;
+  const chainIds = order.filter(isChain), singleIds = order.filter((id) => !isChain(id));
+  let wantChain = Math.min(Math.floor(n / 2), chainIds.length);
+  if (n - wantChain > singleIds.length) wantChain = Math.min(chainIds.length, n - singleIds.length);
+  const quota = { chain: wantChain, single: n - wantChain };
+  const needOut = Math.min(minOutdoor, Math.max(1, Math.floor(n / 2)));
   const picked = [];
   const perRoom = new Map();
+  const kindOf = (id) => (isChain(id) ? 'chain' : 'single');
+  const left = (id) => quota[kindOf(id)] - picked.filter((x) => kindOf(x) === kindOf(id)).length;
+  const add = (id) => { picked.push(id); const room = getMission(id).steps[0].roomId; perRoom.set(room, (perRoom.get(room) ?? 0) + 1); };
+  // ① 바깥 필수(사막): 서로 다른 곳으로
   for (const id of order) {
-    if (picked.length >= Math.min(minOutdoor, n)) break;
-    if (!isOutdoorMission(id)) continue;
-    const room = getMission(id).steps[0].roomId;
-    if ((perRoom.get(room) ?? 0) >= 1) continue; // 바깥 필수 미션은 서로 다른 곳으로
-    picked.push(id);
-    perRoom.set(room, (perRoom.get(room) ?? 0) + 1);
+    if (picked.filter(isOutdoorMission).length >= needOut) break;
+    if (!isOutdoorMission(id) || left(id) <= 0) continue;
+    if ((perRoom.get(getMission(id).steps[0].roomId) ?? 0) >= 1) continue;
+    add(id);
   }
-  for (const id of order) {
-    if (picked.includes(id)) continue;
-    if (picked.length >= n) break;
-    const room = getMission(id).steps[0].roomId;
-    if ((perRoom.get(room) ?? 0) >= MAX_SAME_ROOM) continue;
-    picked.push(id);
-    perRoom.set(room, (perRoom.get(room) ?? 0) + 1);
+  // ② 종류별 몫 채우기(같은 방 제한) → ③ 제한 없이
+  for (const strict of [true, false]) {
+    for (const id of order) {
+      if (picked.length >= n) break;
+      if (picked.includes(id) || left(id) <= 0) continue;
+      if (strict && (perRoom.get(getMission(id).steps[0].roomId) ?? 0) >= MAX_SAME_ROOM) continue;
+      add(id);
+    }
   }
-  // 제한 때문에 모자라면(풀이 작을 때) 나머지를 채운다
-  for (const id of order) { if (picked.length >= n) break; if (!picked.includes(id)) picked.push(id); }
+  for (const id of order) { if (picked.length >= n) break; if (!picked.includes(id)) add(id); }
   return picked;
 }
 

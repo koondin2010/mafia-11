@@ -815,6 +815,14 @@ export class Lobby {
     if (problem) return this.error(client, problem);
 
     room.ghostChat = []; // 유령 채팅은 게임마다 새로
+    // 맵 "무작위": 이번 판 맵을 정해 설정에 넣고(대기실로 돌아오면 되돌림), 최근에 한 맵은 덜 나오게
+    if (room.settings.map === 'random') {
+      const pick = pickRandomMap(room.mapHistory ?? [], (n) => (this.rand ? this.rand(n) : randomInt(n)));
+      room.settings = { ...room.settings, map: pick };
+      room.randomMap = true;
+      this.broadcast(room, { t: S2C.SETTINGS, settings: room.settings, corrected: [] });
+    }
+    room.mapHistory = [...(room.mapHistory ?? []), room.settings.map].slice(-4);
     const game = new Game({
       players: [...room.players.values()].map(({ id, name, color }) => ({ id, name, color })),
       settings: room.settings,
@@ -847,6 +855,11 @@ export class Lobby {
       if (ev.phase === PHASE.LOBBY) {
         room.game = null;
         for (const p of room.players.values()) p.ready = false;
+        if (room.randomMap) {
+          room.randomMap = false;
+          room.settings = { ...room.settings, map: 'random' };
+          this.broadcast(room, { t: S2C.SETTINGS, settings: room.settings, corrected: [] });
+        }
       }
       this.broadcast(room, {
         t: S2C.PHASE_CHANGE,
@@ -1121,4 +1134,23 @@ export class Lobby {
   emergencyRemaining(room) {
     return room.game ? emergencyRemainingMs(room.game, this.now()) : null;
   }
+}
+
+/**
+ * 맵 "무작위": 최근에 한 맵일수록 덜 나오게 고른다(직전 판 0.12, 그 전 0.4, 그 전 0.75, 나머지 1).
+ * @param {string[]} history 오래된 → 최근 순
+ * @param {(n:number)=>number} randInt 0..n-1
+ */
+export function pickRandomMap(history, randInt) {
+  const recent = [...history].reverse();
+  const FACTORS = [0.12, 0.4, 0.75];
+  const weights = MAP_IDS.map((id) => {
+    const i = recent.indexOf(id);
+    return i < 0 || i >= FACTORS.length ? 1 : FACTORS[i];
+  });
+  const total = weights.reduce((a, b) => a + b, 0);
+  const STEPS = 10000;
+  let r = (randInt(STEPS) / STEPS) * total;
+  for (let i = 0; i < MAP_IDS.length; i += 1) { r -= weights[i]; if (r < 0) return MAP_IDS[i]; }
+  return MAP_IDS[MAP_IDS.length - 1];
 }

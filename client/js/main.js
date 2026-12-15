@@ -271,6 +271,7 @@ net.on(S2C.ABILITY_RESULT, (m) => { if (!game.onAbilityResult?.(ctx, m)) meeting
 const REPORT_DENY = { range: '시체가 너무 멀어요', blocked: '벽에 가로막혀 있어요', vent: '벤트 안에서는 신고할 수 없어요' };
 net.on(S2C.REPORT_DENIED, (m) => { const t = REPORT_DENY[m.reason]; if (t) { toast(t); sfx('deny'); } });
 net.on(S2C.EMERGENCY_DENIED, (m) => {
+  game.onEmergencyDenied?.();
   const t = m.reason === 'cooldown' ? `긴급 버튼은 ${Math.ceil((m.remainingMs ?? 0) / 1000)}초 뒤에 누를 수 있어요`
     : m.reason === 'range' ? '긴급 버튼에 더 가까이 가야 해요'
       : m.reason === 'vent' ? '벤트 안에서는 누를 수 없어요'

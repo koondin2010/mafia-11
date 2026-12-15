@@ -321,6 +321,8 @@ const SOUNDS = {
   ventOut: (a) => { noise(a, { dur: 0.25, v: 0.35, freq: 150, sweep: 700, q: 2 }); tone(a, { f0: 70, f1: 220, dur: 0.22, type: 'square', v: 0.08 }); },
   ventMove: (a) => { noise(a, { dur: 0.35, v: 0.18, freq: 300, sweep: 900, q: 1.5, type: 'lowpass' }); tone(a, { f0: 120, f1: 160, dur: 0.3, type: 'triangle', v: 0.1 }); },
   ability: (a) => { noise(a, { dur: 0.12, v: 0.2, freq: 3500, sweep: 800, q: 1 }); },
+  glassTap: (a) => { tone(a, { f0: 2350, f1: 2300, dur: 0.16, type: 'sine', v: 0.07 }); tone(a, { f0: 3550, dur: 0.09, type: 'sine', v: 0.04, at: 0.005 }); noise(a, { dur: 0.03, v: 0.05, freq: 5200 }); },
+  bigPress: (a) => { tone(a, { f0: 140, f1: 70, dur: 0.18, type: 'square', v: 0.13 }); noise(a, { dur: 0.08, v: 0.14, freq: 1800 }); tone(a, { f0: 660, dur: 0.12, type: 'triangle', v: 0.06, at: 0.08 }); },
   press: (a) => { tone(a, { f0: 180, dur: 0.08, type: 'square', v: 0.12 }); noise(a, { dur: 0.05, v: 0.12, freq: 2500 }); },
   prompt: (a) => tone(a, { f0: 1200, dur: 0.05, type: 'sine', v: 0.04 }),
   // 내 발소리(나에게만): 바닥에 닿는 낮은 쿵 + 신발 끌림. 걸음마다 높이·세기가 조금씩 다르다

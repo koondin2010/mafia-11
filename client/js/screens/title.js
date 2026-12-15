@@ -1,6 +1,7 @@
 // 타이틀: 좌측 로고/설명 + 메뉴 타일(게임 방법·직업 도감·설정·새 소식) + 서버 상태,
 // 우측 내 승무원 미리보기(선호 색) + 닉네임(주사위) + 방 만들기 + 4칸 코드 입장 + 열린 방 목록.
-import { C2S, LIMITS, COLORS } from '/shared/constants.js';
+import { C2S, LIMITS, COLORS, SETTINGS_SCHEMA } from '/shared/constants.js';
+import { mountMapTitle } from '../render/mapTitles.js';
 import { $, el, show } from '../dom.js';
 import { drawCharacterPose, colorHex } from '../render/character.js';
 import { openHelp } from '../help.js';
@@ -77,20 +78,40 @@ export function init(ctx) {
     if (name) ctx.send(C2S.CREATE_ROOM, { name, token: ctx.token(), account: ctx.account() });
   });
 
-  // 체험 모드: 대기실 없이 바로 시작(혼자 + 가만히 있는 봇). 닉네임이 비어 있어도 된다
-  $('btn-practice').addEventListener('click', () => {
+  // 체험 모드: [혼자 체험하기]를 누르면 맵 목록이 펼쳐지고, 맵을 고르면 대기실 없이 바로 시작(혼자 + 가만히 있는 봇)
+  let practiceMap = 'ship';
+  try { practiceMap = localStorage.getItem('mafia11.practiceMap') || 'ship'; } catch { /* 저장소 없음 */ }
+  const list = $('practice-list');
+  const mapOpts = SETTINGS_SCHEMA.map.options.filter((o) => o.value !== 'random');
+  const logos = [];
+  for (const o of mapOpts) {
+    const cv = el('canvas', { class: 'practice-map-logo', 'aria-hidden': 'true' });
+    const b = el('button', { type: 'button', class: 'practice-map', role: 'menuitem', 'data-map': o.value }, cv, el('span', { class: 'practice-map-name' }, o.label));
+    b.addEventListener('click', () => startPractice(o.value));
+    list.append(b);
+    logos.push([cv, o.value]);
+  }
+  let logosMounted = false;
+  const setListOpen = (open) => {
+    show(list, open);
+    $('btn-practice').setAttribute('aria-expanded', String(open));
+    if (!open) return;
+    for (const b of list.children) b.setAttribute('aria-current', String(b.dataset.map === practiceMap));
+    if (!logosMounted) { logosMounted = true; for (const [cv, id] of logos) mountMapTitle(cv, { still: () => true }).setMap(id, { play: false }); }
+    sfx('slideIn');
+  };
+  $('btn-practice').addEventListener('click', (e) => { e.stopPropagation(); setListOpen(list.classList.contains('hidden')); });
+  document.addEventListener('pointerdown', (e) => { if (!list.classList.contains('hidden') && !list.contains(e.target) && e.target !== $('btn-practice')) setListOpen(false); });
+  window.addEventListener('keydown', (e) => { if (e.code === 'Escape' && !list.classList.contains('hidden')) setListOpen(false); });
+  function startPractice(mapId) {
+    practiceMap = mapId;
+    try { localStorage.setItem('mafia11.practiceMap', mapId); } catch { /* 무시 */ }
+    setListOpen(false);
     const raw = $('name-input').value.trim();
     const name = len(raw) >= LIMITS.NAME_MIN && len(raw) <= LIMITS.NAME_MAX ? raw : '체험';
     setError('name', '');
-    ctx.send(C2S.CREATE_PRACTICE, { name, token: ctx.token(), account: ctx.account(), map: practiceMap });
-  });
-  // 체험할 맵(기기에 기억)
-  let practiceMap = 'ship';
-  try { practiceMap = localStorage.getItem('mafia11.practiceMap') || 'ship'; } catch { /* 저장소 없음 */ }
-  const mapBtns = [...$('practice-maps').querySelectorAll('button')];
-  const paintMaps = () => { if (!mapBtns.some((b) => b.dataset.map === practiceMap)) practiceMap = 'ship'; for (const b of mapBtns) b.setAttribute('aria-pressed', String(b.dataset.map === practiceMap)); };
-  for (const b of mapBtns) b.addEventListener('click', () => { practiceMap = b.dataset.map; try { localStorage.setItem('mafia11.practiceMap', practiceMap); } catch { /* 무시 */ } paintMaps(); });
-  paintMaps();
+    ctx.send(C2S.CREATE_PRACTICE, { name, token: ctx.token(), account: ctx.account(), map: mapId });
+  }
 
   setupCodeBoxes();
   $('btn-join').addEventListener('click', () => {
@@ -244,6 +265,7 @@ function initCrew() {
 
 // 패치 내역(버전별, 단답 나열). 맨 위가 최신 — 처음엔 최신만 펼쳐 둔다.
 const NEWS = [
+  { ver: '10.13', items: ['긴급 회의 버튼을 누르면 버튼 판이 뜨고, 판의 버튼을 눌러야 열리게 변경.', '쿨타임·사보타주 중엔 버튼 판에 유리 덮개.', '휘슬블로어가 신고한 사람에게 범인을 알려 주게 변경.', '기본 미션 2개, 그중 절반은 연계 미션으로 고정.', '온실 양액 섞기 난이도 소폭 완화.', '사막 맵 이름 로고를 ALGAMOTO로 변경.', '사막 기지 건물 확장(보급 창고·광물 분석실 추가), 바깥 축소.', '사막 하부 산소 장비실·아래쪽 해치 추가.', '혼자 체험하기에서 맵 목록이 펼쳐지게 변경.', '대기실 맵 설정에 무작위 추가.', '미션 목록의 바깥 안내 줄 삭제.'] },
   { ver: '10.12', items: ['산소통 끼우기를 단계별 안내(돌리기·끼우기·밸브)로 변경.', '사막 나가는 법 안내 추가(시작 알림·미션 목록·지도 출구 표시).', '에어록 지점에 출구·입구 글자 추가.', '지도 제목이 맵 이름으로 나오게 수정.'] },
   { ver: '10.11', items: ['맵별 배경 음악 추가(지금 음악은 우주선).', '맵 시작 효과음 강화.', '사막 산소 장비실·에어록 추가.', '사막 밖으로 나갈 때 산소통 끼우기 미니게임 추가.', '사막 바깥 산소통 100초, 다 쓰면 질식.', '사막 정문·차고문 통로 삭제.'] },
   { ver: '10.10', items: ['온실 맵 이름 로고를 TIMES로 변경.'] },
