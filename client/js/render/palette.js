@@ -14,6 +14,8 @@ const KEYS = [
   'ttl-soul-hi', 'ttl-soul', 'ttl-soul-lo', 'ttl-soul-side', 'ttl-soul-vein', 'ttl-soul-leaf', 'ttl-soul-leaf-dark', 'ttl-soul-bloom', 'ttl-soul-bloom-core', 'ttl-soul-dew', 'ttl-soul-spore',
   'ttl-minds-hi', 'ttl-minds', 'ttl-minds-lo', 'ttl-minds-side', 'ttl-minds-side-dark', 'ttl-minds-strata', 'ttl-minds-crack', 'ttl-minds-sand', 'ttl-minds-sand-dark', 'ttl-minds-sun',
   'ttl-alg-crystal-hi', 'ttl-alg-crystal', 'ttl-alg-crystal-lo', 'ttl-alg-crystal-deep', 'ttl-alg-cactus-hi', 'ttl-alg-cactus', 'ttl-alg-cactus-dark', 'ttl-alg-spine', 'ttl-alg-bloom',
+  'ttl-alg-glass-hi', 'ttl-alg-glass', 'ttl-alg-glass-lo', 'ttl-alg-frame', 'ttl-alg-frame-dark', 'ttl-alg-frame-hi', 'ttl-alg-soil', 'ttl-alg-soil-dark', 'ttl-alg-moss',
+  'ttl-minds-crystal-hi', 'ttl-minds-crystal', 'ttl-minds-crystal-lo', 'ttl-minds-crystal-deep',
   'scene-ship-planet', 'scene-ship-planet-line', 'scene-ship-warp',
   'scene-gh-sky-top', 'scene-gh-sky-bot', 'scene-gh-moon', 'scene-gh-moon-dark', 'scene-gh-moon-2', 'scene-gh-hill', 'scene-gh-plant', 'scene-gh-bulb', 'scene-gh-dome', 'scene-gh-dome-line', 'scene-gh-window', 'scene-gh-spore',
   'scene-ds-sky-top', 'scene-ds-sky-mid', 'scene-ds-sky-bot', 'scene-ds-sun', 'scene-ds-sun-band', 'scene-ds-dune-1', 'scene-ds-dune-2', 'scene-ds-dune-3', 'scene-ds-base', 'scene-ds-light', 'scene-ds-sand',

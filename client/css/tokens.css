@@ -289,6 +289,19 @@
   --ttl-alg-cactus-dark: #2E5E31;
   --ttl-alg-spine: #F3E3B8;
   --ttl-alg-bloom: #E9677A;
+  --ttl-alg-glass-hi: rgba(232, 255, 247, 0.9);
+  --ttl-alg-glass: rgba(140, 226, 204, 0.34);
+  --ttl-alg-glass-lo: rgba(46, 132, 116, 0.58);
+  --ttl-alg-frame: #2F6B55;
+  --ttl-alg-frame-dark: #173A2E;
+  --ttl-alg-frame-hi: #9FE0BC;
+  --ttl-alg-soil: #4A3326;
+  --ttl-alg-soil-dark: #2A1B13;
+  --ttl-alg-moss: #6FB85A;
+  --ttl-minds-crystal-hi: #FFF5C4;
+  --ttl-minds-crystal: #F2C94C;
+  --ttl-minds-crystal-lo: #C8902A;
+  --ttl-minds-crystal-deep: #8A5C16;
   /* 협곡 기지 로고 POWER FALAISE: 보랏빛 절벽 바위 글자 · 케이블 · 곤돌라 · 작은 POWER(앰버 금속) */
   --ttl-pf-hi: #E9DDFF;
   --ttl-pf: #B89BE8;

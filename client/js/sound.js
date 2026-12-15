@@ -424,7 +424,7 @@ const SOUNDS = {
     [131, 196, 262, 330, 392].forEach((f, i) => tone(a, { f0: f, dur: 3.2, type: i < 2 ? 'triangle' : 'sine', v: 0.05, at: 0.5, attack: 1.2 })); // 차오르는 넓은 화음
     timpani(a, { at: 0.6, f: 65, v: 0.2, dur: 1.6 });
     noise(a, { dur: 0.9, v: 0.04, freq: 300, sweep: 900, q: 1, type: 'lowpass', at: 0.7 }); // 싹이 자라는 사각임
-    (o?.letters ?? []).forEach((at, i) => { const f = [523, 659, 784, 880, 1047][i % 5]; tone(a, { f0: f, dur: 0.7, type: 'sine', v: 0.09, at, attack: 0.01 }); tone(a, { f0: f * 2, dur: 0.3, type: 'triangle', v: 0.025, at }); });
+    (o?.letters ?? []).forEach((at, i) => { const f = [523, 659, 784, 880, 1047][i % 5]; tone(a, { f0: f, dur: 0.7, type: 'sine', v: 0.09, at, attack: 0.01 }); tone(a, { f0: f * 2, dur: 0.3, type: 'triangle', v: 0.025, at }); tone(a, { f0: f * 3.01, dur: 0.22, type: 'sine', v: 0.018, at: at + 0.02 }); }); // + 유리 글자 '팅'
     riser(a, { at: nm - 0.9, dur: 0.9, v: 0.05, from: 800, to: 7000 });
     timpani(a, { at: nm, f: 65, v: 0.3, dur: 2.0 });
     brass(a, [131, 196, 262, 330, 392, 494], { at: nm, dur: 2.6, v: 0.04, attack: 0.5, open: 2200 }); // 이름: Cmaj7 숨처럼 부풀어 오름

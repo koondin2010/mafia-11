@@ -235,23 +235,15 @@ function sceneDesert(g, C, w, h, t, o) {
       g.fillStyle = on ? C.sceneDsLight : withAlpha(C.sceneDsLight, 0.25); g.beginPath(); g.arc(bx + 30.7 * s, by - 35 * s, 2.2 * s, 0, Math.PI * 2); g.fill();
       g.fillStyle = withAlpha(C.sceneGhWindow, 0.7); g.fillRect(bx - 28 * s, by - 11 * s, 4 * s, 3 * s); g.fillRect(bx + 2 * s, by - 18 * s, 4 * s, 3 * s); // 창 불빛
     }
-    if (li === 2) { // 앞 언덕: 사와로 선인장 실루엣 두 그루 + 모래에 박힌 수정(천천히 반짝)
+    if (li === 2) { // 앞 언덕: 모래에 박힌 노란 수정(천천히 반짝)
       const s = u / 300;
-      for (const [fx, hh] of [[0.78, 46], [0.88, 30]]) {
-        const cx = w * fx, cy = duneY(cx + off, w, h, base, amp, f, li * 2) + 3;
-        g.strokeStyle = C.sceneDsBase; g.lineCap = 'round'; g.lineWidth = 7 * s;
-        g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx, cy - hh * s);
-        g.moveTo(cx, cy - hh * 0.45 * s); g.lineTo(cx - 8 * s, cy - hh * 0.45 * s); g.lineTo(cx - 8 * s, cy - hh * 0.72 * s);
-        g.moveTo(cx, cy - hh * 0.6 * s); g.lineTo(cx + 7 * s, cy - hh * 0.6 * s); g.lineTo(cx + 7 * s, cy - hh * 0.84 * s);
-        g.stroke();
-      }
       seed = 77;
-      for (let i = 0; i < 5; i++) {
-        const cx = w * (0.08 + rnd() * 0.84), cy = duneY(cx + off, w, h, base, amp, f, li * 2) + 10 * s + rnd() * 30 * s;
+      for (let i = 0; i < 8; i++) {
+        const cx = w * (0.06 + rnd() * 0.88), cy = duneY(cx + off, w, h, base, amp, f, li * 2) + 10 * s + rnd() * 30 * s;
         const tw = 0.5 + 0.5 * Math.sin(t * 1.1 + i * 1.7); // 약 0.2Hz
-        const r = (3 + rnd() * 3) * s;
-        g.fillStyle = withAlpha(C.ttlAlgCrystal, 0.55); g.beginPath(); g.moveTo(cx, cy - r * 1.6); g.lineTo(cx + r * 0.7, cy); g.lineTo(cx - r * 0.7, cy); g.closePath(); g.fill();
-        g.fillStyle = withAlpha(C.ttlAlgCrystalHi, 0.15 + tw * 0.6);
+        const r = (3.5 + rnd() * 4.5) * s;
+        g.fillStyle = withAlpha(C.ttlMindsCrystal, 0.6); g.beginPath(); g.moveTo(cx, cy - r * 1.6); g.lineTo(cx + r * 0.7, cy); g.lineTo(cx - r * 0.7, cy); g.closePath(); g.fill();
+        g.fillStyle = withAlpha(C.ttlMindsCrystalHi, 0.15 + tw * 0.6);
         g.beginPath(); g.moveTo(cx, cy - r * 3.2 * tw); g.lineTo(cx + r * 0.25, cy - r * 1.2); g.lineTo(cx + r * 1.6 * tw, cy - r * 1.1); g.lineTo(cx + r * 0.25, cy - r); g.lineTo(cx, cy + r * 1.2 * tw - r); g.lineTo(cx - r * 0.25, cy - r); g.lineTo(cx - r * 1.6 * tw, cy - r * 1.1); g.lineTo(cx - r * 0.25, cy - r * 1.2); g.closePath(); g.fill();
       }
     }
