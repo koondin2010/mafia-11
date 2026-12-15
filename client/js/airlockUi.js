@@ -14,8 +14,8 @@ const ease = (k) => k * k * (3 - 2 * k);
 function hash(a, b) { let h = (a * 374761393 + b * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177; return (h ^ (h >>> 16)) >>> 0; }
 function rr(g, x, y, w, h, r) { g.beginPath(); if (g.roundRect) g.roundRect(x, y, w, h, r); else g.rect(x, y, w, h); }
 
-/** 에어록 작업 지점 두 곳. usable = 'out'|'in'|null (지금 내가 쓸 수 있는 쪽) */
-export function drawAirlockPoints(g, map, ts, time, C, usable) {
+/** 에어록 작업 지점 두 곳. usable = 'out'|'in'|null (지금 내가 쓸 수 있는 쪽) · self = 내 위치 px(가까우면 '출구' 글자 숨김 — E 안내가 대신) */
+export function drawAirlockPoints(g, map, ts, time, C, usable, self = null) {
   for (const o of map.objects ?? []) {
     if (o.type !== 'airlock') continue;
     const x = o.x * ts, y = o.y * ts;
@@ -43,6 +43,16 @@ export function drawAirlockPoints(g, map, ts, time, C, usable) {
       g.fillStyle = on ? C.accent : live ? C.mapLamp : C.line;
       g.beginPath(); g.arc(x, y - ts * 0.59, ts * 0.06, 0, TAU); g.fill();
       g.fillStyle = C.mgSandDark; g.beginPath(); g.ellipse(x, y + ts * 0.1, ts * 0.22, ts * 0.07, 0, 0, TAU); g.fill();
+    }
+    if (live && !(self && Math.hypot(self.x - x, self.y - y) < ts * 2)) { // 처음 하는 사람도 알아보게 지금 쓸 수 있는 쪽 위에 짧은 글자
+      const text = o.side === 'out' ? '출구' : '입구';
+      g.font = `700 ${Math.round(ts * 0.36)}px ${C.font || 'sans-serif'}`;
+      g.textAlign = 'center'; g.textBaseline = 'bottom';
+      const w = g.measureText(text).width + ts * 0.3, ty = y - ts * 0.82;
+      rr(g, x - w / 2, ty - ts * 0.46, w, ts * 0.5, 3);
+      g.fillStyle = withAlpha(C.bg0, 0.8); g.fill();
+      g.strokeStyle = C.accent; g.lineWidth = 1; g.stroke();
+      g.fillStyle = C.accent; g.fillText(text, x, ty - ts * 0.04);
     }
   }
 }

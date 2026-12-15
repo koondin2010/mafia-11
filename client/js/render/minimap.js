@@ -65,6 +65,10 @@ export function drawMissionMarkers(g, { s, ox, oy }, markers, dpr, big) {
     g.beginPath(); g.moveTo(x, y - r); g.lineTo(x + r, y); g.lineTo(x, y + r); g.lineTo(x - r, y); g.closePath();
     g.fill(); g.stroke();
     g.fillStyle = C.accent; g.beginPath(); g.arc(x, y, r * 0.35, 0, Math.PI * 2); g.fill();
+    if (m.label && big) { // 전체 지도에서만: 사막 에어록 출구·입구
+      g.font = `700 ${12 * dpr}px ${C.font || 'sans-serif'}`; g.textAlign = 'center'; g.textBaseline = 'bottom';
+      g.fillText(m.label, x, y - r - 3 * dpr);
+    }
   }
 }
 

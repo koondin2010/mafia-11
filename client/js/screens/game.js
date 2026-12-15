@@ -256,16 +256,34 @@ function renderMissionList() {
   $('mission-list-toggle').setAttribute('aria-expanded', String(!listCollapsed));
   const done = list.filter((m) => m.done).length;
   $('mission-list-count').textContent = `${done}/${list.length}`;
+  const guide = airlockGuide();
   const items = list.map((m) => {
     const mark = el('span', { class: 'mi-mark' });
     if (m.done) mark.innerHTML = iconSvg('check');
     return el('li', { class: `mission-item${m.done ? ' is-done' : ''}` },
       mark,
       el('span', { class: 'mi-name' }, m.name),
-      el('span', { class: 'mi-room' }, m.done ? '' : m.roomName),
+      el('span', { class: 'mi-room' }, m.done ? '' : guide && !world.outdoor && stationOutdoor(m.stationId) ? `${m.roomName} · 바깥` : m.roomName),
       m.stepCount > 1 ? el('span', { class: 'mi-step num' }, m.done ? `${m.stepCount}/${m.stepCount}단계` : `${m.stepIndex + 1}/${m.stepCount}단계`) : null);
   });
+  if (guide) items.unshift(el('li', { class: 'mission-item mission-guide' }, el('span', { class: 'mi-name' }, guide.text)));
   $('mission-list-items').replaceChildren(...items);
+  lastGuideKey = guide?.text ?? '';
+}
+
+/** 사막: 바깥 미션이 남았는데 기지 안이면 → 산소 장비실로, 바깥이면 → 나온 해치로 (내 목록·내 위치로만) */
+let lastGuideKey = '';
+function stationOutdoor(stationId) {
+  const st = stationById.get(stationId), map = world?.map;
+  if (!st || !map?.outdoorArr) return false;
+  return map.outdoorArr[Math.floor(st.y) * map.width + Math.floor(st.x)] === 1;
+}
+function airlockGuide() {
+  if (!world?.map.airlocks?.length || !world.alive) return null;
+  const objs = world.map.objects.filter((o) => o.type === 'airlock');
+  if (world.outdoor) return { text: '돌아올 땐 나온 해치 앞에서 E', target: objs.find((o) => o.side === 'in') };
+  if (!ctx.state.missions.some((m) => !m.done && stationOutdoor(m.stationId))) return null;
+  return { text: '바깥 미션은 산소 장비실에서 나가요', target: objs.find((o) => o.side === 'out') };
 }
 
 export function onMissions() {
@@ -335,6 +353,8 @@ function missionMarkers() {
     const st = stationById.get(m.stationId);
     if (st) out.push({ x: st.x, y: st.y });
   }
+  const g = airlockGuide();
+  if (g?.target) out.push({ x: g.target.x, y: g.target.y, label: world.outdoor ? '입구' : '출구' });
   return out;
 }
 
@@ -469,7 +489,7 @@ function setMapAlert(on) {
 function setMapMode(sabotage) {
   sabotageMapOpen = sabotage;
   $('map-overlay').classList.toggle('map-overlay-sabotage', sabotage);
-  $('map-title').textContent = sabotage ? '사보타주' : '우주선 지도';
+  $('map-title').textContent = sabotage ? '사보타주' : ({ greenhouse: '온실 지도', desert: '사막 기지 지도' }[world?.map.look] ?? '우주선 지도');
   show($('sabotage-layer'), sabotage);
   invalidateSabotageLayer();
 }
@@ -583,7 +603,7 @@ function frame(t) {
   }
   // 에어록(사막): 작업 지점 + 누가 지나갈 때 해치가 열렸다 닫힘(먼저 들어가는 쪽 → 반 박자 뒤 나오는 쪽)
   if (world.map.airlocks?.length) {
-    drawAirlockPoints(g, world.map, ts, time, C, playing && canAct() && !world.vent && !world.transit ? (world.outdoor ? 'in' : 'out') : null);
+    drawAirlockPoints(g, world.map, ts, time, C, playing && canAct() && !world.vent && !world.transit ? (world.outdoor ? 'in' : 'out') : null, { x: selfX, y: selfY });
     world.hatchFx = world.hatchFx.filter((f) => now - f.at < 2000);
     for (const f of world.hatchFx) {
       if (f.fresh) { f.fresh = false; if (now - f.at < 400) sfx('hatch'); }
@@ -924,6 +944,7 @@ export function init(c) {
 
 export async function enter() {
   running = true;
+  airlockTipAt = 0;
   lastVent = null;
   lastInfected = false;
   hud.resetHud();
@@ -1020,11 +1041,17 @@ function updateAirHud(now, playing) {
 }
 
 /** 에어록 통과 시작·끝, 질식 시작 소리와 안내(내 상태로만) */
-let lastTransit = null, lastSuf = null;
+let lastTransit = null, lastSuf = null, airlockTipAt = 0;
 function updateAirlockSounds(now, sufK) {
+  if ((airlockGuide()?.text ?? '') !== lastGuideKey) renderMissionList();
+  if (!airlockTipAt && world.map.airlocks?.length && world.alive && ctx.state.phase === PHASE.PLAYING) airlockTipAt = now + 1500;
+  if (airlockTipAt > 0 && now >= airlockTipAt) {
+    airlockTipAt = -1;
+    if (!world.outdoor) showCenter('바깥은 산소 장비실로 나가요', '산소통을 끼우면 100초 동안 바깥에 있을 수 있어요', { ms: 4600 });
+  }
   const tr = world.transit?.side ?? null;
   if (tr && !lastTransit) sfx('airlock', { side: tr });
-  if (!tr && lastTransit === 'out' && world.outdoor && world.alive) showCenter('바깥 모래밭', `산소통 ${Math.round(AIR.TANK_MS / 1000)}초 · 나온 해치에서 다시 들어와요`, { ms: 2600 });
+  if (!tr && lastTransit === 'out' && world.outdoor && world.alive) showCenter('밖으로 나왔어요', `산소 ${Math.round(AIR.TANK_MS / 1000)}초 · 다 쓰기 전에 나온 해치 앞에서 E로 들어오세요`, { ms: 3400 });
   lastTransit = tr;
   const suf = sufK != null;
   if (suf && !lastSuf) sfx('suffocate');

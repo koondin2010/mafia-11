@@ -274,8 +274,8 @@ export const AIR = Object.freeze({
   SUFFOCATE_MIN_SPEED: 0.15, // 쓰러지기 직전 이동 속도 배율(그동안 선형으로 줄어든다)
   TRANSIT_MS: 1700, // 에어록 통과 연출 전체(이동 불가)
   TRANSIT_SWAP_MS: 850, // 이 시각에 해치 반대편으로 옮겨진다(앞은 해치로 걸어 들어감, 뒤는 걸어 나옴)
-  EXIT: Object.freeze({ type: 'tank', params: Object.freeze({ notches: 6 }), name: '산소통 끼우기', desc: '산소통 홈을 소켓 돌기에 맞춰 돌린 뒤 끼우고 밸브를 여세요.' }),
-  ENTER: Object.freeze({ type: 'hold', params: Object.freeze({ durationMs: 2500 }), name: '에어록 열기', desc: '해치 손잡이를 누르고 있어 기압을 맞추세요.' }),
+  EXIT: Object.freeze({ type: 'tank', params: Object.freeze({ notches: 6 }), name: '밖으로 나가기', desc: '바깥은 숨을 쉴 수 없어서 산소통을 끼워야 나갈 수 있어요. ① ◀ ▶로 산소통을 돌려 노란 홈을 점선 자리에 맞추고 ② 왼쪽 소켓으로 끌어 넣은 뒤 ③ 밸브를 누르면 자동으로 밖에 나가요. 산소는 100초, 다 쓰기 전에 나온 해치로 돌아와야 해요.' }),
+  ENTER: Object.freeze({ type: 'hold', params: Object.freeze({ durationMs: 2500 }), name: '안으로 들어가기', desc: '해치 손잡이를 꾹 누르고 있으면 기압이 맞춰지고 기지 안으로 들어가요. 손을 떼면 게이지가 천천히 줄어요.' }),
 });
 export const airlockMissionId = (id, side) => `airlock:${id}:${side}`;
 
