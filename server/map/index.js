@@ -5,8 +5,9 @@ import { SETTINGS_SCHEMA, DEFAULT_MAP_ID } from '../../shared/constants.js';
 import shipLayout from './shipLayout.js';
 import greenhouseLayout from './greenhouseLayout.js';
 import desertLayout from './desertLayout.js';
+import canyonLayout from './canyonLayout.js';
 
-const LAYOUTS = [shipLayout, greenhouseLayout, desertLayout];
+const LAYOUTS = [shipLayout, greenhouseLayout, desertLayout, canyonLayout];
 
 const maps = new Map();
 const serialized = new Map();

@@ -1,6 +1,7 @@
 // 새 맵(외계 온실·사막 기지) 미니게임 풀이 — 봇(botClient)과 테스트가 같이 쓴다. 공개 퍼즐만 본다.
 import { openings, DIRS, traceFlow } from '../shared/pipes.js';
 import { MISSION } from '../shared/constants.js';
+import { pressRelay } from '../server/missions/types/relay.js';
 
 const solarTarget = (sun, p) => (Math.atan2(sun.y - p.y, sun.x - p.x) * 180) / Math.PI;
 
@@ -61,6 +62,39 @@ export function solveBalance(weights) {
   return null;
 }
 
+/** 플라즈마: 왼쪽부터 넘치는 만큼 오른쪽으로, 모자라면 오른쪽에서 끌어온다(한 칸씩) */
+export function solvePlasma(levels, cap = 10) {
+  const lv = levels.slice();
+  const n = lv.length, t = lv.reduce((a, b) => a + b, 0) / n;
+  const moves = [];
+  for (let guard = 0; guard < 200 && lv.some((v) => v !== t); guard++) {
+    for (let i = 0; i < n - 1; i++) {
+      const pre = lv.slice(0, i + 1).reduce((a, b) => a + b, 0) - t * (i + 1);
+      if (pre > 0 && lv[i] > 0 && lv[i + 1] < cap) { lv[i]--; lv[i + 1]++; moves.push([i, i + 1]); }
+      else if (pre < 0 && lv[i + 1] > 0 && lv[i] < cap) { lv[i + 1]--; lv[i]++; moves.push([i + 1, i]); }
+    }
+  }
+  return lv.every((v) => v === t) ? moves : null;
+}
+
+/** 중계기: 칸 수가 적어서(3×3) 누를 칸 조합을 전부 본다 */
+export function solveRelay(size, on) {
+  const n = size * size;
+  for (let m = 0; m < 1 << n; m++) {
+    const s = on.slice();
+    const presses = [];
+    for (let i = 0; i < n; i++) if ((m >> i) & 1) { pressRelay(s, size, i); presses.push(i); }
+    if (s.every((v) => v === 1)) return presses;
+  }
+  return null;
+}
+
+/** 표본: 같은 것끼리 세어 혼자 다른 것 */
+export function oddSpecimen(items) {
+  const sig = items.map((it) => `${it.b}${it.e}${it.s}${it.t}`);
+  return sig.findIndex((s) => sig.filter((x) => x === s).length === 1);
+}
+
 /** @returns {{answer, waitMs} | null} */
 export function solveNewPuzzle(type, pz) {
   const M = MISSION.MIN_MS;
@@ -82,6 +116,12 @@ export function solveNewPuzzle(type, pz) {
     }
     case 'crank': return { answer: { turns: pz.turns }, waitMs: M.crankPer * pz.turns + 300 };
     case 'tank': return { answer: { angle: pz.notch }, waitMs: M.tank + 300 };
+    case 'drill': return { answer: { depths: pz.targets.map((t) => (t.lo + t.hi) / 2) }, waitMs: M.drillPer * pz.targets.length + 300 };
+    case 'stars': return { answer: { edges: pz.target.map((e) => e.slice()) }, waitMs: M.starsPer * pz.target.length + 300 };
+    case 'crystal': return { answer: { order: pz.shades.map((v, i) => [v, i]).sort((a, b) => a[0] - b[0]).map((x) => x[1]) }, waitMs: M.crystalPer * pz.shades.length + 300 };
+    case 'plasma': { const moves = solvePlasma(pz.levels, pz.cap); return moves && { answer: { moves }, waitMs: M.plasma + 300 }; }
+    case 'relay': { const presses = solveRelay(pz.size, pz.on); return presses && { answer: { presses }, waitMs: M.relay + 300 }; }
+    case 'specimen': return { answer: { picks: pz.rounds.map(oddSpecimen) }, waitMs: M.specimenPer * pz.rounds.length + 300 };
     default: return null;
   }
 }

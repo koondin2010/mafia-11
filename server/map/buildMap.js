@@ -1,9 +1,9 @@
 // 레이아웃 데이터 → 런타임 맵(타일 그리드, 방 룩업, 오브젝트, 스폰).
 // 모든 좌표는 타일 단위(소수 가능). 물리 계산은 px(= 타일 × TILE)로 변환해서 쓴다.
-import { WORLD, SABOTAGE, crisesOfMap, airlockMissionId } from '../../shared/constants.js';
+import { WORLD, SABOTAGE, crisesOfMap, airlockMissionId, cableMissionId } from '../../shared/constants.js';
 import { locationsOf, MINIGAME_TYPES, allSteps } from '../../shared/theme.js';
 
-export const T = Object.freeze({ VOID: 0, WALL: 1, ROOM: 2, HALL: 3, PROP: 4 });
+export const T = Object.freeze({ VOID: 0, WALL: 1, ROOM: 2, HALL: 3, PROP: 4, CHASM: 5 });
 
 export function inChamfer(dx, dy, w, h, cut) {
   if (!cut) return false;
@@ -74,6 +74,11 @@ export function buildMap(layout, { maxPlayers = 15 } = {}) {
     for (let y = ry; y < ry + rh; y++) for (let x = rx; x < rx + rw; x++) if (inside(x, y)) tiles[at(x, y)] = T.WALL;
   }
 
+  // 협곡(절대 좌표 사각형들): 빈 칸만 낭떠러지로 — 바닥과 바로 맞닿아도 벽이 생기지 않는다(건너편이 보임)
+  for (const [cx, cy, cw, ch] of layout.chasm ?? []) {
+    for (let y = cy; y < cy + ch; y++) for (let x = cx; x < cx + cw; x++) if (inside(x, y) && tiles[at(x, y)] === T.VOID) tiles[at(x, y)] = T.CHASM;
+  }
+
   // 바닥에 닿은 빈 공간 → 벽
   for (let y = 0; y < H; y++) {
     for (let x = 0; x < W; x++) {
@@ -119,7 +124,8 @@ export function buildMap(layout, { maxPlayers = 15 } = {}) {
     for (let i = 0; i < W * H; i++) if (roomGrid[i] === rm.index && outdoor[i]) { problems.push(`${rm.id}: 기지 안 장소인데 선체 밖에 있음`); break; }
   }
   // 맵 가장자리는 무조건 막는다
-  for (let x = 0; x < W; x++) { if (tiles[at(x, 0)] > T.WALL) problems.push('맵 위쪽 가장자리에 바닥'); if (tiles[at(x, H - 1)] > T.WALL) problems.push('맵 아래쪽 가장자리에 바닥'); }
+  const floorish = (t) => t === T.ROOM || t === T.HALL || t === T.PROP;
+  for (let x = 0; x < W; x++) { if (floorish(tiles[at(x, 0)])) problems.push('맵 위쪽 가장자리에 바닥'); if (floorish(tiles[at(x, H - 1)])) problems.push('맵 아래쪽 가장자리에 바닥'); }
 
   // 소품
   const props = [];
@@ -161,6 +167,17 @@ export function buildMap(layout, { maxPlayers = 15 } = {}) {
     });
   }
 
+  // 케이블카(협곡): 양 끝 승강 지점(절대 타일). 지점은 바닥, 사이를 서버가 곤돌라로 옮긴다(cable.js)
+  const cables = [];
+  for (const c of layout.cables ?? []) {
+    const end = ([x, y]) => {
+      const t = tiles[at(x, y)];
+      if (t !== T.ROOM && t !== T.HALL) problems.push(`케이블 ${c.id}: 승강 지점이 바닥 밖 (${x},${y})`);
+      return { x: x + 0.5, y: y + 0.5 };
+    };
+    cables.push({ id: c.id, a: end(c.a), b: end(c.b) });
+  }
+
   // 긴급 버튼 테이블
   const [tx, ty, tw, th] = layout.emergencyTable;
   for (let y = ty; y < ty + th; y++) for (let x = tx; x < tx + tw; x++) tiles[at(x, y)] = T.PROP;
@@ -199,6 +216,15 @@ export function buildMap(layout, { maxPlayers = 15 } = {}) {
   for (const a of airlocks) {
     objects.push({ id: airlockMissionId(a.id, 'out'), type: 'airlock', airlockId: a.id, side: 'out', x: a.inside.x, y: a.inside.y, roomId: a.roomId });
     objects.push({ id: airlockMissionId(a.id, 'in'), type: 'airlock', airlockId: a.id, side: 'in', x: a.outside.x, y: a.outside.y, roomId: null });
+  }
+
+  // 케이블 승강 지점: 비고체 오브젝트 { type:'cable', cableId, side:'a'|'b' }
+  for (const c of cables) {
+    for (const side of ['a', 'b']) {
+      const pt = c[side];
+      const idx = roomGrid[at(Math.floor(pt.x), Math.floor(pt.y))];
+      objects.push({ id: cableMissionId(c.id, side), type: 'cable', cableId: c.id, side, x: pt.x, y: pt.y, roomId: idx >= 0 ? rooms[idx].id : null });
+    }
   }
 
   // 사보타주 수리 지점: 비고체 오브젝트 { type:'fix', kind }
@@ -252,7 +278,8 @@ export function buildMap(layout, { maxPlayers = 15 } = {}) {
     id: layout.id, name: layout.name, width: W, height: H, tileSize: WORLD.TILE,
     tiles, roomGrid, rooms,
     corridors: layout.corridors.map((c) => ({ ...c })),
-    props, objects, spawns, vents, doors, airlocks,
+    props, objects, spawns, vents, doors, airlocks, cables,
+    bridges: [...airlocks.map((a) => ({ id: a.id, kind: 'airlock', a: a.inside, b: a.outside, extraTiles: 4 * WORLD.BASE_SPEED_TILES })), ...cables.map((c) => ({ id: c.id, kind: 'cable', a: c.a, b: c.b, extraTiles: 3 * WORLD.BASE_SPEED_TILES }))], // 검증·통계: 걸어서는 못 가지만 이어진 두 점
     hubRoomId: layout.hubRoomId,
     emergency: { ...layout.emergency },
     hull: hull ? hull.map((pt) => [...pt]) : null,
@@ -286,6 +313,7 @@ export function serializeMap(map) {
     vents: map.vents.map(({ id, x, y, roomId, links }) => ({ id, x, y, roomId, links })),
     doors: map.doors.map(({ id, roomId, tiles, x, y }) => ({ id, roomId, tiles, x, y })), // 문 사보타주 출입구(정적 데이터)
     airlocks: map.airlocks, // 에어록(사막): 안·바깥 작업 지점과 해치 위치
+    cables: map.cables, // 케이블카(협곡): 양 끝 승강 지점
     emergency: map.emergency,
     hubRoomId: map.hubRoomId,
     hull: map.hull,

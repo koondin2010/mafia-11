@@ -26,13 +26,13 @@ function reachable(map, sx, sy, cellOk) {
   return seen;
 }
 
-/** 에어록(사막): 해치 한쪽에 닿으면 반대쪽도 닿는다 — 도달 집합을 해치 너머로 넓힌다 */
+/** 에어록(사막)·케이블카(협곡): 한쪽에 닿으면 반대쪽도 닿는다 — 도달 집합을 다리 너머로 넓힌다 */
 function throughAirlocks(map, seen, cellOk) {
   const W = map.width;
   for (let changed = true; changed;) {
     changed = false;
-    for (const a of map.airlocks ?? []) {
-      const pts = [a.inside, a.outside].map((p) => [Math.floor(p.x), Math.floor(p.y)]);
+    for (const a of map.bridges ?? []) {
+      const pts = [a.a, a.b].map((p) => [Math.floor(p.x), Math.floor(p.y)]);
       const k = pts.map(([x, y]) => x + y * W);
       for (const [from, to] of [[0, 1], [1, 0]]) {
         if (!seen[k[from]] || seen[k[to]]) continue;
@@ -153,7 +153,7 @@ export function validateMap(map) {
   }
   for (const o of map.objects) {
     if (o.type === 'emergency') continue;
-    if (!seen[Math.floor(o.x) + Math.floor(o.y) * W]) errors.push(`① ${o.type === 'vent' ? '벤트' : o.type === 'airlock' ? '에어록' : '미션 지점'} ${o.id}에 갈 수 없음`);
+    if (!seen[Math.floor(o.x) + Math.floor(o.y) * W]) errors.push(`① ${o.type === 'vent' ? '벤트' : o.type === 'airlock' ? '에어록' : o.type === 'cable' ? '케이블' : '미션 지점'} ${o.id}에 갈 수 없음`);
   }
   for (const s of map.spawns) if (!seen[Math.floor(s.x) + Math.floor(s.y) * W]) errors.push(`① 스폰 (${s.x},${s.y})에 갈 수 없음`);
 
@@ -169,14 +169,14 @@ export function validateMap(map) {
   };
   let fx = sx, fy = sy;
   outer: for (let r = 0; r < 6; r++) for (let oy = -r; oy <= r; oy++) for (let ox = -r; ox <= r; ox++) if (fat(sx + ox, sy + oy)) { fx = sx + ox; fy = sy + oy; break outer; }
-  // 에어록 작업 지점은 해치 바로 앞이라 3×3 칸이 안 나올 수 있다 — 그 둘레 칸에서 이어 본다
+  // 에어록 작업 지점·케이블 승강 지점은 가장자리라 3×3 칸이 안 나올 수 있다 — 그 둘레 칸에서 이어 본다
   const fatSeen = reachable(map, fx, fy, fat);
   for (let changed = true; changed;) {
     changed = false;
-    for (const a of map.airlocks ?? []) {
+    for (const a of map.bridges ?? []) {
       const near = (p) => { for (let r = 0; r <= 3; r++) for (let oy = -r; oy <= r; oy++) for (let ox = -r; ox <= r; ox++) { const x = Math.floor(p.x) + ox, y = Math.floor(p.y) + oy; if (fat(x, y)) return [x, y]; } return null; };
-      const ends = [near(a.inside), near(a.outside)];
-      if (!ends[0] || !ends[1]) { errors.push(`④ 에어록 ${a.id}: 해치 앞이 너무 좁음`); continue; }
+      const ends = [near(a.a), near(a.b)];
+      if (!ends[0] || !ends[1]) { errors.push(`④ ${a.kind === 'cable' ? '케이블' : '에어록'} ${a.id}: 지점 앞이 너무 좁음`); continue; }
       for (const [from, to] of [[0, 1], [1, 0]]) {
         if (!fatSeen[ends[from][0] + ends[from][1] * W] || fatSeen[ends[to][0] + ends[to][1] * W]) continue;
         const more = reachable(map, ends[to][0], ends[to][1], fat);
@@ -193,13 +193,18 @@ export function validateMap(map) {
 
   // 통계: 허브 → 각 방 중심 근처 최단 이동 시간 (기본 속도)
   const dist = distanceField(map, sx, sy);
-  // 에어록 너머: 해치 안쪽까지 거리 + 통과 시간(초 → 타일 환산) + 바깥 해치 앞에서부터 거리
-  for (const a of map.airlocks ?? []) {
-    const ins = dist[Math.floor(a.inside.x) + Math.floor(a.inside.y) * W];
-    if (!Number.isFinite(ins)) continue;
-    const out = distanceField(map, Math.floor(a.outside.x), Math.floor(a.outside.y));
-    const extra = ins + 4 * WORLD.BASE_SPEED_TILES; // 미니게임 + 통과 연출 ≈ 4초
-    for (let i = 0; i < dist.length; i++) if (out[i] + extra < dist[i]) dist[i] = out[i] + extra;
+  // 다리 너머(에어록: 미니게임 + 통과 ≈ 4초, 케이블: 타는 시간 ≈ 3초): 가까운 끝까지 거리 + 건너는 시간 + 반대 끝에서부터 거리
+  for (let changed = true, guard = 0; changed && guard < 6; guard++) {
+    changed = false;
+    for (const a of map.bridges ?? []) {
+      for (const [p, q] of [[a.a, a.b], [a.b, a.a]]) {
+        const near = dist[Math.floor(p.x) + Math.floor(p.y) * W];
+        if (!Number.isFinite(near) || near + a.extraTiles >= dist[Math.floor(q.x) + Math.floor(q.y) * W]) continue;
+        const far = distanceField(map, Math.floor(q.x), Math.floor(q.y));
+        const extra = near + a.extraTiles;
+        for (let i = 0; i < dist.length; i++) if (far[i] + extra < dist[i]) { dist[i] = far[i] + extra; changed = true; }
+      }
+    }
   }
   const travel = map.rooms.map((r) => {
     let best = Infinity;

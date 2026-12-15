@@ -12,6 +12,7 @@ import { crisisSlowMul } from './sabotage.js';
 import { killPlayer } from './kill.js';
 import { checkGameEnd } from './gameEnd.js';
 import { callRoleHook } from '../roles/index.js';
+import { stepCable } from './cable.js';
 
 const TS = WORLD.TILE;
 const tileOf = (v) => Math.floor(v / TS);
@@ -75,14 +76,21 @@ function stepTransit(game, p, now) {
 }
 
 /** 해치 안에 들어가 있는 순간(다른 사람에게 안 보임) */
-export const inHatch = (game, p) => !!p.transit && Math.abs(game.now() - p.transit.at - AIR.TRANSIT_SWAP_MS) < AIR.TRANSIT_SWAP_MS * 0.22;
+export const inHatch = (game, p) => !!p.transit && p.transit.kind !== 'cable' && Math.abs(game.now() - p.transit.at - AIR.TRANSIT_SWAP_MS) < AIR.TRANSIT_SWAP_MS * 0.22;
 
 /** 이동 시스템이 이 사람을 건너뛰어야 하나(통과 중) */
 export const inTransit = (p) => !!p.transit;
 
 /** 매 틱(PLAYING): 통과 진행 · 산소통 · 질식 */
 export function tickAir(game, dt, now = game.now()) {
-  if (!game.map.hasOutdoor || game.phase !== PHASE.PLAYING) return;
+  if (game.phase !== PHASE.PLAYING) return;
+  // 케이블카(협곡): 바깥 공기와 무관
+  for (const p of game.players.values()) {
+    if (p.transit?.kind !== 'cable') continue;
+    if (!p.alive || p.eatenBy) p.transit = null;
+    else stepCable(game, p, now);
+  }
+  if (!game.map.hasOutdoor) return;
   if (game.hatchFx?.length) game.hatchFx = game.hatchFx.filter((f) => now - f.at < 1400);
   for (const p of game.players.values()) {
     if (p.transit) { if (exempt(p)) p.transit = null; else stepTransit(game, p, now); }
@@ -124,6 +132,7 @@ export function speedMulOf(game, p) {
 /** 본인 스냅샷: air(바깥·통과 중) · outdoor · suffocate(질식 경과 ms) · transit{side, ms} · speedMul */
 export function airSnapshot(game, p) {
   const out = {};
+  if (p.transit?.kind === 'cable' && p.alive) out.transit = { kind: 'cable', cableId: p.transit.cableId, side: p.transit.side, ms: Math.round(game.now() - p.transit.at), dur: Math.round(p.transit.dur) };
   if (game.map.hasOutdoor && p.alive) {
     if (p.air != null) out.air = Math.round(p.air);
     if (p.outdoor) out.outdoor = true;

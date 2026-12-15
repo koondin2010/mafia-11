@@ -222,6 +222,7 @@ export const MISSION = Object.freeze({
     holdRatio: 0.9, wires: 1500, switchesBase: 600, switchesPer: 150, leversPer: 500, calibratePer: 600, oxygenBase: 1200, oxygenPer: 250,
     waterPer: 700, prunePer: 250, bloomPer: 800, seedsPer: 300, nutrient: 2000, pipesPer: 120,
     solarPer: 600, signal: 2000, roverPer: 90, balancePer: 300, fusesPer: 500, crankPer: 700, tank: 2400,
+    drillPer: 1100, starsPer: 450, crystalPer: 400, plasma: 2400, relay: 1800, specimenPer: 700,
   }, // 최소 소요 시간
 });
 
@@ -247,6 +248,10 @@ export const SABOTAGE = Object.freeze({
     // 사막 기지 — 기지 정전: 기지 안에서만 시야 축소(바깥은 햇빛)
     ds_blackout: Object.freeze({ mapId: 'desert', roomId: 'ds_power', name: '기지 정전', fixName: '퓨즈함 복구', fixDesc: '끊어진 퓨즈를 같은 숫자의 새 퓨즈로 모두 바꾸세요.', type: 'fuses', params: Object.freeze({ slots: 8, blown: 3 }), timed: false, blackout: true, zone: 'indoor' }),
     // 사막 기지 — 모래폭풍: 바깥 시야가 확 줄고, 제한 시간 안에 레이더 탑 방풍 셔터를 못 내리면 마피아 승리
+    // 협곡 기지 — 일식: 큰 달이 해를 가려 기지 전체가 어두워진다(시민 시야 축소). 발전실 중계기를 다시 켜면 조명이 돌아온다
+    cn_eclipse: Object.freeze({ mapId: 'canyon', roomId: 'cn_power', name: '일식 정전', fixName: '조명 중계기 재부팅', fixDesc: '중계기를 전부 켜세요. 누르면 옆 칸도 같이 바뀌어요.', type: 'relay', params: Object.freeze({ size: 3, presses: 4 }), timed: false, blackout: true }),
+    // 협곡 기지 — 지진: 케이블카가 멈추고(메사는 고립), 제한 시간 안에 수정 동굴 공명을 가라앉히지 못하면 마피아 승리
+    cn_quake: Object.freeze({ mapId: 'canyon', roomId: 'cn_crystal', name: '협곡 지진', fixName: '공명 수정 진정', fixDesc: '흔들리는 수정을 어두운 것부터 밝은 순서로 놓아 공명을 가라앉히세요.', type: 'crystal', params: Object.freeze({ count: 6 }), timed: true, alarm: true, stopsCables: true }),
     ds_storm: Object.freeze({ mapId: 'desert', roomId: 'ds_radar', name: '모래폭풍', fixName: '방풍 셔터 내리기', fixDesc: '셔터 손잡이를 끝까지 돌려 레이더를 덮으세요.', type: 'crank', params: Object.freeze({ turns: 5 }), timed: true, blackout: true, zone: 'outdoor', visionMul: 0.45, alarm: true }),
   }),
   BLACKOUT_VISION: 0.38, // 정전 중 시민(canSabotage 아님) 시야 배율 — 발전기를 켤 때까지
@@ -278,6 +283,19 @@ export const AIR = Object.freeze({
   ENTER: Object.freeze({ type: 'hold', params: Object.freeze({ durationMs: 2500 }), name: '안으로 들어가기', desc: '해치 손잡이를 꾹 누르고 있으면 기압이 맞춰지고 기지 안으로 들어가요. 손을 떼면 게이지가 천천히 줄어요.' }),
 });
 export const airlockMissionId = (id, side) => `airlock:${id}:${side}`;
+
+/**
+ * 케이블카(협곡 기지): 승강장 지점에서 E를 누르면 곤돌라를 타고 반대편 지점으로 건너간다(미니게임 없음, 그동안 이동·능력 불가, 킬 대상 아님).
+ * 레이아웃 cables: [{ id, a:[x,y], b:[x,y] }] — 양 끝은 협곡 가장자리 바닥. 위기 stopsCables(지진) 중에는 새로 탈 수 없다.
+ */
+export const CABLE = Object.freeze({
+  BOARD_MS: 420, // 곤돌라에 올라타는 시간(지점 → 출발점)
+  MS_PER_TILE: 230, // 건너는 속도
+  MIN_RIDE_MS: 2200,
+});
+export const cableMissionId = (id, side) => `cable:${id}:${side}`;
+/** 케이블 한 번 타는 시간(ms, 올라타기 포함) — 서버·클라 같은 식 */
+export const cableRideMs = (c) => CABLE.BOARD_MS + Math.max(CABLE.MIN_RIDE_MS, Math.hypot(c.b.x - c.a.x, c.b.y - c.a.y) * CABLE.MS_PER_TILE);
 
 export const VENT = Object.freeze({
   ACTION_GAP_MS: 350, // 벤트 동작(들어가기/이동/나오기) 사이 최소 간격
@@ -331,6 +349,7 @@ export const TILE_CODE = Object.freeze({
   ROOM: '2', // 방 바닥
   HALL: '3', // 복도 바닥
   PROP: '4', // 바닥 위 충돌 소품 (통과 불가, 시야는 통과)
+  CHASM: '5', // 협곡(낭떠러지): 통과 불가, 시야는 통과 — 건너편이 보인다
 });
 
 /* ───────────── 방 설정 스키마 ─────────────
@@ -351,6 +370,7 @@ export const SETTINGS_SCHEMA = Object.freeze({
       { value: 'ship', label: '우주선' },
       { value: 'greenhouse', label: '외계 온실' },
       { value: 'desert', label: '사막 기지' },
+      { value: 'canyon', label: '협곡 기지' },
       { value: 'random', label: '무작위' },
     ],
   },

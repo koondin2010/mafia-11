@@ -25,6 +25,7 @@ import { checkWin, countAliveByCamp, countTotalByCamp } from './systems/winCheck
 import { initAbilityCooldowns, useAbility, cooldownRemaining, resetAbilityCooldowns, usesLeft, pauseCooldowns, resumeCooldowns, unlockAbility } from './systems/abilities.js';
 import { initSabotage, tickSabotage, cancelSabotageForMeeting, afterMeetingSabotage, sabotageSnapshot, requestSabotage, visionMulOf } from './systems/sabotage.js';
 import { initAir, tickAir, airSnapshot, speedMulOf, inHatch } from './systems/air.js';
+import { onGondola } from './systems/cable.js';
 import { clearMarks, markVisibleTo, isMuted } from './systems/marks.js';
 import { performKill, clearBodies, killPlayer } from './systems/kill.js';
 import { swallow, tickBelly, releaseBelly, digestAll, bellyGroup, isActive } from './systems/belly.js';
@@ -560,6 +561,7 @@ export class Game extends EventEmitter {
       if (!p.alive) o.ghost = true; // 유령 수신자에게만 도달한다
       if (p.vent) o.inVent = true; // 벤트 안 — 유령 수신자에게만 도달한다
       if (p.missionSession) o.busy = true; // "작업 중" — 진짜/가짜 구분 없음
+      if (onGondola(this, p)) o.cable = true; // 곤돌라 안(협곡) — 곤돌라와 함께 그린다
       if (isSick(p)) o.infected = true; // 역병 발병 — 모두에게 보이는 초록 연출
       const mark = markVisibleTo(this, viewer, p.id); // 표식은 붙인 사람과 유령에게만
       if (mark) o.mark = mark;

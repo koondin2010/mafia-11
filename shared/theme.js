@@ -4,6 +4,7 @@
 
 import { GREENHOUSE, GREENHOUSE_LOCATIONS, GREENHOUSE_MISSIONS, GREENHOUSE_CRISES } from './themeGreenhouse.js';
 import { DESERT, DESERT_LOCATIONS, DESERT_MISSIONS, DESERT_CRISES } from './themeDesert.js';
+import { CANYON, CANYON_LOCATIONS, CANYON_MISSIONS, CANYON_CRISES } from './themeCanyon.js';
 
 export const SHIP = Object.freeze({
   id: 'ship',
@@ -33,6 +34,13 @@ export const MINIGAME_TYPES = Object.freeze({
   balance: { id: 'balance', name: '저울 맞추기', description: '무게 추를 양쪽 접시에 나눠 수평을 맞추세요.' },
   fuses: { id: 'fuses', name: '퓨즈 교체', description: '끊어진 퓨즈를 같은 숫자의 새 퓨즈로 바꾸세요.', wall: true },
   crank: { id: 'crank', name: '손잡이 돌리기', description: '손잡이를 원을 그리며 끝까지 돌리세요.' },
+  // 협곡 기지
+  drill: { id: 'drill', name: '시추 코어', description: '드릴을 누르고 있다가 빛나는 지층 안에서 떼세요.' },
+  stars: { id: 'stars', name: '별자리 잇기', description: '견본과 똑같이 점과 점을 이으세요.' },
+  crystal: { id: 'crystal', name: '수정 정렬', description: '수정을 어두운 것부터 밝은 순서로 놓으세요.' },
+  plasma: { id: 'plasma', name: '플라즈마 균형', description: '펌프를 눌러 탱크 높이를 모두 같게 맞추세요.' },
+  relay: { id: 'relay', name: '중계기 재부팅', description: '칸을 눌러 모든 중계기를 켜세요. 옆 칸도 같이 바뀌어요.', wall: true },
+  specimen: { id: 'specimen', name: '표본 판별', description: '혼자 다르게 생긴 표본을 고르세요.' },
   tank: { id: 'tank', name: '산소통 끼우기', description: '산소통 홈을 소켓 돌기에 맞춰 끼우고 밸브를 여세요.', airlock: true }, // 에어록 전용(미션 배정 없음)
 });
 // wall: true인 유형(배선·스위치)은 벽에 붙은 패널이다 — 지점이 방 위쪽 벽 바로 아래에 있고, 그림도 벽에 걸린다
@@ -135,6 +143,7 @@ export const MAP_THEMES = Object.freeze({
   ship: Object.freeze({ ...SHIP, locations: LOCATIONS, missions: MISSIONS, crises: Object.freeze(['power', 'oxygen']), minOutdoor: 0 }),
   greenhouse: Object.freeze({ ...GREENHOUSE, locations: GREENHOUSE_LOCATIONS, missions: GREENHOUSE_MISSIONS, crises: GREENHOUSE_CRISES, minOutdoor: 0 }),
   desert: Object.freeze({ ...DESERT, locations: DESERT_LOCATIONS, missions: DESERT_MISSIONS, crises: DESERT_CRISES }),
+  canyon: Object.freeze({ ...CANYON, locations: CANYON_LOCATIONS, missions: CANYON_MISSIONS, crises: CANYON_CRISES }),
 });
 export const MAP_IDS = Object.freeze(Object.keys(MAP_THEMES));
 export const themeOf = (mapId) => MAP_THEMES[mapId] ?? MAP_THEMES.ship;

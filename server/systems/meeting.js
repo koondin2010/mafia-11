@@ -26,6 +26,7 @@ export function reportBody(game, playerId) {
   if (!p.alive) return { ok: false, reason: 'dead' };
   if (p.eatenBy) return { ok: false, reason: 'eaten' };
   if (p.vent) return { ok: false, reason: 'vent' };
+  if (p.transit) return { ok: false, reason: 'busy' }; // 에어록 통과·곤돌라 안
   const range = REPORT_RANGE_TILES * WORLD.TILE;
   let best = null, bd = Infinity, blocked = false;
   for (const b of game.bodies) {
@@ -47,6 +48,7 @@ export function callEmergency(game, playerId) {
   if (!p.alive) return { ok: false, reason: 'dead' };
   if (p.eatenBy) return { ok: false, reason: 'eaten' };
   if (p.vent) return { ok: false, reason: 'vent' };
+  if (p.transit) return { ok: false, reason: 'busy' };
   const e = game.map.emergency;
   if (Math.hypot(e.x * WORLD.TILE - p.x, e.y * WORLD.TILE - p.y) > WORLD.INTERACT_EMERGENCY_TILES * WORLD.TILE) return { ok: false, reason: 'range' };
   if (crisisBlocksEmergency(game)) return { ok: false, reason: 'sabotage' }; // 위기(정전·산소) 중엔 긴급 버튼 불가(신고는 가능)

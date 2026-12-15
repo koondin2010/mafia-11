@@ -24,8 +24,15 @@ import balance from './balance.js';
 import fuses from './fuses.js';
 import crank from './crank.js';
 import tank from './tank.js'; // 에어록 전용
+// 협곡 기지
+import drill from './drill.js';
+import stars from './stars.js';
+import crystal from './crystal.js';
+import plasma from './plasma.js';
+import relay from './relay.js';
+import specimen from './specimen.js';
 
-const REGISTRY = new Map([hold, wires, switches, levers, calibrate, oxygen, water, prune, bloom, seeds, nutrient, pipes, solar, signal, rover, balance, fuses, crank, tank].map((m) => [m.id, m]));
+const REGISTRY = new Map([hold, wires, switches, levers, calibrate, oxygen, water, prune, bloom, seeds, nutrient, pipes, solar, signal, rover, balance, fuses, crank, tank, drill, stars, crystal, plasma, relay, specimen].map((m) => [m.id, m]));
 
 export function getMinigame(type) {
   return REGISTRY.get(type) ?? null;

@@ -4,10 +4,11 @@ import { validateMap } from '../server/map/validateMap.js';
 import shipLayout from '../server/map/shipLayout.js';
 import greenhouseLayout from '../server/map/greenhouseLayout.js';
 import desertLayout from '../server/map/desertLayout.js';
+import canyonLayout from '../server/map/canyonLayout.js';
 import { SETTINGS_SCHEMA } from '../shared/constants.js';
 
 let failed = false;
-for (const layout of [shipLayout, greenhouseLayout, desertLayout]) {
+for (const layout of [shipLayout, greenhouseLayout, desertLayout, canyonLayout]) {
   const map = buildMap(layout, { maxPlayers: SETTINGS_SCHEMA.maxPlayers.max });
   const r = validateMap(map);
   console.log(`\n[${layout.id}] ${layout.width}×${layout.height} 타일 · 방 ${map.rooms.length} · 복도 ${map.corridors.length} · 오브젝트 ${map.objects.length} · 스폰 ${map.spawns.length}`);

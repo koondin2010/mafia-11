@@ -38,7 +38,7 @@ export function ventAction(game, playerId, { action, ventId } = {}) {
 
   if (action === 'enter') {
     if (p.vent) return { ok: false, reason: 'already' };
-    if (p.missionSession) return { ok: false, reason: 'busy' };
+    if (p.missionSession || p.transit) return { ok: false, reason: 'busy' };
     let best = null, bd = Infinity;
     for (const v of game.map.vents ?? []) {
       if (ventId && v.id !== ventId) continue;

@@ -19,6 +19,7 @@ import { getMissionType } from '../missions/index.js';
 import { checkGameEnd } from './gameEnd.js';
 import { resolveCrisis } from './sabotage.js';
 import { beginTransit } from './air.js';
+import { startCable } from './cable.js';
 
 const MAX_SAME_ROOM = 2; // 한 사람 배정 안에서 첫 단계 방이 같은 미션은 최대 2개
 
@@ -194,6 +195,7 @@ export function startMission(game, playerId, { missionId } = {}) {
   if (p.transit) return { ok: false, reason: 'busy' };
   if (typeof missionId === 'string' && missionId.startsWith('sabotage:')) return startFix(game, p, missionId.slice(9), now);
   if (typeof missionId === 'string' && missionId.startsWith('airlock:')) return startAirlock(game, p, missionId, now);
+  if (typeof missionId === 'string' && missionId.startsWith('cable:')) return startCable(game, p, missionId, now);
   const entry = p.missions?.find((e) => e.missionId === missionId);
   if (!entry) return { ok: false, reason: 'notAssigned' };
   const mission = getMission(missionId);

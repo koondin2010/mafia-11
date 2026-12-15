@@ -30,7 +30,7 @@ const meetingsMode = flag('meetings');
 const flaky = flag('flaky');
 const randomRoles = flag('random-roles');
 const stay = flag('stay');
-const mapOpt = opt('map', null); // 방장 봇이 고를 맵 (ship | greenhouse | desert)
+const mapOpt = opt('map', null); // 방장 봇이 고를 맵 (ship | greenhouse | desert | canyon)
 const accountToken = opt('account'); // 선택: 방장 봇이 이 계정 토큰으로 입장 → 판이 끝나면 전적 기록(배포 서버 기록 점검용)
 const FAKE_LIMIT = 2; // 마피아 봇이 하는 척할 가짜 미션 수
 let room = (opt('room', '') ?? '').toUpperCase();
@@ -56,6 +56,22 @@ async function loadMapData() {
     ...m, grid: makeGrid(m), stationById: new Map(m.stations.map((s) => [s.stationId, s])),
     fixByKind: new Map(m.objects.filter((o) => o.type === 'fix').map((o) => [o.kind, o])),
   };
+  // 걸어서 이어진 덩어리 번호(협곡 메사처럼 케이블로만 가는 곳을 알아보려고)
+  const comp = new Int32Array(m.width * m.height).fill(-1);
+  for (let i = 0, n = 0; i < comp.length; i++) {
+    if (comp[i] >= 0 || mapData.grid.solid[i]) continue;
+    const q = [i]; comp[i] = n;
+    for (let h = 0; h < q.length; h++) {
+      const c = q[h], cx = c % m.width, cy = (c / m.width) | 0;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = cx + dx, ny = cy + dy, k = ny * m.width + nx;
+        if (nx < 0 || ny < 0 || nx >= m.width || ny >= m.height || comp[k] >= 0 || mapData.grid.solid[k]) continue;
+        comp[k] = n; q.push(k);
+      }
+    }
+    n += 1;
+  }
+  mapData.compAt = (x, y) => comp[Math.floor(y) * m.width + Math.floor(x)];
   return mapData;
 }
 
@@ -145,7 +161,22 @@ function startBot(i, { host = false, onRoom } = {}) {
     const a = near(goal.st, 'outside');
     return go(a, 'out', a.inside);
   };
-  const nextMission = () => viaAirlock(nextMissionRaw());
+  // 협곡 케이블카: 목표가 걸어서 못 가는 덩어리(메사 ↔ 절벽)면 같은 덩어리의 승강 지점부터 간다
+  const viaCable = (goal) => {
+    const cables = mapData?.cables ?? [];
+    if (!goal || !cables.length || !alive || !self || self.transit) return goal;
+    const me = { x: self.x / TS, y: self.y / TS };
+    const mine = mapData.compAt(me.x, me.y), theirs = mapData.compAt(goal.st.x, goal.st.y);
+    if (mine === theirs || mine < 0 || theirs < 0) return goal;
+    let best = null, bd = Infinity;
+    for (const c of cables) for (const [s0, s1, side] of [[c.a, c.b, 'a'], [c.b, c.a, 'b']]) {
+      if (mapData.compAt(s0.x, s0.y) !== mine) continue;
+      const d = Math.hypot(s0.x - me.x, s0.y - me.y) + Math.hypot(s1.x - goal.st.x, s1.y - goal.st.y);
+      if (d < bd) { bd = d; best = { m: { missionId: `cable:${c.id}:${side}`, stationId: `cable:${c.id}:${side}` }, st: s0 }; }
+    }
+    return best ?? goal;
+  };
+  const nextMission = () => viaCable(viaAirlock(nextMissionRaw()));
   const nextMissionRaw = () => {
     if (!missionsMode || !mapData || !self) return null;
     // 위기 중엔 산 시민팀 봇이 수리 지점으로 (마피아는 모른 척 하던 일을 계속)
@@ -373,7 +404,16 @@ function startBot(i, { host = false, onRoom } = {}) {
         }
       }
     }
-    if (inSession) return; // 미션 중엔 이동 정지(서버도 멈춘다)
+    if (inSession || self?.transit) return; // 미션 중·통과 중엔 이동 정지(서버도 멈춘다)
+    if (bellyGoal && self && !chasing && viaCable({ st: bellyGoal }).m) {
+      const g = viaCable({ st: bellyGoal });
+      const gx = g.st.x * TS, gy = g.st.y * TS;
+      if (Math.hypot(gx - self.x, gy - self.y) <= TS * 1.1) { if (Date.now() - startAt > 1000) { startAt = Date.now(); send(C2S.MISSION_START, { missionId: g.m.missionId }); } return; }
+      if (!path || pathFor !== g.m.stationId) { path = findPath(mapData, self.x, self.y, g.st.x, g.st.y, false); pathFor = g.m.stationId; }
+      while (path?.length && Math.hypot(path[0].x - self.x, path[0].y - self.y) < 6) path.shift();
+      if (path?.length) { const wp = path[0], len = Math.hypot(wp.x - self.x, wp.y - self.y) || 1; seq += 1; send(C2S.INPUT, { seq, dx: +((wp.x - self.x) / len).toFixed(3), dy: +((wp.y - self.y) / len).toFixed(3) }); }
+      return;
+    }
     if (bellyGoal && self && !chasing) {
       if (!path || pathFor !== 'emergency' || (stuck > 3 && Date.now() > repathAt)) {
         path = findPath(mapData, self.x, self.y, bellyGoal.x, bellyGoal.y + 2.6, false);

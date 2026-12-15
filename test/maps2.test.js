@@ -12,12 +12,12 @@ import { fakeClock, quietLog, seededRand } from './_helpers.js';
 
 const TS = WORLD.TILE;
 const START = TIMING.ROLE_REVEAL_COUNTDOWN_MS + TIMING.ROLE_REVEAL_SHOW_MS + TIMING.MAP_INTRO_MS;
-const NEW_TYPES = ['water', 'prune', 'bloom', 'seeds', 'nutrient', 'pipes', 'solar', 'signal', 'rover', 'balance', 'fuses', 'crank'];
+const NEW_TYPES = ['water', 'prune', 'bloom', 'seeds', 'nutrient', 'pipes', 'solar', 'signal', 'rover', 'balance', 'fuses', 'crank', 'drill', 'stars', 'crystal', 'plasma', 'relay', 'specimen'];
 
 /** 맵의 단계·위기에서 그 유형의 params를 전부 모은다 */
 function paramsOf(type) {
   const out = [];
-  for (const id of ['greenhouse', 'desert']) for (const s of allSteps(id)) if (s.type === type) out.push(s.params);
+  for (const id of ['greenhouse', 'desert', 'canyon']) for (const s of allSteps(id)) if (s.type === type) out.push(s.params);
   for (const c of Object.values(SABOTAGE.CRISES)) if (c.type === type) out.push(c.params);
   return out;
 }
@@ -91,7 +91,7 @@ test('미니게임: 꼼수 답 거부 (배관 길이 다름 · 로버 바위 통
 });
 
 test('맵별 위기: 맵마다 정확히 2개 · 정전형 1 + 고유 1 · 남의 맵 위기는 거부', () => {
-  for (const id of ['ship', 'greenhouse', 'desert']) {
+  for (const id of ['ship', 'greenhouse', 'desert', 'canyon']) {
     const kinds = crisesOfMap(id);
     assert.equal(kinds.length, 2, id);
     assert.equal(kinds.filter((k) => SABOTAGE.CRISES[k].blackout && !SABOTAGE.CRISES[k].timed).length, 1, `${id}: 시야 줄이는 정전형`);
@@ -282,16 +282,16 @@ test('사막: 사람마다 바깥 미션이 최소 minOutdoor개 (서로 다른 
 });
 
 test('맵 설정: 온실·사막을 고르면 그 맵으로 시작 · 미션은 그 맵 것만', () => {
-  for (const id of ['greenhouse', 'desert']) {
+  for (const id of ['greenhouse', 'desert', 'canyon']) {
     const { game } = playing(id);
     assert.equal(game.map.id, id);
-    const prefix = id === 'greenhouse' ? 'gh_' : 'ds_';
+    const prefix = { greenhouse: 'gh_', desert: 'ds_', canyon: 'cn_' }[id];
     for (const p of game.playerList()) for (const x of p.missions) assert.ok(x.missionId.startsWith(prefix), x.missionId);
   }
 });
 
 test('미션 배정: 연계(단계 2개 이상) 미션은 정확히 floor(n/2)개', () => {
-  for (const mapId of ['ship', 'greenhouse', 'desert']) {
+  for (const mapId of ['ship', 'greenhouse', 'desert', 'canyon']) {
     const pool = themeOf(mapId).missions;
     for (const n of [2, 3, 4, 6]) {
       for (let seed = 1; seed <= 20; seed++) {
@@ -302,6 +302,79 @@ test('미션 배정: 연계(단계 2개 이상) 미션은 정확히 floor(n/2)�
       }
     }
   }
+});
+
+/* ───────── 협곡 기지: 협곡 타일 · 케이블카 ───────── */
+const passRide = (clock, ms) => { for (let t = 0; t <= ms + 100; t += 50) clock.advance(50); };
+
+test('협곡: 협곡 칸은 못 지나가도 건너편이 보인다 · 메사(허브)는 케이블로만 · 북쪽 터널로 양쪽이 이어짐', async () => {
+  const { hasLineOfSight, isSolidTile } = await import('../shared/physics.js');
+  const { game } = playing('canyon');
+  const map = game.map;
+  const at = (x, y) => map.tiles[y * map.width + x];
+  assert.equal(at(64, 45), 5, '협곡');
+  assert.equal(isSolidTile(game.grid, 64, 45), true);
+  // 서쪽 승강장 끝에서 메사가 보인다(협곡 위로 시야가 열림)
+  assert.equal(hasLineOfSight(game.grid, 58.5 * TS, 45.5 * TS, 69.5 * TS, 45.5 * TS), true);
+  assert.equal(map.cables.length, 2);
+  // 메사 둘레는 전부 협곡(걸어서는 못 나간다)
+  const hub = map.rooms.find((r) => r.id === 'cn_hub');
+  for (let x = hub.x - 1; x <= hub.x + hub.w; x++) { assert.equal(at(x, hub.y - 1), 5); assert.equal(at(x, hub.y + hub.h), 5); }
+  // 터널은 협곡 위(바위 속)를 가로지른다
+  for (let x = 60; x < 90; x++) assert.equal(at(x, 8), 3, `터널 ${x}`);
+});
+
+test('협곡: 케이블카 — 승강 지점에서 E면 미니게임 없이 건너감 · 타는 동안 킬·신고·이동 불가 · 다른 사람에겐 곤돌라로 보임', async () => {
+  const { cableRideMs } = await import('../shared/constants.js');
+  const { game, clock, list: [m, c, d] } = playing('canyon');
+  const map = game.map;
+  const cw = map.cables.find((x) => x.id === 'cw');
+  const objB = map.objects.find((o) => o.id === 'cable:cw:b'); // 메사 쪽
+  assert.equal(objB.roomId, 'cn_hub');
+  [c.x, c.y] = [objB.x * TS + 10, objB.y * TS];
+  assert.equal(game.startMission(c.id, { missionId: 'cable:cw:b' }).ok, true);
+  assert.equal(c.missionSession, null, '퍼즐 없음');
+  assert.equal(c.transit.kind, 'cable');
+  assert.equal(game.startMission(c.id, { missionId: 'cable:cw:b' }).reason, 'busy');
+  // 가운데쯤: 협곡 위
+  clock.advance(cableRideMs(cw) / 2);
+  assert.ok(c.x / TS < objB.x - 2 && c.x / TS > cw.a.x + 2, `협곡 위 ${c.x / TS}`);
+  // 마피아가 바로 옆이어도 못 죽인다
+  [m.x, m.y] = [c.x + 20, c.y];
+  m.cooldowns.kill = 0;
+  assert.equal(game.useAbility(m.id, { id: 'kill', targetId: c.id }).reason, 'noTarget');
+  // 다른 사람에게는 곤돌라와 함께 보인다
+  [d.x, d.y] = [c.x - 2 * TS, c.y];
+  assert.equal(game.buildSnapshot(d).others.find((o) => o.id === c.id)?.cable, true);
+  assert.equal(game.buildSnapshot(c).self.transit.kind, 'cable');
+  passRide(clock, cableRideMs(cw));
+  assert.equal(c.transit, null);
+  assert.ok(Math.hypot(c.x / TS - cw.a.x, c.y / TS - cw.a.y) < 0.05, '서쪽 승강 지점');
+  assert.equal(c.roomId, 'cn_cable_w');
+  // 멀면 못 탄다
+  [c.x, c.y] = [cw.a.x * TS + 4 * TS, cw.a.y * TS];
+  assert.equal(game.startMission(c.id, { missionId: 'cable:cw:a' }).reason, 'range');
+});
+
+test('협곡: 지진(제한 시간) 중엔 케이블을 새로 못 탐 · 일식은 시민 시야만 줄임', () => {
+  const { game, clock, list: [m, c] } = playing('canyon');
+  assert.equal(SABOTAGE.CRISES.cn_quake.timed, true);
+  clock.advance(SABOTAGE.INITIAL_MS);
+  assert.equal(game.requestSabotage(m.id, { kind: 'cn_quake' }).ok, true);
+  const obj = game.map.objects.find((o) => o.id === 'cable:ce:a');
+  [c.x, c.y] = [obj.x * TS, obj.y * TS];
+  assert.equal(game.startMission(c.id, { missionId: obj.id }).reason, 'cableDown');
+  // 수정 동굴에서 고치면 다시 탈 수 있다
+  const fix = game.map.objects.find((o) => o.type === 'fix' && o.kind === 'cn_quake');
+  [c.x, c.y] = [fix.x * TS, fix.y * TS];
+  assert.equal(game.startMission(c.id, { missionId: 'sabotage:cn_quake' }).ok, true);
+  const shades = c.missionSession.secret.shades;
+  clock.advance(getMissionType('crystal').minMs({ count: 6 }) + 10);
+  const order = shades.map((v, i) => [v, i]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+  assert.equal(game.submitMission(c.id, { answer: { order } }).ok, true);
+  [c.x, c.y] = [obj.x * TS, obj.y * TS];
+  clock.advance(1000);
+  assert.equal(game.startMission(c.id, { missionId: obj.id }).ok, true);
 });
 
 /* ───────── 맵 무작위 ───────── */

@@ -150,6 +150,25 @@
   --mg-fuse: #E6E1D3;
   --mg-fuse-blown: #3A3532;
   --mg-ore: #8E9BA8;
+  /* 협곡 기지 미니게임 */
+  --mg-crystal: #B98AF0;
+  --mg-crystal-hi: #EBDCFF;
+  --mg-crystal-dark: #5B3D8A;
+  --mg-crystal-dim: #2E2347;
+  --mg-strata-1: #6E5A8A;
+  --mg-strata-2: #574770;
+  --mg-strata-3: #7E6A5A;
+  --mg-strata-4: #463A5C;
+  --mg-bit: #C9CED6;
+  --mg-plasma: #E06FD0;
+  --mg-plasma-dark: #7A2F75;
+  --mg-alien: #7FC9A8;
+  --mg-alien-dark: #3F7A63;
+  --mg-alien-spot: #E8B84A;
+  --mg-night: #171329;
+  --mg-night-line: #8C7FD9;
+  --mg-star: #F2E9C9;
+  --mg-relay-off: #3A3550;
   --map-crate: #C98A3E; /* 상자: 주황 · 파랑 · 초록 */
   --map-crate-edge: #E3A85E;
   --map-crate-blue: #4A7FB5;
