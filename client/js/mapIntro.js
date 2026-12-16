@@ -3,6 +3,7 @@
 //   ship       : 워프 별줄기가 점으로 줄며 도착 → 우주선이 미끄러져 들어옴 → SPACE(철판 딸깍) → 음파 핑
 //   greenhouse : 돔 뼈대가 그려지고 씨앗이 떨어져 싹이 자람 → 봉오리가 차례로 켜짐 → 유리 ALGAMOTO가 흙에서 솟음(음 하나씩 + 유리 팅) → 덩굴·선인장이 자람 → 외계 새
 //   desert     : 해가 언덕 뒤에서 떠오르고 바람이 크게 한 번 → 큰 북 → MINDS가 모래에서 솟아 내려앉음(둔탁) → 노란 수정이 솟고 금빛이 지나감
+//   temple     : 해가 피라미드 뒤에서 떠오르고 밀림이 양옆으로 갈라짐 → 돌 블록 MINDS가 하나씩 쿵 → 태양 원반·이끼·덩굴 → 돌이 굴러와 멈춤
 //   canyon     : 행성이 떠오르고 절벽이 양쪽으로 벌어짐 → 케이블이 그어지고 곤돌라가 들어옴 → FAL·AISE가 양쪽에서 밀려와 쿵 → POWER에 불이 들어옴
 // reduced-motion이면 움직임 없이 마지막 장면 한 장(소리는 그대로), 저사양이면 입자 수를 줄이고 해상도 1배.
 import { $ } from './dom.js';
@@ -14,8 +15,8 @@ import { reducedMotion } from './audio.js';
 import { sfx } from './sound.js';
 
 const TITLE_AT = 1.45; // 로고 글자가 나오기 시작하는 초
-const NAME = { ship: '우주선', greenhouse: '외계 온실', desert: '사막 기지', canyon: '협곡 기지' };
-const SCORE = { ship: 'introShip', greenhouse: 'introGreenhouse', desert: 'introDesert', canyon: 'introCanyon' };
+const NAME = { ship: '우주선', greenhouse: '외계 온실', desert: '사막 기지', canyon: '협곡 기지', temple: '고대 사원' };
+const SCORE = { ship: 'introShip', greenhouse: 'introGreenhouse', desert: 'introDesert', canyon: 'introCanyon', temple: 'introTemple' };
 const kind = (id) => (NAME[id] ? id : 'ship');
 
 let raf = 0, t0 = 0, mapId = 'ship', active = false, hideTimer = 0, safety = 0;

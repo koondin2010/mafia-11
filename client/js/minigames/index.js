@@ -31,8 +31,15 @@ import crystal from './crystal.js';
 import plasma from './plasma.js';
 import relay from './relay.js';
 import specimen from './specimen.js';
+// 고대 사원
+import glyphs from './glyphs.js';
+import rings from './rings.js';
+import brush from './brush.js';
+import dials from './dials.js';
+import scanner from './scanner.js';
+import tiles from './tiles.js';
 
-const REGISTRY = new Map([hold, wires, switches, levers, calibrate, oxygen, water, prune, bloom, seeds, nutrient, pipes, solar, signal, rover, balance, fuses, crank, tank, drill, stars, crystal, plasma, relay, specimen].map((m) => [m.id, m]));
+const REGISTRY = new Map([hold, wires, switches, levers, calibrate, oxygen, water, prune, bloom, seeds, nutrient, pipes, solar, signal, rover, balance, fuses, crank, tank, drill, stars, crystal, plasma, relay, specimen, glyphs, rings, brush, dials, scanner, tiles].map((m) => [m.id, m]));
 
 export function getMinigame(type) {
   return REGISTRY.get(type) ?? null;

@@ -178,6 +178,25 @@ export function buildMap(layout, { maxPlayers = 15 } = {}) {
     cables.push({ id: c.id, a: end(c.a), b: end(c.b) });
   }
 
+  // 굴러오는 돌 길(사원): 꺾이는 점들(절대 타일) → 타일 가운데 좌표 + 길이. 길 위 모든 칸이 바닥이어야 한다(소품 위 X)
+  const boulders = [];
+  for (const b of layout.boulders ?? []) {
+    const path = b.path.map(([x, y]) => ({ x: x + 0.5, y: y + 0.5 }));
+    let length = 0;
+    for (let i = 1; i < b.path.length; i++) {
+      const [x0, y0] = b.path[i - 1], [x1, y1] = b.path[i];
+      if (x0 !== x1 && y0 !== y1) problems.push(`돌 길 ${b.id}: 꺾이는 점은 가로·세로로만 (${x0},${y0})→(${x1},${y1})`);
+      const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
+      for (let k = 0; k <= n; k++) {
+        const x = x0 + Math.sign(x1 - x0) * k, y = y0 + Math.sign(y1 - y0) * k;
+        const t = tiles[at(x, y)];
+        if (t !== T.ROOM && t !== T.HALL) problems.push(`돌 길 ${b.id}: 바닥이 아닌 칸 (${x},${y})`);
+      }
+      length += n;
+    }
+    boulders.push({ id: b.id, name: b.name ?? b.id, path, length });
+  }
+
   // 긴급 버튼 테이블
   const [tx, ty, tw, th] = layout.emergencyTable;
   for (let y = ty; y < ty + th; y++) for (let x = tx; x < tx + tw; x++) tiles[at(x, y)] = T.PROP;
@@ -278,7 +297,7 @@ export function buildMap(layout, { maxPlayers = 15 } = {}) {
     id: layout.id, name: layout.name, width: W, height: H, tileSize: WORLD.TILE,
     tiles, roomGrid, rooms,
     corridors: layout.corridors.map((c) => ({ ...c })),
-    props, objects, spawns, vents, doors, airlocks, cables,
+    props, objects, spawns, vents, doors, airlocks, cables, boulders,
     bridges: [...airlocks.map((a) => ({ id: a.id, kind: 'airlock', a: a.inside, b: a.outside, extraTiles: 4 * WORLD.BASE_SPEED_TILES })), ...cables.map((c) => ({ id: c.id, kind: 'cable', a: c.a, b: c.b, extraTiles: 3 * WORLD.BASE_SPEED_TILES }))], // 검증·통계: 걸어서는 못 가지만 이어진 두 점
     hubRoomId: layout.hubRoomId,
     emergency: { ...layout.emergency },
@@ -314,6 +333,7 @@ export function serializeMap(map) {
     doors: map.doors.map(({ id, roomId, tiles, x, y }) => ({ id, roomId, tiles, x, y })), // 문 사보타주 출입구(정적 데이터)
     airlocks: map.airlocks, // 에어록(사막): 안·바깥 작업 지점과 해치 위치
     cables: map.cables, // 케이블카(협곡): 양 끝 승강 지점
+    boulders: map.boulders, // 굴러오는 돌 길(사원): [{id, name, path[{x,y}], length}]
     emergency: map.emergency,
     hubRoomId: map.hubRoomId,
     hull: map.hull,

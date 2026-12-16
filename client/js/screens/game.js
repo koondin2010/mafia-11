@@ -31,6 +31,7 @@ import { sfx } from '../sound.js';
 import { setAmbience } from '../ambience.js';
 import { effects, reducedMotion } from '../audio.js';
 import { drawCables, drawGondolaBack, drawGondolaFront } from '../cableUi.js';
+import { drawBoulders, boulderAudio, boulderPositions } from '../boulderUi.js';
 import { drawAirlockPoints, drawHatchOpen, hatchOpenAt, drawSandPiles, drawTransitShade, drawSuffocation, suffocationSway } from '../airlockUi.js';
 
 const RAYS_NORMAL = 96;
@@ -549,7 +550,7 @@ function setMapAlert(on) {
 function setMapMode(sabotage) {
   sabotageMapOpen = sabotage;
   $('map-overlay').classList.toggle('map-overlay-sabotage', sabotage);
-  $('map-title').textContent = sabotage ? '사보타주' : ({ greenhouse: '온실 지도', desert: '사막 기지 지도', canyon: '협곡 기지 지도' }[world?.map.look] ?? '우주선 지도');
+  $('map-title').textContent = sabotage ? '사보타주' : ({ greenhouse: '온실 지도', desert: '사막 기지 지도', canyon: '협곡 기지 지도', temple: '고대 사원 지도' }[world?.map.look] ?? '우주선 지도');
   show($('sabotage-layer'), sabotage);
   invalidateSabotageLayer();
 }
@@ -715,6 +716,13 @@ function frame(t) {
     drawSandPiles(g, world.sandPiles, now, C, { still: reducedMotion(), cull: (x, y) => Math.abs(x - cam.x) < vw && Math.abs(y - cam.y) < vh });
   }
 
+  // 사원: 굴러오는 돌(쉬는 돌은 돌문 안) — 소리는 거리로 줄이고, 가까이 굴러오면 화면이 흔들린다
+  if (world.map.boulders?.length) {
+    drawBoulders(g, world, now, C, { still: reducedMotion(), cull: (x, y) => Math.abs(x - cam.x) < vw + ts * 2 && Math.abs(y - cam.y) < vh + ts * 2 });
+    const bs = boulderAudio(world, now, { x: selfX, y: selfY });
+    if (bs > 0 && now > shake.until - 80) shake = { until: now + 160, mag: bs };
+  }
+
   // 협곡 케이블카: 승강장 + 케이블(사람보다 먼저)
   if (world.map.cables?.length) drawCables(g, world.map, ts, C, { x0: cam.x - vw, y0: cam.y - vh, x1: cam.x + vw, y1: cam.y + vh });
 
@@ -814,7 +822,7 @@ function frame(t) {
 
   // HUD
   const room = roomAt(world.map, selfX, selfY);
-  hud.setRoomLabel(world.transit?.kind === 'cable' ? '케이블카' : room ? room.name : world.outdoor ? '바깥 모래밭' : world.map.look === 'greenhouse' ? '흙길' : world.map.look === 'canyon' ? '통로' : '복도');
+  hud.setRoomLabel(world.transit?.kind === 'cable' ? '케이블카' : room ? room.name : world.outdoor ? '바깥 모래밭' : world.map.look === 'greenhouse' ? '흙길' : world.map.look === 'canyon' ? '통로' : world.map.look === 'temple' ? '회랑' : '복도');
   // 배 속 / 삼키기 / 게임 중 채팅
   if ((world.eatenBy ?? null) !== lastEaten) {
     if (world.eatenBy && !lastEaten) {
@@ -850,6 +858,7 @@ function frame(t) {
   const extras = {
     doors: [...world.doorsClosed].map((id) => world.map.doors.find((d) => d.id === id)?.tiles ?? []),
     alarms: playing && world.sabotage ? fixPoints.filter((f) => f.kind === world.sabotage.kind) : [],
+    boulders: playing && world.rolling?.size ? boulderPositions(world, now) : null,
   };
   if (getPref('minimap')) minimap.draw(selfX, selfY, now, dpr, dots, markers, extras);
   if (mapOpen) fullMap.draw(selfX, selfY, now, dpr, dots, markers, extras);
@@ -985,6 +994,7 @@ export function onMeetingStart() {
 export function onDied(_c, cause) {
   if (cause === 'eject') return; // 추방은 회의 화면이 연출한다
   if (cause === 'suffocate') showCenter('산소가 바닥났어요', '', { ms: 2600 });
+  if (cause === 'boulder') { showCenter('돌에 깔렸어요', '', { ms: 2600 }); sfx('crushed'); }
   sfx('death');
   const fx = $('death-fx');
   show(fx, false);

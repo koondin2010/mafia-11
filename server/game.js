@@ -24,6 +24,7 @@ import { initEmergency, onMeetingEnded, canCallEmergency, canReportBody, emergen
 import { checkWin, countAliveByCamp, countTotalByCamp } from './systems/winCheck.js';
 import { initAbilityCooldowns, useAbility, cooldownRemaining, resetAbilityCooldowns, usesLeft, pauseCooldowns, resumeCooldowns, unlockAbility } from './systems/abilities.js';
 import { initSabotage, tickSabotage, cancelSabotageForMeeting, afterMeetingSabotage, sabotageSnapshot, requestSabotage, visionMulOf } from './systems/sabotage.js';
+import { initBoulders, tickBoulders, cancelBouldersForMeeting, afterMeetingBoulders, boulderSnapshot } from './systems/boulders.js';
 import { initAir, tickAir, airSnapshot, speedMulOf, inHatch } from './systems/air.js';
 import { onGondola } from './systems/cable.js';
 import { clearMarks, markVisibleTo, isMuted } from './systems/marks.js';
@@ -221,6 +222,7 @@ export class Game extends EventEmitter {
         initEmergency(this, now);
         initAbilityCooldowns(this, now); // 킬은 killInitialCooldown부터
         initSabotage(this, now);
+        initBoulders(this, now); // 돌 굴리기(사원)
         assignMissions(this); // 진짜/가짜 목록 배정 + 각자에게 missionAssigned
       } else if (prev === PHASE.MEETING_RESULT) {
         onMeetingEnded(this, now); // 긴급 공용 쿨타임 시작 — 원인(신고/긴급) 무관
@@ -229,6 +231,7 @@ export class Game extends EventEmitter {
         advanceInfections(this); // 이번 회의에서 감염된 사람은 이제 발병(초록 연출)
         clearBodies(this);
         afterMeetingSabotage(this, now); // 사보타주 공용 쿨타임 다시
+        afterMeetingBoulders(this, now);
         clearMarks(this); // 표식은 "다음 회의까지" — 회의가 끝나면 사라진다
       }
       this.meeting = null;
@@ -248,6 +251,7 @@ export class Game extends EventEmitter {
       // 시작 처리(이동·미션·벤트 정지, 진행도 고정, onMeetingStart)는 systems/meeting.js
       pauseCooldowns(this); // 회의 동안 능력 쿨타임 정지
       cancelSabotageForMeeting(this); // 위기 취소 + 문 열기
+      cancelBouldersForMeeting(this); // 굴러가던 돌은 사라진다
       beginMeeting(this, data);
       this.emit('meetingStart', {});
       // discussTime = 0이면 callMeeting이 곧바로 VOTE로 넘긴다
@@ -525,6 +529,8 @@ export class Game extends EventEmitter {
     tickMissionSessions(this, now);
     tickSabotage(this, now);
     if (this.phase !== PHASE.PLAYING) return; // 사보타주 시간 초과로 게임이 끝났다
+    tickBoulders(this, now); // 굴러가는 돌에 치이면 가루(사원)
+    if (this.phase !== PHASE.PLAYING) return;
     enforceVentLimits(this, now); // 체류 제한(직업 ventMaxSec) — 시간이 다 되면 강제로 나온다
     pruneVentFx(this, now);
     if (this.shotFx.length) this.shotFx = this.shotFx.filter((f) => now - f.at < SHOT.FX_MS);
@@ -619,6 +625,7 @@ export class Game extends EventEmitter {
       emergencyRemainingMs: Math.round(emergencyRemainingMs(this, now)), // 공용 정보(누출 아님)
     };
     Object.assign(snap, sabotageSnapshot(this, viewer, now));
+    Object.assign(snap, boulderSnapshot(this, viewer, !!this.getRoleOf(viewer)?.canSabotage, now));
     if (ventFx.length) snap.ventFx = ventFx;
     if (sand.length) snap.sandPiles = sand;
     if (hatchFx.length) snap.hatchFx = hatchFx;

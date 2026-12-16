@@ -41,6 +41,12 @@ function renderSchematic(map, w, h, { names, pad, fontPx }) {
     for (const c of map.cables) { g.beginPath(); g.moveTo(c.a.x * s, c.a.y * s); g.lineTo(c.b.x * s, c.b.y * s); g.stroke(); }
     g.setLineDash([]);
   }
+  // 사원: 굴러오는 돌 길(점선)
+  if (map.boulders?.length) {
+    g.strokeStyle = C.mapBoulder; g.globalAlpha = 0.6; g.lineWidth = Math.max(1, s * 0.4); g.setLineDash([Math.max(2, s * 1.2), Math.max(2, s)]);
+    for (const b of map.boulders) { g.beginPath(); b.path.forEach((p, i) => (i ? g.lineTo(p.x * s, p.y * s) : g.moveTo(p.x * s, p.y * s))); g.stroke(); }
+    g.setLineDash([]); g.globalAlpha = 1;
+  }
   // 긴급 버튼
   g.fillStyle = C.accent;
   g.beginPath(); g.arc(map.emergency.x * s, map.emergency.y * s, Math.max(2, s * 1.1), 0, Math.PI * 2); g.fill();
@@ -109,6 +115,10 @@ function createView(canvas, map, opts) {
           const r = (opts.pulse ? 6 : 3.2) * dpr, x = ox + a.x * s, y = oy + a.y * s;
           g.beginPath(); g.moveTo(x, y - r); g.lineTo(x + r, y + r * 0.8); g.lineTo(x - r, y + r * 0.8); g.closePath(); g.fill(); g.stroke();
         }
+      }
+      if (extras?.boulders?.length) { // 사원: 굴러오는 돌(모두에게 오는 정보)
+        g.fillStyle = C.mapBoulderHi; g.strokeStyle = C.alarm; g.lineWidth = 1.5 * dpr;
+        for (const b of extras.boulders) { g.beginPath(); g.arc(ox + b.x * s, oy + b.y * s, (opts.pulse ? 6 : 3.5) * dpr, 0, Math.PI * 2); g.fill(); g.stroke(); }
       }
       const ts = map.tileSize;
       if (dots) {

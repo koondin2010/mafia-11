@@ -122,6 +122,40 @@ export function solveNewPuzzle(type, pz) {
     case 'plasma': { const moves = solvePlasma(pz.levels, pz.cap); return moves && { answer: { moves }, waitMs: M.plasma + 300 }; }
     case 'relay': { const presses = solveRelay(pz.size, pz.on); return presses && { answer: { presses }, waitMs: M.relay + 300 }; }
     case 'specimen': return { answer: { picks: pz.rounds.map(oddSpecimen) }, waitMs: M.specimenPer * pz.rounds.length + 300 };
+    // 고대 사원
+    case 'glyphs': return { answer: { seq: pz.target.slice() }, waitMs: M.glyphsPer * pz.target.length + 300 };
+    case 'rings': return { answer: { turns: solveRings(pz.start) }, waitMs: M.ringsPer * pz.start.length + 300 };
+    case 'brush': return { answer: { cleared: pz.art.slice() }, waitMs: M.brush + 300 };
+    case 'dials': return { answer: { values: pz.target.slice() }, waitMs: M.dialsPer * pz.target.length + 300 };
+    case 'scanner': return { answer: { found: pz.spots.slice() }, waitMs: M.scannerPer * pz.spots.length + 300 };
+    case 'tiles': { const path = solveTiles(pz); return path && { answer: { path }, waitMs: M.tilesPer * pz.rows + 300 }; }
     default: return null;
   }
+}
+
+/** 해시계 원반: 바깥부터 차례로 맞춘다(바깥 원반 한 칸 = 바로 안쪽도 한 칸) */
+export function solveRings(start) {
+  const turns = [];
+  for (let i = 0; i < start.length; i++) turns.push((8 - ((start[i] + (i > 0 ? turns[i - 1] : 0)) % 8)) % 8);
+  return turns;
+}
+
+/** 압력판 길: 아래 줄 열쇠 판에서 위 줄까지 너비 우선 */
+export function solveTiles({ cols, rows, key, grid }) {
+  const prev = new Map();
+  const q = [];
+  for (let x = 0; x < cols; x++) { const i = (rows - 1) * cols + x; if (grid[i] === key) { prev.set(i, -1); q.push(i); } }
+  for (let h = 0; h < q.length; h++) {
+    const i = q[h];
+    if (Math.floor(i / cols) === 0) { const path = []; for (let k = i; k >= 0; k = prev.get(k)) path.unshift(k); return path; }
+    const x = i % cols, y = Math.floor(i / cols);
+    for (const [dx, dy] of [[0, -1], [1, 0], [-1, 0], [0, 1]]) {
+      const nx = x + dx, ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= cols || ny >= rows) continue;
+      const j = ny * cols + nx;
+      if (grid[j] !== key || prev.has(j)) continue;
+      prev.set(j, i); q.push(j);
+    }
+  }
+  return null;
 }

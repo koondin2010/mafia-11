@@ -49,6 +49,15 @@ test('parseMessage: 스키마 검증', () => {
   assert.deepEqual(parseMessage('{"t":"createRoom","name":"ab"}'), { t: 'createRoom', name: 'ab' });
 });
 
+test('parseMessage: 사보타주 종류 — 모든 맵의 위기·문·돌 굴리기는 통과, 모르는 종류는 거부', async () => {
+  const { SABOTAGE } = await import('../shared/constants.js');
+  for (const kind of Object.keys(SABOTAGE.CRISES)) assert.deepEqual(parseMessage(JSON.stringify({ t: 'sabotage', kind })), { t: 'sabotage', kind }, kind);
+  assert.deepEqual(parseMessage('{"t":"sabotage","kind":"doors","doorId":"d1"}'), { t: 'sabotage', kind: 'doors', doorId: 'd1' });
+  assert.deepEqual(parseMessage('{"t":"sabotage","kind":"boulder","trackId":"north"}'), { t: 'sabotage', kind: 'boulder', trackId: 'north' });
+  assert.equal(parseMessage('{"t":"sabotage","kind":"meteor"}'), null);
+  assert.equal(parseMessage('{"t":"sabotage","kind":"__proto__"}'), null);
+});
+
 test('레이트리밋: 초당 상한 초과 시 거부, 다음 초에 회복', () => {
   let t = 0;
   const rl = new RateLimiter(5, () => t);

@@ -814,11 +814,19 @@ kbd { font-family: inherit; font-size: 0.9em; font-weight: var(--fw-semi); color
 .sab-btn .sab-cd { font-size: var(--fs-12); color: var(--text-2); }
 .sab-btn.is-door .sab-cd { font-size: var(--fs-12); color: var(--text-2); }
 .sab-btn.is-door .sab-cd:empty { display: none; }
+/* 사원 돌 굴리기(돌문 위치) — 문보다 조금 크게, 쿨타임 중엔 남은 초만 */
+.sab-btn.is-boulder { padding: 0; width: 34px; min-width: 34px; height: 34px; min-height: 34px; justify-content: center; }
+.sab-btn.is-boulder .icon { width: 18px; height: 18px; }
+.sab-btn.is-boulder.is-cooling .icon { display: none; }
+.sab-btn.is-boulder .sab-cd:empty { display: none; }
+.sab-btn.is-boulder.is-active { background: var(--sheen), linear-gradient(var(--alarm-fill), var(--alarm-fill)), var(--surface-dim); border-color: var(--alarm); }
 /* 작은 지도(폰): 아이콘만, 버튼도 작게 — 방을 덜 가린다 */
 .sabotage-layer.is-compact .sab-btn { min-height: 34px; min-width: 34px; padding: 0 6px; }
 .sabotage-layer.is-compact .sab-btn.is-door { width: 22px; min-width: 22px; height: 22px; min-height: 22px; padding: 0; border-width: 1px; }
 .sabotage-layer.is-compact .sab-btn.is-door .icon { width: 13px; height: 13px; }
 .sabotage-layer.is-compact .sab-btn.is-door .sab-cd { font-size: 10px; }
+.sabotage-layer.is-compact .sab-btn.is-boulder { width: 26px; min-width: 26px; height: 26px; min-height: 26px; padding: 0; }
+.sabotage-layer.is-compact .sab-btn.is-boulder .icon { width: 14px; height: 14px; }
 .sabotage-layer.is-compact .sab-btn.is-crisis > span:not(.sab-cd) { display: none; }
 .map-overlay-sabotage .map-head h2 { color: var(--alarm); }
 

@@ -67,6 +67,22 @@ const PROFILES = {
   cn_mess: { bed: [['hum', 60, 0.014], ['air', 500, 0.006]] },
   cn_quarters: { bed: [['air', 450, 0.007]] },
   cn_store: { bed: [['air', 380, 0.008]] },
+  // 고대 사원: 돌방은 깊은 울림·물방울, 이끼 쪽은 밀림 새·벌레, 발굴 장비 쪽은 발전기·모니터
+  tp_hub: { bed: [['air', 380, 0.01], ['hum', 70, 0.006]], events: { every: [7, 13], play: chirp } },
+  tp_hall: { bed: [['air', 300, 0.012], ['rumble', 55, 0.012]], events: { every: [5, 10], play: drip } },
+  tp_tower: { bed: [['air', 620, 0.01]], events: { every: [6, 12], play: crystalRing } },
+  tp_ruins: { bed: [['air', 800, 0.008]], events: { every: [4, 9], play: alienBird } },
+  tp_garden: { bed: [['air', 900, 0.008], ['hiss', 4200, 0.003]], events: { every: [3, 8], play: alienBird } },
+  tp_well: { bed: [['air', 500, 0.007]], events: { every: [2.5, 6], play: drip } },
+  tp_shrine: { bed: [['air', 700, 0.008]], events: { every: [5, 10], play: alienBird } },
+  tp_statue: { bed: [['air', 350, 0.01], ['rumble', 60, 0.008]] },
+  tp_aqueduct: { bed: [['hiss', 1500, 0.01, 0.3], ['air', 450, 0.006]], events: { every: [2, 5], play: drip } },
+  tp_tomb: { bed: [['rumble', 50, 0.016], ['air', 260, 0.008]], events: { every: [6, 12], play: drip } },
+  tp_vault: { bed: [['rumble', 60, 0.012], ['air', 300, 0.007]], events: { every: [5, 10], play: crystalRing } },
+  tp_camp: { bed: [['hum', 120, 0.006], ['air', 600, 0.007]], events: { every: [5, 11], play: chirp } },
+  tp_lab: { bed: [['hum', 170, 0.005], ['air', 650, 0.006]], events: { every: [4, 9], play: monitor } },
+  tp_gen: { bed: [['rumble', 95, 0.035], ['hum', 100, 0.01]], events: { every: [4, 10], play: crackle } },
+  tp_scan: { bed: [['hum', 150, 0.006], ['air', 700, 0.006]], events: { every: [4, 8], play: monitor } },
   default: { bed: [['air', 450, 0.008]] },
 };
 

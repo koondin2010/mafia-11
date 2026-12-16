@@ -1,7 +1,7 @@
 // 네트워크 계층 — WebSocket 연결 관리, JSON 파싱, 메시지 "모양" 검증, 레이트리밋.
 // 값의 범위·권한·페이즈 검증은 lobby.js가 한다.
 import { randomUUID } from 'node:crypto';
-import { C2S, S2C, ERR, ERR_MSG, LIMITS, TIMING } from '../shared/constants.js';
+import { C2S, S2C, ERR, ERR_MSG, LIMITS, TIMING, SABOTAGE } from '../shared/constants.js';
 import { metrics } from './log.js';
 
 /**
@@ -29,7 +29,7 @@ export const MESSAGE_SCHEMA = Object.freeze({
   [C2S.VOTE]: { target: 'string' },
   [C2S.SKIP_DISCUSS]: { on: 'boolean' },
   [C2S.VENT]: { action: 'string', 'ventId?': 'string' },
-  [C2S.SABOTAGE]: { kind: 'string', 'doorId?': 'string' },
+  [C2S.SABOTAGE]: { kind: 'string', 'doorId?': 'string', 'trackId?': 'string' },
   [C2S.RESUME]: { token: 'string' },
   [C2S.PING]: { c: 'number' },
   [C2S.KICK]: { playerId: 'string' },
@@ -52,6 +52,8 @@ function typeOk(value, type) {
  * 원시 문자열 → 검증된 메시지 객체 또는 null
  * @returns {{t:string} & object | null}
  */
+const SABOTAGE_KINDS = new Set([...Object.keys(SABOTAGE.CRISES), 'doors', 'boulder']);
+
 export function parseMessage(raw) {
   if (typeof raw !== 'string' || Buffer.byteLength(raw) > LIMITS.MSG_MAX_BYTES) return null;
   let obj;
@@ -76,7 +78,8 @@ export function parseMessage(raw) {
     if (Math.abs(out.dx) > 1.5 || Math.abs(out.dy) > 1.5) return null;
   }
   if (out.t === C2S.VENT && !['enter', 'move', 'exit'].includes(out.action)) return null;
-  if (out.t === C2S.SABOTAGE && !['power', 'oxygen', 'doors'].includes(out.kind)) return null;
+  // 위기 종류(맵마다 — SABOTAGE.CRISES 키 전부) · 문 닫기 · 돌 굴리기. 맵에 맞는지는 sabotage.js가 본다
+  if (out.t === C2S.SABOTAGE && !SABOTAGE_KINDS.has(out.kind)) return null;
   return out;
 }
 

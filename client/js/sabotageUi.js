@@ -6,7 +6,7 @@ import { iconSvg } from './icons.js';
 import { sfx } from './sound.js';
 import { withAlpha } from './render/palette.js';
 
-const CRISIS_ICON = { power: 'bolt', oxygen: 'oxygen', gh_lights: 'bulb', gh_spores: 'spore', ds_blackout: 'bolt', ds_storm: 'storm', cn_eclipse: 'bulb', cn_quake: 'quake' };
+const CRISIS_ICON = { power: 'bolt', oxygen: 'oxygen', gh_lights: 'bulb', gh_spores: 'spore', ds_blackout: 'bolt', ds_storm: 'storm', cn_eclipse: 'bulb', cn_quake: 'quake', tp_dark: 'bulb' };
 
 /** 남은 ms (스냅샷 사이에도 매끄럽게) */
 export function crisisLeftMs(world, now) {
@@ -193,11 +193,24 @@ export function renderSabotageLayer(world, map, fullMap, now, send) {
       b.append(el('span', { class: 'sab-cd num' }));
       btns.push(b);
     }
+    // 사원: 돌 길마다 돌 굴리기 버튼(돌문 = 길 시작 위치). 쿨타임은 돌 전체 공용(boulderReadyMs, 굴러가는 중 -1)
+    for (const t of map.boulders ?? []) {
+      const p = fullMap.toCss(t.path[0].x, t.path[0].y);
+      const b = el('button', { type: 'button', class: 'sab-btn is-boulder', 'data-track': t.id, style: { left: `${p.x}px`, top: `${p.y}px` }, 'aria-label': `돌 굴리기 · ${t.name}`, title: `돌 굴리기 · ${t.name}`,
+        onclick: () => { if (send(C2S.SABOTAGE, { kind: 'boulder', trackId: t.id })) sfx('press'); } });
+      b.innerHTML = iconSvg('boulder');
+      b.append(el('span', { class: 'sab-cd num' }));
+      btns.push(b);
+    }
     layer.replaceChildren(...btns);
   }
   for (const b of layer.children) {
     let ms, active;
-    if (b.dataset.kind) { active = !!crisis; ms = active ? 0 : readyMs; } else {
+    if (b.dataset.track) {
+      const v = world.boulderReadyMs;
+      active = v === -1;
+      ms = active ? 0 : Math.max(0, (v ?? 0) - (now - world.sabotageAt));
+    } else if (b.dataset.kind) { active = !!crisis; ms = active ? 0 : readyMs; } else {
       const v = doorReady[b.dataset.door];
       active = v === -1;
       ms = active ? 0 : Math.max(0, (v ?? 0) - (now - world.sabotageAt));

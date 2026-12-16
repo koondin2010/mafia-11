@@ -9,15 +9,16 @@ import { getMissionType } from '../server/missions/index.js';
 import { pickMissions } from '../server/systems/missions.js';
 import { solveNewPuzzle } from '../tools/minigameSolve.js';
 import { fakeClock, quietLog, seededRand } from './_helpers.js';
+import { BOULDER, boulderTotalMs, pointOnTrack } from '../shared/boulder.js';
 
 const TS = WORLD.TILE;
 const START = TIMING.ROLE_REVEAL_COUNTDOWN_MS + TIMING.ROLE_REVEAL_SHOW_MS + TIMING.MAP_INTRO_MS;
-const NEW_TYPES = ['water', 'prune', 'bloom', 'seeds', 'nutrient', 'pipes', 'solar', 'signal', 'rover', 'balance', 'fuses', 'crank', 'drill', 'stars', 'crystal', 'plasma', 'relay', 'specimen'];
+const NEW_TYPES = ['water', 'prune', 'bloom', 'seeds', 'nutrient', 'pipes', 'solar', 'signal', 'rover', 'balance', 'fuses', 'crank', 'drill', 'stars', 'crystal', 'plasma', 'relay', 'specimen', 'glyphs', 'rings', 'brush', 'dials', 'scanner', 'tiles'];
 
 /** 맵의 단계·위기에서 그 유형의 params를 전부 모은다 */
 function paramsOf(type) {
   const out = [];
-  for (const id of ['greenhouse', 'desert', 'canyon']) for (const s of allSteps(id)) if (s.type === type) out.push(s.params);
+  for (const id of ['greenhouse', 'desert', 'canyon', 'temple']) for (const s of allSteps(id)) if (s.type === type) out.push(s.params);
   for (const c of Object.values(SABOTAGE.CRISES)) if (c.type === type) out.push(c.params);
   return out;
 }
@@ -97,6 +98,9 @@ test('맵별 위기: 맵마다 정확히 2개 · 정전형 1 + 고유 1 · 남�
     assert.equal(kinds.filter((k) => SABOTAGE.CRISES[k].blackout && !SABOTAGE.CRISES[k].timed).length, 1, `${id}: 시야 줄이는 정전형`);
     assert.deepEqual([...getMap(id).crises].sort(), [...kinds].sort());
   }
+  // 고대 사원: 위기는 정전형 하나뿐 — 고유 사보타주는 재앙이 아니라 돌 굴리기
+  assert.deepEqual(crisesOfMap('temple'), ['tp_dark']);
+  assert.ok(getMap('temple').boulders.length >= 3, '돌 길');
   const { game, clock, list: [m] } = playing('greenhouse');
   clock.advance(DEFAULT_SETTINGS.sabotageInitialCooldown * 1000);
   assert.equal(game.requestSabotage(m.id, { kind: 'oxygen' }).ok, false, '우주선 위기는 온실에서 못 씀');
@@ -403,4 +407,75 @@ test('맵 무작위: 시작하면 실제 맵으로 바뀌고 대기실로 돌아
   lobby.handle(host, { t: 'backToLobby' });
   assert.equal(room.settings.map, 'random');
   assert.equal(room.mapHistory.length, 1);
+});
+
+test('사원: 돌 굴리기 — 돌문이 열린 뒤 길을 따라 굴러와 치이면 시체 없이 가루(신고 불가) · 길 밖은 안전 · 쿨타임', () => {
+  const { game, clock, list: [m, c, d, e] } = playing('temple');
+  const track = game.map.boulders.find((b) => b.id === 'north');
+  assert.equal(game.requestSabotage(c.id, { kind: 'boulder', trackId: 'north' }).ok, false, '시민은 못 굴림');
+  clock.advance(DEFAULT_SETTINGS.sabotageInitialCooldown * 1000);
+  // c = 회랑 한가운데(길 위) · d = 회랑 옆 방(길 밖, 구경꾼) · e = 회랑 끝 가장자리(길 위, 벽에 붙어도 치임)
+  [c.x, c.y] = [90 * TS, 22.5 * TS];
+  [e.x, e.y] = [60.5 * TS, 21 * TS + WORLD.PLAYER_RADIUS + 1];
+  const hub = game.map.rooms.find((r) => r.id === 'tp_hub');
+  [d.x, d.y] = center(hub);
+  assert.equal(game.requestSabotage(m.id, { kind: 'boulder', trackId: 'nope' }).ok, false, '없는 길');
+  clock.advance(SABOTAGE.ACTION_GAP_MS + 1);
+  assert.equal(game.requestSabotage(m.id, { kind: 'boulder', trackId: 'north' }).ok, true);
+  clock.advance(SABOTAGE.ACTION_GAP_MS + 1);
+  assert.equal(game.requestSabotage(m.id, { kind: 'boulder', trackId: 'west' }).reason, 'active', '한 번에 돌 하나');
+  const s0 = game.buildSnapshot(d);
+  assert.equal(s0.rolling?.[0]?.track, 'north', '모두에게 굴러가는 돌이 보인다');
+  assert.equal(s0.boulderReadyMs, undefined, '시민은 쿨타임을 모른다');
+  assert.equal(game.buildSnapshot(m).boulderReadyMs, -1);
+  clock.advance(BOULDER.WARN_MS - 50);
+  assert.equal(c.alive, true, '돌문이 열리는 동안은 아직');
+  // 돌은 동쪽 끝(127)에서 서쪽으로 — c 지점(127 - 90 = 37타일)까지 굴러가는 시간 + 여유
+  for (let t = 0; t < ((127 - 90) / BOULDER.SPEED_TILES) * 1000 + 300; t += 50) clock.advance(50);
+  assert.equal(c.alive, false, '치이면 죽는다');
+  assert.equal(e.alive, true, '아직 안 온 곳은 살아 있다');
+  for (let t = 0; t < ((90 - 60) / BOULDER.SPEED_TILES) * 1000 + 300; t += 50) clock.advance(50);
+  assert.equal(e.alive, false, '가장자리에 붙어도 3칸 회랑은 피할 곳이 없다');
+  assert.equal(d.alive, true, '길 밖은 안전');
+  assert.equal(game.bodies.length, 0, '시체 없음');
+  assert.equal(game.sandPiles.length, 2, '가루 더미');
+  assert.equal(game.report(d.id).ok, false, '가루는 신고 못 함');
+  clock.advance(boulderTotalMs(track));
+  assert.equal(game.buildSnapshot(d).rolling, undefined, '돌은 부서져 사라짐');
+  clock.advance(SABOTAGE.ACTION_GAP_MS + 1);
+  const r = game.requestSabotage(m.id, { kind: 'boulder', trackId: 'west' });
+  assert.equal(r.reason, 'cooldown');
+  assert.ok(r.remainingMs > 10_000, '돌이 부서진 뒤부터 공용 쿨타임');
+});
+
+test('사원: 돌 길은 3칸 회랑·방 바닥 위 · 벤트 안·유령은 안 치임 · 회의가 열리면 돌은 사라짐', () => {
+  const { game, clock, list: [m, c, d] } = playing('temple');
+  for (const b of game.map.boulders) {
+    assert.ok(b.length > 30, `${b.id} 길이`);
+    for (let s = 0; s <= b.length; s += 1) {
+      const pt = pointOnTrack(b, s);
+      const t = game.map.tiles[Math.floor(pt.y) * game.map.width + Math.floor(pt.x)];
+      assert.ok(t === 2 || t === 3, `${b.id} ${s}`);
+    }
+  }
+  clock.advance(DEFAULT_SETTINGS.sabotageInitialCooldown * 1000);
+  const vent = game.map.vents[0];
+  [m.x, m.y] = [vent.x * TS, vent.y * TS];
+  [c.x, c.y] = [118 * TS, 22.5 * TS];
+  c.vent = vent.id; // 벤트 안
+  [d.x, d.y] = [116 * TS, 22.5 * TS];
+  assert.equal(game.requestSabotage(m.id, { kind: 'boulder', trackId: 'north' }).ok, true);
+  for (let t = 0; t < BOULDER.WARN_MS + 2500; t += 50) clock.advance(50);
+  assert.equal(c.alive, true, '벤트 안은 안전');
+  assert.equal(d.alive, false);
+  assert.equal(game.buildSnapshot(m).rolling?.length, 1);
+  const hub = game.map.rooms.find((r) => r.id === 'tp_hub');
+  c.vent = null;
+  [c.x, c.y] = center(hub);
+  clock.advance(SABOTAGE.ACTION_GAP_MS + 1);
+  assert.equal(game.report(c.id).ok, false, '가루는 신고 불가');
+  [c.x, c.y] = [game.map.emergency.x * TS, (game.map.emergency.y + 2.6) * TS];
+  assert.equal(game.emergencyButton(c.id).ok, true);
+  assert.equal(game.phase, PHASE.MEETING_DISCUSS);
+  assert.equal(game.boulders.active, null, '회의가 열리면 굴러가던 돌은 사라진다');
 });

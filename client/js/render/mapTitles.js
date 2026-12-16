@@ -3,13 +3,15 @@
 //                       + 위성 점 · 좌우 항법등(빨강/초록) · 왼쪽 속도선
 //   ALGAMOTO (외계 온실) : 초록 철 틀 + 반투명 유리 슬래브 글자 · 창살 · 반사 줄 · O 속 수정 · 왼쪽 수정 기둥 · 오른쪽 선인장 · 덩굴 잎 · 흙 화단과 풀 · 이슬 · 포자
 //   POWER FALAISE (협곡 기지) : 깎은 보라 바위 글자를 FAL | AISE 협곡으로 가름 · 양끝 철탑 케이블 · 협곡 위 곤돌라 · 위에 작은 앰버 POWER · 발치 수정
-//   MINDS (사막 기지) : 슬래브 세리프 사암 글자 · 옅은 지층 · D 속 노란 수정 · 양옆 모래에서 솟은 노란 수정 무리 · 발치 모래 둔덕
+//   MINDS (고대 사원) : 금빛 사암 블록 글자(줄눈·새긴 문양) · 뒤에서 떠오르는 태양 원반 · 꼭대기 이끼와 늘어진 덩굴 · 계단 받침 · 굴러와 멈춘 돌
+//   SOULS (사막 기지) : 슬래브 세리프 사암 글자 · 옅은 지층 · O 속 노란 수정 · 양옆 모래에서 솟은 노란 수정 무리 · 발치 모래 둔덕
 // 단위: 글자 높이 10. drawMapTitle(g, mapId, cx, cy, capH, { reveal(i) → 0..1, t(초) }) — (cx, cy) = 글자 묶음 가운데.
-// 등장 방식도 맵마다 다르다: SPACE = 오른쪽에서 미끄러져 들어옴 · ALGAMOTO = 흙에서 솟아오르며 유리가 차오르고, 다 서면 덩굴·선인장이 자라고 유리에 빛이 지나감 · MINDS = 모래 속에서 솟아올라 살짝 내려앉고, 다 서면 금빛이 지나감.
+// 등장 방식도 맵마다 다르다: SPACE = 오른쪽에서 미끄러져 들어옴 · ALGAMOTO = 흙에서 솟아오르며 유리가 차오르고, 다 서면 덩굴·선인장이 자라고 유리에 빛이 지나감 · SOULS = 모래 속에서 솟아올라 살짝 내려앉고, 다 서면 금빛이 지나감.
 // 색은 전부 토큰(--ttl-*, --logo-outline).
 import { colors, withAlpha } from './palette.js';
+import { drawGlyph } from '../minigames/templeGlyphs.js';
 
-const TEXT = { ship: 'SPACE', greenhouse: 'ALGAMOTO', desert: 'MINDS', canyon: 'FALAISE' };
+const TEXT = { ship: 'SPACE', greenhouse: 'ALGAMOTO', desert: 'SOULS', canyon: 'FALAISE', temple: 'MINDS' };
 const LABEL = { canyon: 'POWER FALAISE' };
 export const mapTitleText = (id) => LABEL[id] ?? TEXT[id] ?? TEXT.ship;
 const kindOf = (id) => (TEXT[id] ? id : 'ship');
@@ -41,6 +43,14 @@ const MINDS_G = {
   S: { w: 8.6, outer: [[1.6, 0], [8.4, 0], [8.4, 3], [6.8, 3], [6.6, 2.1], [3, 2.1], [2.6, 2.6], [3, 3.2], [7.4, 4.2], [8.6, 5.4], [8.6, 8.4], [7, 10], [0.2, 10], [0.2, 7], [1.8, 7], [2, 7.9], [5.8, 7.9], [6.2, 7.3], [5.8, 6.8], [1.4, 5.8], [0.2, 4.6], [0.2, 1.4]] },
 };
 
+// SOULS(사막, 10.19): MINDS의 S·사암 결 그대로, O는 노란 수정이 박히는 구멍, U·L은 같은 슬래브 세리프
+const SOULS_G = {
+  S: MINDS_G.S,
+  O: ALG_G.O,
+  U: { w: 9, outer: [[0, 0], [3.4, 0], [3.4, 1.6], [2.6, 1.8], [2.6, 7], [3.4, 7.8], [5.6, 7.8], [6.4, 7], [6.4, 1.8], [5.6, 1.6], [5.6, 0], [9, 0], [9, 1.6], [8.4, 1.8], [8.4, 7.6], [6.8, 10], [2.2, 10], [0.6, 7.6], [0.6, 1.8], [0, 1.6]] },
+  L: ALG_G.L,
+};
+
 // FALAISE: 깎아 낸 바위 글자(모서리가 비스듬히 떨어져 나감)
 const PF_G = {
   F: { w: 7.6, outer: [[0, 0.6], [0.6, 0], [7.6, 0], [7.2, 2.3], [2.7, 2.3], [2.7, 4], [6.3, 4], [5.9, 6.1], [2.7, 6.1], [2.7, 10], [0, 10]] },
@@ -51,9 +61,9 @@ const PF_G = {
   E: { w: 7.6, outer: [[0, 0], [7.6, 0], [7.2, 2.3], [2.7, 2.3], [2.7, 3.9], [6.4, 3.9], [6.1, 6.1], [2.7, 6.1], [2.7, 7.7], [7.6, 7.7], [7.6, 10], [0, 10]] },
 };
 const PF_SPLIT = 2, PF_CHASM = 4.4; // L 뒤가 협곡(단위 폭)
-const GAP = { ship: 1.3, greenhouse: 0.8, desert: 0.9, canyon: 1.1 };
-const DEPTH = { ship: { x: 0.55, y: 1.0 }, greenhouse: { x: 0.45, y: 1.1 }, desert: { x: 0.5, y: 1.35 }, canyon: { x: 0.45, y: 1.2 } };
-const GLYPHS = { ship: SPACE_G, greenhouse: ALG_G, desert: MINDS_G, canyon: PF_G };
+const GAP = { ship: 1.3, greenhouse: 0.8, desert: 0.9, canyon: 1.1, temple: 1.0 };
+const DEPTH = { ship: { x: 0.55, y: 1.0 }, greenhouse: { x: 0.45, y: 1.1 }, desert: { x: 0.5, y: 1.35 }, canyon: { x: 0.45, y: 1.2 }, temple: { x: 0.55, y: 1.3 } };
+const GLYPHS = { ship: SPACE_G, greenhouse: ALG_G, desert: SOULS_G, canyon: PF_G, temple: MINDS_G };
 
 const LAYOUTS = {};
 function layoutOf(kind) {
@@ -66,6 +76,7 @@ function layoutOf(kind) {
   const box = kind === 'ship' ? { x0: -5, y0: -1.2, x1: W + 3.2, y1: 12 }
     : kind === 'canyon' ? { x0: -4.2, y0: -6.6, x1: W + 4.2, y1: 15.4 }
       : kind === 'greenhouse' ? { x0: -4.8, y0: -2.2, x1: W + 4.6, y1: 13 }
+        : kind === 'temple' ? { x0: -4.4, y0: -4.6, x1: W + 5.6, y1: 13.4 }
         : { x0: -4.4, y0: -2.4, x1: W + 4.4, y1: 12.8 };
   return (LAYOUTS[kind] = { items, W, box });
 }
@@ -256,9 +267,9 @@ function tuft(g, x, y, h, C, k, a, t) {
 /** 솟아오름: 아래에서 위로 + 살짝 넘쳤다가 내려앉음(ease-out back) */
 const riseE = (p) => (p < 1 ? 1 + 2.2 * (p - 1) ** 3 + 1.2 * (p - 1) ** 2 : 1);
 
-/* ───── MINDS (사막 기지) ───── */
-// 사암 글자가 모래에서 솟아오름 · 옅은 지층 두 줄 · D 속 노란 수정 · 양옆 모래에서 솟은 노란 수정 무리 · 다 서면 금빛이 한 줄기 지나감
-function drawMinds(g, ox, oy, k, C, reveal, t) {
+/* ───── SOULS (사막 기지 — 10.19 전엔 MINDS, 그림은 같다) ───── */
+// 사암 글자가 모래에서 솟아오름 · 옅은 지층 두 줄 · O 속 노란 수정 · 양옆 모래에서 솟은 노란 수정 무리 · 다 서면 금빛이 한 줄기 지나감
+function drawSouls(g, ox, oy, k, C, reveal, t) {
   const { items, W } = layoutOf('desert');
   const dp = DEPTH.desert, dx = dp.x * k, dy = dp.y * k;
   const pal = mindsPal(C);
@@ -293,7 +304,7 @@ function drawMinds(g, ox, oy, k, C, reveal, t) {
     }
     g.fillStyle = C.logoShine; g.globalAlpha = 0.6; g.fillRect(lx - k, ly, (a.g.w + 2) * k, 0.34 * k); g.globalAlpha = 1;
     g.restore();
-    for (const h of a.g.holes ?? []) gem(g, h, lx, ly, k, C, pal); // D 속 노란 수정
+    for (const h of a.g.holes ?? []) gem(g, h, lx, ly, k, C, pal); // O 속 노란 수정
     if (after >= 1) sweepLight(g, a, lx, ly, k, W, t, 4.5, pal.hi, 0.34);
     g.restore();
     if (p < 1) { // 솟는 동안 어깨에서 흘러내리는 모래
@@ -338,6 +349,120 @@ function drawMinds(g, ox, oy, k, C, reveal, t) {
     const y = oy + (4 + rnd() * 7) * k, sp = 0.6 + rnd();
     const x = ox + (((t * sp * 4 + rnd() * 20) % (W + 8)) - 4) * k;
     g.globalAlpha = all * 0.55; g.fillRect(x, y, 0.45 * k, 0.14 * k);
+  }
+  g.globalAlpha = 1;
+}
+
+/* ───── MINDS (고대 사원) ───── */
+// 돌 블록 글자가 위에서 쿵 떨어져 자리 잡고(먼지) → 뒤에서 태양 원반이 떠오르고 → 이끼가 덮이고 덩굴이 늘어지고 → 오른쪽에서 돌이 굴러와 멈춘다
+const dropE = (p) => (p < 1 ? 1 - (1 - p) ** 3 * (1 + 2.4 * p) : 1); // 끝에 살짝 튀었다 앉음
+function drawMinds(g, ox, oy, k, C, reveal, t) {
+  const { items, W } = layoutOf('temple');
+  const dp = DEPTH.temple, dx = dp.x * k, dy = dp.y * k;
+  const first = clamp01(reveal(0));
+  const after = clamp01((reveal(items.length - 1) - 1) * 1.6);
+  const base = oy + 10 * k + dy;
+  // 태양 원반(글자 뒤): 떠오름 + 천천히 도는 빛살
+  const sunA = ease(after);
+  if (first > 0) {
+    const scx = ox + (W / 2) * k, scy = oy + (6 - 7.2 * sunA) * k, sr = 4.6 * k;
+    g.globalAlpha = Math.max(first * 0.5, sunA);
+    g.save(); g.translate(scx, scy); g.rotate(t * 0.08);
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2, L = (i % 2 ? 6.4 : 7.6) * k;
+      g.fillStyle = i % 2 ? C.ttlTpSunDark : C.ttlTpSun;
+      g.beginPath(); g.moveTo(Math.cos(a) * L, Math.sin(a) * L); g.lineTo(Math.cos(a + 0.1) * sr, Math.sin(a + 0.1) * sr); g.lineTo(Math.cos(a - 0.1) * sr, Math.sin(a - 0.1) * sr); g.closePath(); g.fill();
+    }
+    g.restore();
+    g.strokeStyle = C.logoOutline; g.lineWidth = Math.max(2, 0.5 * k);
+    g.beginPath(); g.arc(scx, scy, sr, 0, Math.PI * 2); g.fillStyle = C.ttlTpSun; g.fill(); g.stroke();
+    g.strokeStyle = C.ttlTpSunDark; g.lineWidth = Math.max(1, 0.3 * k);
+    g.beginPath(); g.arc(scx, scy, sr * 0.72, 0, Math.PI * 2); g.stroke();
+    drawGlyph(g, 2, scx, scy, sr * 0.9, C.ttlTpSunDark, { width: Math.max(1, 0.35 * k) });
+    g.globalAlpha = 1;
+  }
+  // 계단 받침(두 단)
+  g.globalAlpha = Math.max(first, after);
+  for (const [i, inset] of [[0, 0], [1, 1.6]]) {
+    const y0 = base + (0.2 + (1 - i) * 1.4) * k - 1.4 * k;
+    const x0 = ox - (3.8 - inset) * k, x1 = ox + (W + 3.8 - inset) * k;
+    g.fillStyle = C.ttlTpSide; g.fillRect(x0, y0 + 0.9 * k, x1 - x0, 0.7 * k);
+    g.fillStyle = C.ttlTpLo; g.fillRect(x0, y0, x1 - x0, 0.9 * k);
+    g.strokeStyle = C.logoOutline; g.lineWidth = Math.max(1.5, 0.3 * k); g.strokeRect(x0, y0, x1 - x0, 1.6 * k);
+    g.fillStyle = C.ttlTpSeam; for (let x = x0 + 2.4 * k; x < x1; x += 3.2 * k) g.fillRect(x + (i ? 1.6 * k : 0), y0, Math.max(1, 0.14 * k), 1.6 * k);
+  }
+  g.globalAlpha = 1;
+  for (const a of items) {
+    const p = clamp01(reveal(a.i)); if (p <= 0) continue;
+    const lx = ox + a.x * k, ly = oy - (1 - dropE(p)) * 13 * k;
+    g.globalAlpha = clamp01(p * 4);
+    extrudePoly(g, a.g, lx, ly, k, dx, dy, C.ttlTpSide, C.ttlTpSideDark, C.logoOutline);
+    const grad = g.createLinearGradient(0, ly, 0, ly + 10 * k);
+    grad.addColorStop(0, C.ttlTpHi); grad.addColorStop(0.5, C.ttlTp); grad.addColorStop(1, C.ttlTpLo);
+    polyPath(g, a.g, lx, ly, k); g.fillStyle = grad; g.fill('evenodd');
+    g.save(); polyPath(g, a.g, lx, ly, k); g.clip('evenodd');
+    // 블록 줄눈(가로 두 줄 + 엇갈린 세로)
+    g.fillStyle = C.ttlTpSeam;
+    for (const yy of [3.3, 6.7]) g.fillRect(lx - k, ly + yy * k, (a.g.w + 2) * k, Math.max(1, 0.18 * k));
+    for (let r = 0; r < 3; r++) for (let x = (r % 2 ? 1.6 : 3.4); x < a.g.w; x += 3.6) g.fillRect(lx + x * k, ly + r * 3.35 * k, Math.max(1, 0.16 * k), 3.35 * k);
+    // 새긴 문양 하나(아래 블록)
+    drawGlyph(g, (a.i * 3 + 1) % 8, lx + (a.g.w / 2) * k, ly + 8.35 * k, 1.9 * k, C.ttlTpCarve, { width: Math.max(1, 0.24 * k) });
+    g.fillStyle = C.logoShine; g.globalAlpha *= 0.55; g.fillRect(lx - k, ly, (a.g.w + 2) * k, 0.34 * k);
+    g.restore();
+    g.globalAlpha = 1;
+    // 쿵 떨어진 순간 먼지
+    const land = reveal(a.i) - 1;
+    if (land > -0.05 && land < 0.5) {
+      const q = clamp01(land / 0.5);
+      g.fillStyle = C.ttlTpHi; g.globalAlpha = (1 - q) * 0.55;
+      for (const sgn of [-1, 1]) { g.beginPath(); g.ellipse(lx + (a.g.w / 2 + sgn * (a.g.w / 2 + q * 2.2)) * k, base - 0.6 * k, (0.8 + q * 1.4) * k, (0.4 + q * 0.4) * k, 0, 0, Math.PI * 2); g.fill(); }
+      g.globalAlpha = 1;
+    }
+    // 이끼(윗면) · 덩굴(M·N·D 오른쪽 위에서 늘어짐)
+    if (after > 0 && p >= 1) {
+      seed = 7 + a.i * 17;
+      for (let i = 0; i < 4; i++) {
+        const mx = lx + (0.6 + rnd() * (a.g.w - 1.2)) * k, mw = (0.8 + rnd() * 1.4) * k * after;
+        g.fillStyle = i % 2 ? C.ttlTpMoss : C.ttlTpMossDark;
+        g.beginPath(); g.ellipse(mx, ly + 0.15 * k, mw, 0.42 * k * after, 0, Math.PI, Math.PI * 2); g.fill();
+      }
+      if (a.i % 2 === 0) {
+        const vx = lx + (a.g.w - 1.2 - (a.i % 3)) * k, len = (3 + (a.i % 3) * 1.6) * k * ease(after);
+        g.strokeStyle = C.ttlTpMossDark; g.lineWidth = Math.max(1, 0.24 * k);
+        g.beginPath(); g.moveTo(vx, ly); g.bezierCurveTo(vx + 0.6 * k, ly + len * 0.35, vx - 0.5 * k + Math.sin(t * 0.9 + a.i) * 0.2 * k, ly + len * 0.7, vx + 0.2 * k, ly + len); g.stroke();
+        for (let j = 1; j <= 3; j++) {
+          const yy = ly + (len * j) / 3.4;
+          g.fillStyle = j % 2 ? C.ttlTpMoss : C.ttlTpMossDark;
+          g.beginPath(); g.ellipse(vx + (j % 2 ? 0.55 : -0.55) * k, yy, 0.55 * k, 0.32 * k, j % 2 ? 0.6 : -0.6, 0, Math.PI * 2); g.fill();
+        }
+      }
+    }
+  }
+  // 굴러와 멈춘 돌(오른쪽 계단 위)
+  if (after > 0) {
+    const R = 2.1 * k, q = ease(clamp01((after - 0.25) / 0.75));
+    const bx = ox + (W + 13 - 10 * q) * k, by = base - R - 1.2 * k;
+    const rot = -(1 - q) * 10 * k / R;
+    g.globalAlpha = clamp01(q * 3);
+    g.fillStyle = withAlpha(C.logoOutline, 0.35); g.beginPath(); g.ellipse(bx + 0.4 * k, base - 1.1 * k, R, 0.4 * k, 0, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.arc(bx, by, R, 0, Math.PI * 2); g.fillStyle = C.ttlTpBoulder; g.fill();
+    g.strokeStyle = C.logoOutline; g.lineWidth = Math.max(2, 0.45 * k); g.stroke();
+    g.save(); g.beginPath(); g.arc(bx, by, R, 0, Math.PI * 2); g.clip();
+    g.translate(bx, by); g.rotate(rot);
+    g.strokeStyle = C.ttlTpBoulderLo; g.lineWidth = Math.max(1, 0.3 * k);
+    g.beginPath(); g.ellipse(0, 0, R * 0.4, R, 0, 0, Math.PI * 2); g.stroke();
+    g.beginPath(); g.moveTo(-R, R * 0.2); g.lineTo(R, -R * 0.1); g.stroke();
+    g.fillStyle = C.ttlTpSun; g.beginPath(); g.arc(R * 0.45, -R * 0.35, R * 0.16, 0, Math.PI * 2); g.fill();
+    g.restore();
+    g.globalAlpha = 1;
+  }
+  // 떠도는 금빛 먼지(천천히)
+  seed = 77;
+  for (let i = 0; i < 7; i++) {
+    const x = ox + (-3 + rnd() * (W + 6)) * k, y0 = oy + (2 + rnd() * 8) * k;
+    const y = y0 - ((t * 0.5 + rnd()) % 1) * 3 * k;
+    g.globalAlpha = after * (0.4 + 0.3 * Math.sin(t * 1.3 + i)); g.fillStyle = C.ttlTpHi;
+    g.fillRect(x, y, 0.28 * k, 0.28 * k);
   }
   g.globalAlpha = 1;
 }
@@ -596,13 +721,14 @@ export function drawMapTitle(g, mapId, cx, cy, capH, opts = {}) {
   if (kind === 'ship') drawSpace(g, ox, oy, k, C, reveal, t);
   else if (kind === 'greenhouse') drawAlgamoto(g, ox, oy, k, C, reveal, t);
   else if (kind === 'canyon') drawFalaise(g, ox, oy, k, C, reveal, t);
-  else drawMinds(g, ox, oy, k, C, reveal, t);
+  else if (kind === 'temple') drawMinds(g, ox, oy, k, C, reveal, t);
+  else drawSouls(g, ox, oy, k, C, reveal, t);
   g.restore();
 }
 
 /** 글자 i가 등장하기 시작하는 시각(ms) — 맵마다 리듬이 다르다 */
-export function titleLetterDelay(mapId, i) { const kind = kindOf(mapId); return kind === 'ship' ? i * 90 : kind === 'greenhouse' ? i * 115 : kind === 'canyon' ? i * 110 : i * 150; }
-export const TITLE_LETTER_DUR = { ship: 420, greenhouse: 600, desert: 600, canyon: 520 };
+export function titleLetterDelay(mapId, i) { const kind = kindOf(mapId); return kind === 'ship' ? i * 90 : kind === 'greenhouse' ? i * 115 : kind === 'canyon' ? i * 110 : kind === 'temple' ? i * 170 : i * 150; }
+export const TITLE_LETTER_DUR = { ship: 420, greenhouse: 600, desert: 600, canyon: 520, temple: 480 };
 export const titleLetterCount = (mapId) => layoutOf(kindOf(mapId)).items.length;
 
 /**

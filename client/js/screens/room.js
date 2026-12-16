@@ -11,7 +11,7 @@ import { reducedMotion } from '../audio.js';
 import { getPref } from '../prefs.js';
 
 /* ───── 맵 띠: 고른 맵의 이름 로고 + 배경 장면(대기실이 어느 맵인지 한눈에) ───── */
-const MAP_SFX = { ship: 'mapShip', greenhouse: 'mapGreenhouse', desert: 'mapDesert', canyon: 'mapCanyon' };
+const MAP_SFX = { ship: 'mapShip', greenhouse: 'mapGreenhouse', desert: 'mapDesert', canyon: 'mapCanyon', temple: 'mapTemple' };
 let mapTitle = null, shownMap = null, shownRoom = null, cycleTimer = 0;
 const REAL_MAPS = SETTINGS_SCHEMA.map.options.map((o) => o.value).filter((v) => v !== 'random');
 const CYCLE_MS = 2600; // "무작위": 맵 로고·장면이 차례로 넘어간다

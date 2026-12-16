@@ -4,7 +4,7 @@ import { WORLD, TILE_CODE } from '/shared/constants.js';
 import { colors, withAlpha } from './palette.js';
 import { visibleWorldRect } from './camera.js';
 import { WALL_ITEMS, drawWallItem, placeFloorItems, drawFloorItem, drawTableClutter, placeRoomLabels } from './mapDecor.js';
-import { drawVoidTile, drawWallTopTile, drawLookFace, drawOutdoorFloor, NATURAL_FLOORS, drawCorridorLook, drawOutdoorRoomEdge, drawLookFloor, drawDarkRoomTile, drawLookWall, drawLookProp, drawLookStation, canyonChasm, canyonHub } from './mapLooks.js';
+import { drawVoidTile, drawWallTopTile, drawLookFace, drawOutdoorFloor, NATURAL_FLOORS, drawCorridorLook, drawOutdoorRoomEdge, drawLookFloor, drawDarkRoomTile, drawLookWall, drawLookProp, drawLookStation, canyonChasm, canyonHub, templeHub, templeTracks } from './mapLooks.js';
 
 const CHUNK = WORLD.CHUNK;
 const MAX_CHUNKS = 16;
@@ -328,6 +328,8 @@ function drawHub(g, map, ts, C) {
     g.restore();
   } else if (map.look === 'canyon') { // 메사 관제소: 착륙 육각 표시 + 케이블 방향
     canyonHub(g, map, ts, C);
+  } else if (map.look === 'temple') { // 태양 제단: 금 상감 고리·빛살·문양
+    templeHub(g, map, ts, C);
   } else {
     g.strokeStyle = C.line; g.lineWidth = 2;
     for (const r of [3.4, 5.6, 7.6]) { g.beginPath(); g.ellipse(cx, cy, r * ts, r * ts, 0, 0, Math.PI * 2); g.stroke(); }
@@ -792,7 +794,7 @@ function renderChunk(map, cx, cy, res) {
   const isFloor = (c) => c === TILE_CODE.ROOM || c === TILE_CODE.HALL || c === TILE_CODE.PROP;
   const naturalAt = (x, y) => {
     const ri = map.roomGrid[y * map.width + x];
-    if (ri < 0) return map.look === 'greenhouse'; // 온실 복도 = 흙길
+    if (ri < 0) return map.look === 'greenhouse' || map.look === 'temple'; // 온실 복도 = 흙길 · 사원 회랑 = 판석
     return NATURAL_FLOORS.has(map.rooms[ri]?.deco?.floor);
   };
 
@@ -884,6 +886,9 @@ function renderChunk(map, cx, cy, res) {
     g.stroke();
   }
   g.setLineDash([]);
+
+  // 2-1) 사원: 굴러오는 돌이 지나는 닳은 홈 · 돌문 · 끝 돌무더기
+  if (map.look === 'temple') templeTracks(g, map, ts, C, hits);
 
   // 2-2) 바닥 생활 소품 (레이아웃 deco.items — 상호작용 물건과 겹치면 placeFloorItems가 뺀다)
   map._floorItems ??= placeFloorItems(map);

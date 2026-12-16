@@ -29,8 +29,14 @@ import crystal from './types/crystal.js';
 import plasma from './types/plasma.js';
 import relay from './types/relay.js';
 import specimen from './types/specimen.js';
+import glyphs from './types/glyphs.js';
+import rings from './types/rings.js';
+import brush from './types/brush.js';
+import dials from './types/dials.js';
+import scanner from './types/scanner.js';
+import tiles from './types/tiles.js';
 
-const TYPES = new Map([hold, wires, switches, levers, calibrate, oxygen, water, prune, bloom, seeds, nutrient, pipes, solar, signal, rover, balance, fuses, crank, tank, drill, stars, crystal, plasma, relay, specimen].map((t) => [t.id, t]));
+const TYPES = new Map([hold, wires, switches, levers, calibrate, oxygen, water, prune, bloom, seeds, nutrient, pipes, solar, signal, rover, balance, fuses, crank, tank, drill, stars, crystal, plasma, relay, specimen, glyphs, rings, brush, dials, scanner, tiles].map((t) => [t.id, t]));
 
 export function getMissionType(id) {
   const t = TYPES.get(id);

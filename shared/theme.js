@@ -5,6 +5,7 @@
 import { GREENHOUSE, GREENHOUSE_LOCATIONS, GREENHOUSE_MISSIONS, GREENHOUSE_CRISES } from './themeGreenhouse.js';
 import { DESERT, DESERT_LOCATIONS, DESERT_MISSIONS, DESERT_CRISES } from './themeDesert.js';
 import { CANYON, CANYON_LOCATIONS, CANYON_MISSIONS, CANYON_CRISES } from './themeCanyon.js';
+import { TEMPLE, TEMPLE_LOCATIONS, TEMPLE_MISSIONS, TEMPLE_CRISES } from './themeTemple.js';
 
 export const SHIP = Object.freeze({
   id: 'ship',
@@ -41,6 +42,13 @@ export const MINIGAME_TYPES = Object.freeze({
   plasma: { id: 'plasma', name: '플라즈마 균형', description: '펌프를 눌러 탱크 높이를 모두 같게 맞추세요.' },
   relay: { id: 'relay', name: '중계기 재부팅', description: '칸을 눌러 모든 중계기를 켜세요. 옆 칸도 같이 바뀌어요.', wall: true },
   specimen: { id: 'specimen', name: '표본 판별', description: '혼자 다르게 생긴 표본을 고르세요.' },
+  // 고대 사원(MINDS)
+  glyphs: { id: 'glyphs', name: '석판 해독', description: '석판에 새겨진 문양을 순서대로 누르세요.', wall: true },
+  rings: { id: 'rings', name: '해시계 원반', description: '원반을 눌러 돌려 금빛 홈을 모두 맨 위 태양에 맞추세요. 바깥 원반은 안쪽도 같이 돌려요.' },
+  brush: { id: 'brush', name: '유물 털기', description: '붓으로 흙을 문질러 묻힌 유물을 모두 드러내세요.' },
+  dials: { id: 'dials', name: '돌 다이얼', description: '위에 새겨진 열쇠 문양과 같게 다이얼을 돌리세요.', wall: true },
+  scanner: { id: 'scanner', name: '유물 탐지', description: '땅을 눌러 신호를 보고, 묻힌 유물을 모두 찾으세요.' },
+  tiles: { id: 'tiles', name: '압력판 길', description: '열쇠 문양 돌판만 밟아 아래에서 맨 위까지 건너세요.' },
   tank: { id: 'tank', name: '산소통 끼우기', description: '산소통 홈을 소켓 돌기에 맞춰 끼우고 밸브를 여세요.', airlock: true }, // 에어록 전용(미션 배정 없음)
 });
 // wall: true인 유형(배선·스위치)은 벽에 붙은 패널이다 — 지점이 방 위쪽 벽 바로 아래에 있고, 그림도 벽에 걸린다
@@ -144,6 +152,7 @@ export const MAP_THEMES = Object.freeze({
   greenhouse: Object.freeze({ ...GREENHOUSE, locations: GREENHOUSE_LOCATIONS, missions: GREENHOUSE_MISSIONS, crises: GREENHOUSE_CRISES, minOutdoor: 0 }),
   desert: Object.freeze({ ...DESERT, locations: DESERT_LOCATIONS, missions: DESERT_MISSIONS, crises: DESERT_CRISES }),
   canyon: Object.freeze({ ...CANYON, locations: CANYON_LOCATIONS, missions: CANYON_MISSIONS, crises: CANYON_CRISES }),
+  temple: Object.freeze({ ...TEMPLE, locations: TEMPLE_LOCATIONS, missions: TEMPLE_MISSIONS, crises: TEMPLE_CRISES }),
 });
 export const MAP_IDS = Object.freeze(Object.keys(MAP_THEMES));
 export const themeOf = (mapId) => MAP_THEMES[mapId] ?? MAP_THEMES.ship;

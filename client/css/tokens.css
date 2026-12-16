@@ -171,6 +171,15 @@
   --mg-night-line: #8C7FD9;
   --mg-star: #F2E9C9;
   --mg-relay-off: #3A3550;
+  /* 고대 사원 — 사암·새김 홈·금·이끼 */
+  --mg-stone: #C9A66A;
+  --mg-stone-light: #E8CB8A;
+  --mg-stone-dark: #7A5F36;
+  --mg-carve: #4A3820;
+  --mg-gold: #F2C94C;
+  --mg-gold-dark: #A67C1E;
+  --mg-moss: #6E9A3E;
+  --mg-dirt: #8A6A44;
   --map-crate: #C98A3E; /* 상자: 주황 · 파랑 · 초록 */
   --map-crate-edge: #E3A85E;
   --map-crate-blue: #4A7FB5;
@@ -235,6 +244,18 @@
   --map-gondola-dark: #8A5226;
   --map-alien-plant: #4FB8A0;
   --map-alien-plant-dark: #2E6F62;
+  /* 고대 사원(temple): 횃불 · 굴러오는 돌 · 금 상감 · 이끼/덩굴 · 첨단 장비 */
+  --map-flame: #F2A13A;
+  --map-flame-core: #FFE08A;
+  --map-gold: #E8B84A;
+  --map-gold-dark: #9C7420;
+  --map-boulder: #A88A5C;
+  --map-boulder-hi: #D6B884;
+  --map-boulder-lo: #6A5232;
+  --map-moss: #7A9A3A;
+  --map-moss-dark: #4E6A26;
+  --map-tech: #2E343C;
+  --map-tech-line: #F2C94C;
   /* 로고(철판 글자): 앞면 금속 · 두께 옆면 · 숫자(앰버) · 테두리 */
   --logo-face-hi: #F4F2EC;
   --logo-face: #C9CDD3;
@@ -315,6 +336,20 @@
   --ttl-pf-gondola: #E0A04A;
   --ttl-pf-power: #F2D59A;
   --ttl-pf-power-lo: #B88A4A;
+  /* 고대 사원 로고 MINDS: 금빛 사암 블록 글자 · 새긴 문양 · 이끼·덩굴 · 뒤의 태양 원반 · 굴러온 돌 */
+  --ttl-tp-hi: #FBE7A8;
+  --ttl-tp: #E2B95A;
+  --ttl-tp-lo: #A67A2C;
+  --ttl-tp-side: #6E4E1C;
+  --ttl-tp-side-dark: #3F2C0E;
+  --ttl-tp-seam: rgba(90, 60, 18, 0.55);
+  --ttl-tp-carve: rgba(70, 44, 10, 0.75);
+  --ttl-tp-moss: #7FA83A;
+  --ttl-tp-moss-dark: #4C6E22;
+  --ttl-tp-sun: #F5C542;
+  --ttl-tp-sun-dark: #C98A1E;
+  --ttl-tp-boulder: #B8965E;
+  --ttl-tp-boulder-lo: #6E5230;
   /* 맵 장면(대기실 배경·맵 시작 연출) */
   --scene-ship-planet: #1B2431;
   --scene-ship-planet-line: #2C3A4E;
@@ -353,6 +388,17 @@
   --scene-cn-mist: rgba(190, 150, 230, 0.14);
   --scene-cn-light: #F2D59A;
   --scene-cn-cable: #0E0A14;
+  /* 고대 사원 장면: 노을 진 밀림 하늘 · 층진 밀림 · 계단 피라미드 · 횃불 */
+  --scene-tp-sky-top: #2A1E10;
+  --scene-tp-sky-bot: #C98A2E;
+  --scene-tp-sun: #FFD86A;
+  --scene-tp-jungle-1: #3E5A22;
+  --scene-tp-jungle-2: #2A4018;
+  --scene-tp-jungle-3: #18260E;
+  --scene-tp-stone: #B8924A;
+  --scene-tp-stone-lo: #7A5C2A;
+  --scene-tp-mist: rgba(255, 220, 140, 0.12);
+  --scene-tp-fire: #FFB347;
   --fog: rgba(5, 7, 10, 0.94);
   --vignette: rgba(0, 0, 0, 0.32);
 
@@ -445,6 +491,23 @@ html[data-map="canyon"] {
   --map-void: #5A3E5E; --map-void-b: #654868; --map-void-fleck: rgba(232, 190, 245, 0.3); /* 협곡 위 고원 바위 */
   --map-rock-top: #6B4A6E; --map-rock-face-hi: #80607F; --map-rock-face: #66486A; --map-rock-face-lo: #45304C; --map-rock-seam: rgba(30, 14, 34, 0.5);
   --map-path-stone: #7E7090;
+}
+html[data-map="temple"] {
+  --map-floor-a: #6E5C3E; --map-floor-b: #745F40;
+  --map-hall-a: #665538; --map-hall-b: #6B593B;
+  --map-wall: #2A2114; --map-wall-edge: #E6C98E;
+  --map-hull: #806640; --map-hull-seam: #66512F; --map-hull-edge: #C9A66A; /* 사원 지붕돌 */
+  --map-guide: #8A7450;
+  --map-wall-top: #9C8052; --map-wall-top-edge: #EBD29A;
+  --map-wall-face-hi: #D2B27A; --map-wall-face: #B8955E; --map-wall-face-lo: #8C6E42; /* 노란 사암 */
+  --map-wall-base: #4E3C22; --map-wall-seam: #7E6440;
+  --map-prop: #8A7552; --map-prop-edge: #C9AE7A; --map-prop-dark: #4A3B24; --map-prop-top: #A88E62; --map-prop-front: #6E5A3A;
+  --map-label: rgba(255, 240, 200, 0.42);
+  --map-deco-dark: rgba(40, 26, 8, 0.24); --map-deco-light: rgba(255, 240, 200, 0.08);
+  --map-void: #26331C; --map-void-b: #2E3E20; --map-void-fleck: rgba(232, 200, 90, 0.4); /* 사원을 둘러싼 밀림 */
+  --map-foliage: #3E6A2A; --map-foliage-dark: #263F1A; --map-foliage-light: #6A9A3A;
+  --map-rock-top: #8A7048; --map-rock-face-hi: #B8955E; --map-rock-face: #9A7A4C; --map-rock-face-lo: #6E5634; --map-rock-seam: rgba(50, 34, 12, 0.45);
+  --map-path-stone: #A08458;
 }
 html[data-map="desert"] {
   --map-floor-a: #5A5047; --map-floor-b: #60564C;

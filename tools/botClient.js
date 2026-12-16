@@ -30,7 +30,7 @@ const meetingsMode = flag('meetings');
 const flaky = flag('flaky');
 const randomRoles = flag('random-roles');
 const stay = flag('stay');
-const mapOpt = opt('map', null); // 방장 봇이 고를 맵 (ship | greenhouse | desert | canyon)
+const mapOpt = opt('map', null); // 방장 봇이 고를 맵 (ship | greenhouse | desert | canyon | temple)
 const accountToken = opt('account'); // 선택: 방장 봇이 이 계정 토큰으로 입장 → 판이 끝나면 전적 기록(배포 서버 기록 점검용)
 const FAKE_LIMIT = 2; // 마피아 봇이 하는 척할 가짜 미션 수
 let room = (opt('room', '') ?? '').toUpperCase();
@@ -337,7 +337,7 @@ function startBot(i, { host = false, onRoom } = {}) {
         }
         break;
       case S2C.ERROR: console.log(`${name}: ${m.msg}`); break;
-      case S2C.SABOTAGE_DENIED: if (m.kind !== 'doors') console.log(`${name}: 사보타주 거부 ${m.reason}`); break;
+      case S2C.SABOTAGE_DENIED: if (m.kind !== 'doors' && m.kind !== 'boulder') console.log(`${name}: 사보타주 거부 ${m.reason}`); break;
       case S2C.SNAPSHOT:
         // 벽에 막혀 제자리면 방향을 바꾼다
         if (last && Math.hypot(m.self.x - last.x, m.self.y - last.y) < 0.5 && (dir.dx || dir.dy)) stuck += 1; else stuck = 0;
@@ -359,6 +359,13 @@ function startBot(i, { host = false, onRoom } = {}) {
           else {
             const ready = Object.entries(m.doorReadyMs ?? {}).filter(([, ms]) => ms === 0).map(([id]) => id);
             if (ready.length && Math.random() < 0.15) send(C2S.SABOTAGE, { kind: 'doors', doorId: ready[Math.floor(Math.random() * ready.length)] });
+            // 사원: 돌 굴리기(돌 길마다) — 쉬고 있으면 가끔
+            const tracks = mapData?.boulders ?? [];
+            if (tracks.length && m.boulderReadyMs === 0 && Math.random() < 0.3) {
+              const t = tracks[Math.floor(Math.random() * tracks.length)];
+              console.log(`${name}: 돌 굴리기 ${t.id}`);
+              send(C2S.SABOTAGE, { kind: 'boulder', trackId: t.id });
+            }
           }
         }
         // 시체 감염 능력(target 'nearbyBody')이 있으면 가까운 감염 안 된 시체에 쓴다

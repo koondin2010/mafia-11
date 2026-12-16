@@ -223,6 +223,7 @@ export const MISSION = Object.freeze({
     waterPer: 700, prunePer: 250, bloomPer: 800, seedsPer: 300, nutrient: 2000, pipesPer: 120,
     solarPer: 600, signal: 2000, roverPer: 90, balancePer: 300, fusesPer: 500, crankPer: 700, tank: 2400,
     drillPer: 1100, starsPer: 450, crystalPer: 400, plasma: 2400, relay: 1800, specimenPer: 700,
+    glyphsPer: 450, ringsPer: 700, brush: 2500, dialsPer: 600, scannerPer: 1000, tilesPer: 300,
   }, // 최소 소요 시간
 });
 
@@ -252,6 +253,8 @@ export const SABOTAGE = Object.freeze({
     cn_eclipse: Object.freeze({ mapId: 'canyon', roomId: 'cn_power', name: '일식 정전', fixName: '조명 중계기 재부팅', fixDesc: '중계기를 전부 켜세요. 누르면 옆 칸도 같이 바뀌어요.', type: 'relay', params: Object.freeze({ size: 3, presses: 4 }), timed: false, blackout: true }),
     // 협곡 기지 — 지진: 케이블카가 멈추고(메사는 고립), 제한 시간 안에 수정 동굴 공명을 가라앉히지 못하면 마피아 승리
     cn_quake: Object.freeze({ mapId: 'canyon', roomId: 'cn_crystal', name: '협곡 지진', fixName: '공명 수정 진정', fixDesc: '흔들리는 수정을 어두운 것부터 밝은 순서로 놓아 공명을 가라앉히세요.', type: 'crystal', params: Object.freeze({ count: 6 }), timed: true, alarm: true, stopsCables: true }),
+    // 고대 사원 — 횃불 소등: 사원의 횃불·조명이 모두 꺼져 시민 시야 축소. 대신전 태양 원반을 맞추면 다시 타오른다(제한 시간 없음)
+    tp_dark: Object.freeze({ mapId: 'temple', roomId: 'tp_hall', name: '횃불 소등', fixName: '태양 원반 맞추기', fixDesc: '원반을 눌러 돌려 금빛 홈을 모두 맨 위 태양에 맞추면 횃불이 다시 타올라요.', type: 'rings', params: Object.freeze({ rings: 3 }), timed: false, blackout: true }),
     ds_storm: Object.freeze({ mapId: 'desert', roomId: 'ds_radar', name: '모래폭풍', fixName: '방풍 셔터 내리기', fixDesc: '셔터 손잡이를 끝까지 돌려 레이더를 덮으세요.', type: 'crank', params: Object.freeze({ turns: 5 }), timed: true, blackout: true, zone: 'outdoor', visionMul: 0.45, alarm: true }),
   }),
   BLACKOUT_VISION: 0.38, // 정전 중 시민(canSabotage 아님) 시야 배율 — 발전기를 켤 때까지
@@ -370,6 +373,7 @@ export const SETTINGS_SCHEMA = Object.freeze({
       { value: 'greenhouse', label: '외계 온실' },
       { value: 'desert', label: '사막 기지' },
       { value: 'canyon', label: '협곡 기지' },
+      { value: 'temple', label: '고대 사원' },
       { value: 'random', label: '무작위' },
     ],
   },

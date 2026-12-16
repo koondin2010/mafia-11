@@ -331,6 +331,19 @@ const SOUNDS = {
   plasmaPump: (a) => { tone(a, { f0: 140, f1: 260, dur: 0.16, type: 'sine', v: 0.12 }); noise(a, { dur: 0.18, v: 0.06, freq: 700, sweep: 1600, q: 2 }); },
   relayToggle: (a, o) => { tone(a, { f0: o?.i ? 1180 : 720, dur: 0.05, type: 'square', v: 0.045 }); tone(a, { f0: 120, dur: 0.04, type: 'sine', v: 0.08 }); },
   specimenPick: (a) => { tone(a, { f0: 520, f1: 780, dur: 0.12, type: 'sine', v: 0.1 }); tone(a, { f0: 390, f1: 300, dur: 0.18, type: 'triangle', v: 0.05, at: 0.06 }); },
+  // 고대 사원
+  stoneTap: (a, o) => { const k = 1 + ((o?.i ?? 0) % 8) * 0.06; tone(a, { f0: 210 * k, f1: 150 * k, dur: 0.09, type: 'triangle', v: 0.13 }); noise(a, { dur: 0.05, v: 0.09, freq: 1700, q: 1.4 }); },
+  stoneGrind: (a) => { noise(a, { dur: 0.22, v: 0.1, freq: 520 + Math.random() * 160, sweep: 300, q: 1.6, attack: 0.02 }); tone(a, { f0: 82, f1: 70, dur: 0.2, type: 'sawtooth', v: 0.03 }); },
+  stoneGlow: (a) => { tone(a, { f0: 523, dur: 0.6, type: 'sine', v: 0.06, attack: 0.02 }); tone(a, { f0: 784, dur: 0.5, type: 'sine', v: 0.04, at: 0.08, attack: 0.02 }); tone(a, { f0: 1046, dur: 0.45, type: 'sine', v: 0.03, at: 0.16 }); },
+  brush: (a) => noise(a, { dur: 0.12, v: 0.05, freq: 3800 + Math.random() * 1200, q: 0.9, attack: 0.03 }),
+  relicFound: (a) => { tone(a, { f0: 660, dur: 0.2, type: 'triangle', v: 0.07 }); tone(a, { f0: 990, dur: 0.3, type: 'sine', v: 0.06, at: 0.09 }); noise(a, { dur: 0.3, v: 0.04, freq: 6000, q: 2, at: 0.05 }); },
+  scanPing: (a, o) => { const n = o?.i ?? 0; tone(a, { f0: 700 + n * 260, dur: 0.09, type: 'sine', v: 0.06 }); if (n >= 2) tone(a, { f0: 700 + n * 260, dur: 0.07, type: 'sine', v: 0.05, at: 0.12 }); },
+  trap: (a) => { noise(a, { dur: 0.14, v: 0.14, freq: 2200, sweep: 600, q: 1.2 }); tone(a, { f0: 320, f1: 120, dur: 0.2, type: 'square', v: 0.06, at: 0.04 }); },
+  // 굴러오는 돌: 돌문이 열림(묵직한 갈림) · 굴러감(가까울수록 크게, 반복) · 부서짐
+  boulderGate: (a) => { noise(a, { dur: 1.5, v: 0.22, freq: 140, sweep: 90, q: 0.9, type: 'lowpass', attack: 0.15 }); tone(a, { f0: 55, f1: 46, dur: 1.4, type: 'sawtooth', v: 0.06, attack: 0.1 }); noise(a, { dur: 0.4, v: 0.06, freq: 1600, q: 1.2, at: 0.9 }); },
+  boulderRoll: (a) => { noise(a, { dur: 0.55, v: 0.24, freq: 95 + Math.random() * 25, q: 0.8, type: 'lowpass', attack: 0.06 }); tone(a, { f0: 44 + Math.random() * 6, dur: 0.5, type: 'sine', v: 0.16, attack: 0.05 }); noise(a, { dur: 0.08, v: 0.05, freq: 900, q: 1.5, at: 0.2 }); },
+  boulderCrash: (a) => { noise(a, { dur: 1.2, v: 0.32, freq: 260, sweep: 80, q: 0.7, type: 'lowpass' }); tone(a, { f0: 70, f1: 34, dur: 0.9, type: 'sine', v: 0.24 }); noise(a, { dur: 0.6, v: 0.09, freq: 2600, sweep: 900, q: 0.8, at: 0.1 }); },
+  crushed: (a) => { noise(a, { dur: 0.35, v: 0.22, freq: 180, q: 0.8, type: 'lowpass' }); noise(a, { dur: 1.1, v: 0.08, freq: 3000, sweep: 1000, q: 0.6, at: 0.2, attack: 0.1 }); },
   gondola: (a) => { tone(a, { f0: 90, f1: 140, dur: 0.6, type: 'sawtooth', v: 0.035 }); noise(a, { dur: 0.7, v: 0.05, freq: 1800, q: 4 }); tone(a, { f0: 1500, dur: 0.05, type: 'square', v: 0.03, at: 0.05 }); },
   quake: (a) => { noise(a, { dur: 1.4, v: 0.3, freq: 80, sweep: 40, q: 0.7, type: 'lowpass', attack: 0.1 }); tone(a, { f0: 48, f1: 36, dur: 1.3, type: 'sine', v: 0.2, attack: 0.08 }); noise(a, { dur: 0.25, v: 0.08, freq: 2400, q: 1, at: 0.3 }); },
   glassTap: (a) => { tone(a, { f0: 2350, f1: 2300, dur: 0.16, type: 'sine', v: 0.07 }); tone(a, { f0: 3550, dur: 0.09, type: 'sine', v: 0.04, at: 0.005 }); noise(a, { dur: 0.03, v: 0.05, freq: 5200 }); },
@@ -402,6 +415,7 @@ const SOUNDS = {
   mapGreenhouse: (a) => { tone(a, { f0: 900, f1: 1500, dur: 0.07, type: 'sine', v: 0.1 }); [659, 988].forEach((f, i) => tone(a, { f0: f, dur: 0.45, type: 'sine', v: 0.08, at: 0.1 + i * 0.12, attack: 0.01 })); },
   mapDesert: (a) => { noise(a, { dur: 0.7, v: 0.1, freq: 400, sweep: 1300, q: 0.7, type: 'lowpass', attack: 0.2 }); tone(a, { f0: 80, f1: 45, dur: 0.35, type: 'sine', v: 0.22, at: 0.15 }); },
   // 협곡 = 골짜기를 울리는 휘파람 바람 + 케이블 웅 + 두 음 메아리
+  mapTemple: (a) => { timpani(a, { at: 0, f: 62, v: 0.2, dur: 0.6 }); noise(a, { dur: 0.5, v: 0.07, freq: 220, q: 0.8, type: 'lowpass', at: 0.05 }); [330, 494].forEach((f, i) => tone(a, { f0: f, dur: 0.5, type: 'triangle', v: 0.05, at: 0.18 + i * 0.2 })); },
   mapCanyon: (a) => { noise(a, { dur: 0.9, v: 0.08, freq: 700, sweep: 1100, q: 9, attack: 0.25 }); tone(a, { f0: 98, dur: 0.6, type: 'sawtooth', v: 0.03 }); [587, 440].forEach((f, i) => tone(a, { f0: f, dur: 0.5, type: 'triangle', v: 0.06 - i * 0.025, at: 0.12 + i * 0.22 })); },
   // 맵 시작 연출(mapIntro.js) — o.letters = 글자마다 거의 다 나온 초, 화면 시간표와 같은 초에 오디오 시계로 한 번에 예약
   // 시작 연출은 팀파니·금관 화음·상승음·긴 울림(withVerb)으로 크게. o.name = 한글 이름이 뜨는 초(마지막 큰 화음)
@@ -458,6 +472,20 @@ const SOUNDS = {
     withDrive(a, 2.0, () => timpani(a, { at: nm, f: 49, v: 0.45, dur: 2.4 }));
     brass(a, [98, 147, 196, 220, 294], { at: nm, dur: 2.8, v: 0.05, attack: 0.3, open: 2000 }); // 이름: Gsus2 — 열린 골짜기
     tone(a, { f0: 1175, dur: 1.2, type: 'sine', v: 0.04, at: nm + 0.3 }); tone(a, { f0: 1175, dur: 0.9, type: 'sine', v: 0.018, at: nm + 0.75 }); // 멀리서 돌아오는 메아리
+  }),
+  introTemple: (a, o) => withVerb(a, 0.55, () => {
+    const nm = o?.name ?? 2.7;
+    noise(a, { dur: 2.6, v: 0.05, freq: 3200, sweep: 1200, q: 0.8, attack: 0.8 }); // 밀림 벌레 소리(옅게)
+    [0.4, 0.95, 1.5].forEach((at, i) => tone(a, { f0: 1900 + i * 260, f1: 1500, dur: 0.18, type: 'sine', v: 0.025, at })); // 멀리 새
+    tone(a, { f0: 55, dur: 3.8, type: 'sine', v: 0.08, at: 0.1, attack: 1.2 }); tone(a, { f0: 82.4, dur: 3.4, type: 'triangle', v: 0.04, at: 0.4, attack: 1.0 }); // 드론(A·E)
+    [0.3, 0.75].forEach((at) => timpani(a, { at, f: 65, v: 0.12, dur: 0.5 })); // 나무 북 두 번
+    noise(a, { dur: 1.2, v: 0.06, freq: 500, sweep: 900, q: 1.2, at: 0.3, attack: 0.5 }); // 잎이 갈라지는 쏴
+    (o?.letters ?? []).forEach((at, i) => { withDrive(a, 1.6, () => timpani(a, { at, f: 52 - i * 2, v: 0.26, dur: 0.55 })); noise(a, { dur: 0.25, v: 0.08, freq: 260, q: 0.8, type: 'lowpass', at }); }); // 돌 블록이 쿵
+    riser(a, { at: nm - 0.9, dur: 0.9, v: 0.06, from: 180, to: 1800 });
+    withDrive(a, 2.0, () => timpani(a, { at: nm, f: 45, v: 0.45, dur: 2.4 }));
+    brass(a, [110, 165, 220, 262, 330], { at: nm, dur: 2.8, v: 0.05, attack: 0.25, open: 1800 }); // 이름: A단조 — 오래된 신전
+    noise(a, { dur: 1.4, v: 0.12, freq: 120, sweep: 80, q: 0.8, type: 'lowpass', at: nm + 0.5, attack: 0.1 }); // 굴러와 멈추는 돌
+    tone(a, { f0: 40, f1: 34, dur: 1.2, type: 'sine', v: 0.1, at: nm + 0.5 });
   }),
   win: (a) => [523, 659, 784, 1047, 1319].forEach((f, i) => tone(a, { f0: f, dur: 0.35, type: 'triangle', v: 0.16, at: i * 0.11 })),
   lose: (a) => [392, 349, 311, 262].forEach((f, i) => tone(a, { f0: f, dur: 0.45, type: 'triangle', v: 0.16, at: i * 0.18 })),

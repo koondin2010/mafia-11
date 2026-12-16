@@ -401,12 +401,98 @@ function sceneCanyon(g, C, w, h, t, o) {
   }
 }
 
+/* ───── 고대 사원 ───── */
+// 노을 하늘 · 큰 해 · 가운데 계단 피라미드(꼭대기 신전·횃불 둘) · 양옆 밀림 세 겹(흔들리는 잎) · 피어오르는 안개 · 반딧불.
+// 시작 연출: 앞 밀림이 양옆으로 갈라지며 피라미드가 드러나고, 해가 피라미드 뒤에서 떠오른다.
+function canopy(g, w, h, col, base, amp, ph, t, side, open, lite) {
+  // side -1 = 왼쪽 덩어리, 1 = 오른쪽, 0 = 전체 띠. open(0~1) = 양옆으로 밀려남
+  const step = lite ? 22 : 14;
+  g.fillStyle = col; g.beginPath(); g.moveTo(-20, h);
+  for (let x = -20; x <= w + 20; x += step) {
+    let y = h * base + Math.sin(x * 0.013 + ph) * h * amp + Math.sin(x * 0.041 + ph * 2) * h * amp * 0.5 + Math.sin(t * 0.7 + x * 0.02) * 2;
+    if (side) { const mid = w / 2, d = (x - mid) / (w / 2); y += Math.max(0, 1 - Math.abs(d) * (1.6 - open)) * h * 0.5 * open; }
+    g.lineTo(x, y);
+  }
+  g.lineTo(w + 20, h); g.closePath(); g.fill();
+  // 잎 덩이 윗줄(둥근 혹)
+  for (let x = -10; x <= w + 10; x += step * 2.2) {
+    let y = h * base + Math.sin(x * 0.013 + ph) * h * amp + Math.sin(x * 0.041 + ph * 2) * h * amp * 0.5;
+    if (side) { const mid = w / 2, d = (x - mid) / (w / 2); y += Math.max(0, 1 - Math.abs(d) * (1.6 - open)) * h * 0.5 * open; }
+    g.beginPath(); g.arc(x + Math.sin(t * 0.8 + x) * 1.5, y + 2, step * 0.9, 0, Math.PI * 2); g.fill();
+  }
+}
+function sceneTemple(g, C, w, h, t, o) {
+  const u = Math.min(w, h);
+  const sky = g.createLinearGradient(0, 0, 0, h * 0.8);
+  sky.addColorStop(0, C.sceneTpSkyTop); sky.addColorStop(1, C.sceneTpSkyBot);
+  g.fillStyle = sky; g.fillRect(0, 0, w, h);
+  const intro = o.intro;
+  const rise = intro != null ? easeIO(intro / 1.8) : 1;
+  const open = intro != null ? easeIO((intro - 0.2) / 1.3) : 1;
+  // 해(피라미드 뒤)
+  const horizon = h * 0.7, sr = u * 0.2;
+  const sy = horizon - sr * 0.9 + (1 - rise) * sr * 1.6;
+  g.fillStyle = withAlpha(C.sceneTpSun, 0.18); g.beginPath(); g.arc(w / 2, sy, sr * 1.5, 0, Math.PI * 2); g.fill();
+  g.fillStyle = C.sceneTpSun; g.beginPath(); g.arc(w / 2, sy, sr, 0, Math.PI * 2); g.fill();
+  // 먼 밀림 띠
+  canopy(g, w, h, C.sceneTpJungle3, 0.66, 0.025, 0.4, t, 0, 1, o.lite);
+  // 계단 피라미드(5단) + 꼭대기 신전
+  const pw = u * 0.95, ph = u * 0.42, px = w / 2, pb = h * 0.82;
+  const steps = 5, sh = ph / (steps + 1.3);
+  for (let i = 0; i < steps; i++) {
+    const ww = pw * (1 - i * 0.16), y = pb - (i + 1) * sh;
+    g.fillStyle = C.sceneTpStoneLo; g.fillRect(px - ww / 2, y, ww, sh);
+    g.fillStyle = C.sceneTpStone; g.fillRect(px - ww / 2, y, ww, sh * 0.32);
+    g.fillStyle = withAlpha(C.sceneTpJungle1, 0.55); // 단마다 덮인 풀
+    seed = 11 + i;
+    for (let k = 0; k < 6; k++) { const gx = px - ww / 2 + rnd() * ww; g.beginPath(); g.ellipse(gx, y + 1, ww * (0.03 + rnd() * 0.04), sh * 0.16, 0, Math.PI, Math.PI * 2); g.fill(); }
+  }
+  // 가운데 계단
+  g.fillStyle = withAlpha(C.sceneTpStone, 0.65);
+  g.beginPath(); g.moveTo(px - pw * 0.07, pb); g.lineTo(px - pw * 0.04, pb - steps * sh); g.lineTo(px + pw * 0.04, pb - steps * sh); g.lineTo(px + pw * 0.07, pb); g.closePath(); g.fill();
+  g.strokeStyle = withAlpha(C.sceneTpStoneLo, 0.7); g.lineWidth = 1;
+  for (let i = 1; i < steps * 3; i++) { const yy = pb - (i * sh) / 3, hw = pw * (0.07 - (0.03 * i) / (steps * 3)); g.beginPath(); g.moveTo(px - hw, yy); g.lineTo(px + hw, yy); g.stroke(); }
+  // 꼭대기 신전 + 어두운 문
+  const ty = pb - steps * sh, tw = pw * 0.18;
+  g.fillStyle = C.sceneTpStoneLo; g.fillRect(px - tw / 2, ty - sh * 1.3, tw, sh * 1.3);
+  g.fillStyle = C.sceneTpStone; g.fillRect(px - tw / 2 - 3, ty - sh * 1.45, tw + 6, sh * 0.25);
+  g.fillStyle = C.sceneTpJungle3; g.fillRect(px - tw * 0.16, ty - sh * 0.9, tw * 0.32, sh * 0.9);
+  // 횃불 둘(크기만 일렁임)
+  for (const d of [-1, 1]) {
+    const fx = px + d * tw * 0.42, fy = ty - sh * 0.2, f = 0.85 + 0.15 * Math.sin(t * 5 + d * 2) * Math.sin(t * 3.1);
+    g.fillStyle = withAlpha(C.sceneTpFire, 0.22); g.beginPath(); g.arc(fx, fy - 6, 10 * f * (u / 400), 0, Math.PI * 2); g.fill();
+    g.fillStyle = C.sceneTpFire; g.beginPath(); g.ellipse(fx, fy - 5 * (u / 400), 3 * (u / 400), 7 * f * (u / 400), 0, 0, Math.PI * 2); g.fill();
+  }
+  // 밀림 두 겹(시작 연출에서 양옆으로 갈라짐)
+  canopy(g, w, h, C.sceneTpJungle2, 0.74, 0.03, 2.1, t, 1, open, o.lite);
+  canopy(g, w, h, C.sceneTpJungle1, 0.86, 0.035, 4.2, t, 1, open, o.lite);
+  // 늘어진 덩굴(위 양옆)
+  g.strokeStyle = C.sceneTpJungle3; g.lineWidth = 2;
+  seed = 23;
+  for (let i = 0; i < 6; i++) {
+    const x = i < 3 ? rnd() * w * 0.18 : w - rnd() * w * 0.18, len = h * (0.12 + rnd() * 0.22);
+    g.beginPath(); g.moveTo(x, -4); g.quadraticCurveTo(x + Math.sin(t * 0.6 + i) * 6, len * 0.6, x + 2, len); g.stroke();
+  }
+  // 안개(천천히 흐름) + 반딧불
+  for (let i = 0; i < 3; i++) {
+    const x = ((t * (8 + i * 4) + i * 300) % (w + 400)) - 200;
+    g.fillStyle = C.sceneTpMist; g.beginPath(); g.ellipse(x, h * (0.72 + i * 0.06), w * 0.25, h * 0.04, 0, 0, Math.PI * 2); g.fill();
+  }
+  seed = 61;
+  for (let i = 0; i < (o.lite ? 8 : 18); i++) {
+    const x = rnd() * w + Math.sin(t * 0.5 + i) * 12, y = h * (0.6 + rnd() * 0.35) + Math.cos(t * 0.4 + i * 1.3) * 8;
+    g.fillStyle = withAlpha(C.sceneTpSun, 0.3 + 0.5 * (0.5 + 0.5 * Math.sin(t * 1.3 + i * 2)));
+    g.fillRect(x, y, 2, 2);
+  }
+}
+
 export function drawMapScene(g, mapId, w, h, t, o = {}) {
   const C = colors();
   g.save();
   if (mapId === 'greenhouse') sceneGreenhouse(g, C, w, h, t, o);
   else if (mapId === 'desert') sceneDesert(g, C, w, h, t, o);
   else if (mapId === 'canyon') sceneCanyon(g, C, w, h, t, o);
+  else if (mapId === 'temple') sceneTemple(g, C, w, h, t, o);
   else sceneShip(g, C, w, h, t, o);
   g.restore();
 }

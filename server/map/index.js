@@ -6,8 +6,9 @@ import shipLayout from './shipLayout.js';
 import greenhouseLayout from './greenhouseLayout.js';
 import desertLayout from './desertLayout.js';
 import canyonLayout from './canyonLayout.js';
+import templeLayout from './templeLayout.js';
 
-const LAYOUTS = [shipLayout, greenhouseLayout, desertLayout, canyonLayout];
+const LAYOUTS = [shipLayout, greenhouseLayout, desertLayout, canyonLayout, templeLayout];
 
 const maps = new Map();
 const serialized = new Map();

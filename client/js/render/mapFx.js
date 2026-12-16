@@ -25,6 +25,7 @@ function prep(map) {
     generators: by('generator'), radars: by('radar'), solar: by('solarpanel'), pumpjacks: by('pumpjack'),
     rooms: map.rooms.filter((r) => !r.outdoor),
     outdoor,
+    braziers: by('brazier'), servers: [...by('server'), ...by('holotable')], orreries: by('orrery'),
     coils: by('coil'), refineries: by('refinery'), rigs: by('drillrig'), masts: by('mast'), crystals: by('crystals'), specimens: by('specimen'), vats: by('vat'),
     chasm: map.look === 'canyon' ? chasmSamples(map) : [],
   };
@@ -44,7 +45,59 @@ export function drawMapFx(g, map, view, ts, time, C, opts = {}) {
   if (map.look === 'greenhouse') greenhouse(g, map, c, vis, ts, t, C, opts);
   else if (map.look === 'desert') desert(g, map, c, vis, ts, t, C, opts, view);
   else if (map.look === 'canyon') canyon(g, map, c, vis, ts, t, C, opts);
+  else if (map.look === 'temple') temple(g, map, c, vis, ts, t, C, opts);
   else ship(g, map, c, vis, ts, t, C, opts);
+}
+
+/* ───────── 고대 사원 ─────────
+ * 화로 불꽃이 부드럽게 일렁임(크기만 — 깜빡임 없음) + 위로 오르는 불티, 이끼 방엔 반딧불, 돌 방엔 떠도는 먼지,
+ * 발굴 장비(서버·지도 탁자) 표시등 0.7Hz, 천구의 고리가 천천히 돈다 */
+function temple(g, map, c, vis, ts, t, C, opts) {
+  for (const p of c.braziers) {
+    const x = p.x * ts, y = p.y * ts, w = p.w * ts, h = p.h * ts;
+    if (!vis(x - ts, y - ts * 2, w + ts * 2, h + ts * 2)) continue;
+    const cx = x + w / 2, by = y + h * 0.36;
+    const f = 0.85 + 0.15 * Math.sin(t * 5.1 + p.x) * Math.sin(t * 3.3 + p.y); // 부드러운 일렁임
+    g.fillStyle = withAlpha(C.mapFlame, 0.18); g.beginPath(); g.ellipse(cx, by - h * 0.1, w * 0.6 * f, h * 0.45 * f, 0, 0, TAU); g.fill();
+    g.fillStyle = withAlpha(C.mapFlame, 0.85);
+    g.beginPath(); g.moveTo(cx - w * 0.2, by); g.quadraticCurveTo(cx - w * 0.22 + Math.sin(t * 4) * 2, by - h * 0.3 * f, cx + Math.sin(t * 3.1) * 3, by - h * 0.5 * f); g.quadraticCurveTo(cx + w * 0.22, by - h * 0.3 * f, cx + w * 0.2, by); g.closePath(); g.fill();
+    g.fillStyle = C.mapFlameCore; g.beginPath(); g.ellipse(cx, by - h * 0.08, w * 0.08, h * 0.12 * f, 0, 0, TAU); g.fill();
+    if (!opts.still) for (let i = 0; i < (opts.lite ? 2 : 4); i++) { // 불티
+      const k = (t * 0.6 + rnd(p.x + i, p.y)) % 1;
+      g.fillStyle = withAlpha(C.mapFlameCore, 0.8 * (1 - k));
+      g.fillRect(cx + Math.sin(t * 2 + i * 2) * w * 0.25, by - h * 0.5 - k * ts * 1.6, 1.6, 1.6);
+    }
+  }
+  for (const p of c.servers) {
+    const x = p.x * ts, y = p.y * ts, w = p.w * ts, h = p.h * ts;
+    if (!vis(x, y, w, h)) continue;
+    const on = Math.floor(t * 0.7 + rnd(p.x, p.y) * 3) % 2 === 0;
+    if (on) { g.fillStyle = withAlpha(C.mapTechLine, 0.9); g.fillRect(x + w - 9, y + 5, 3, 3); }
+  }
+  for (const p of c.orreries) {
+    const x = p.x * ts, y = p.y * ts, w = p.w * ts, h = p.h * ts;
+    if (!vis(x, y, w, h)) continue;
+    const r = Math.min(w, h) * 0.4, a = t * 0.25;
+    g.fillStyle = C.mapGold; g.beginPath(); g.arc(x + w / 2 + Math.cos(a) * r, y + h * 0.45 + Math.sin(a) * r * 0.38, 2.6, 0, TAU); g.fill();
+  }
+  // 방마다 떠도는 것: 이끼 방 = 반딧불(노랑 초록), 그 밖 = 햇빛 먼지
+  for (const r of c.rooms) {
+    const x = r.x * ts, y = r.y * ts, w = r.w * ts, h = r.h * ts;
+    if (!vis(x, y, w, h)) continue;
+    const moss = r.deco?.floor === 'mossy';
+    const n = Math.round((w * h) / (ts * ts * (moss ? 14 : 22))) * (opts.lite ? 0.5 : 1);
+    for (let i = 0; i < n; i++) {
+      const fx = x + ts + (rnd(i, r.x) * (w - ts * 2) + Math.sin(t * 0.4 + i) * ts * 0.8);
+      const fy = y + ts + (rnd(i, r.y + 3) * (h - ts * 2) + Math.cos(t * 0.33 + i * 1.3) * ts * 0.6);
+      if (moss) {
+        const a = 0.35 + 0.45 * (0.5 + 0.5 * Math.sin(t * 1.4 + i * 2.1)); // 천천히 밝아졌다 어두워짐
+        g.fillStyle = withAlpha(C.mapFlameCore, a * 0.25); g.beginPath(); g.arc(fx, fy, 4, 0, TAU); g.fill();
+        g.fillStyle = withAlpha(C.mapFlameCore, a); g.beginPath(); g.arc(fx, fy, 1.5, 0, TAU); g.fill();
+      } else {
+        g.fillStyle = withAlpha(C.mapPaper, 0.22); g.fillRect(fx, fy, 1.5, 1.5);
+      }
+    }
+  }
 }
 
 function chasmSamples(map) { // 협곡 깊은 칸(위로 2칸 이상 협곡) 3칸 간격 — 안개가 흐를 자리

@@ -2,6 +2,7 @@
 //   ship(SPACE)       : A단조 96 BPM — 패드 + 베이스 펄스 + 아르페지오 + 하이햇 (처음부터 쓰던 곡)
 //   greenhouse(TIMES) : D 리디안 80 BPM — 느린 삼각파 패드 + 나무 건반 같은 뜯는 소리 + 물방울 + 아주 작은 셰이커
 //   desert(MINDS)     : E 프리지안 도미넌트 100 BPM — 낮은 드론 + 프레임 드럼(둠·텍) + 뜯는 현 선율
+//   temple(TEMPLE)    : A 도리안 88 BPM — 낮은 드론 + 나무 북(통통) + 마림바 같은 나무 건반 + 숨 섞인 피리 선율
 //   canyon(FALAISE)   : G 도리안 72 BPM — 넓은 서스 패드 + 깊은 베이스 + 메아리 종 선율 + 케이블 딸깍 + 느린 북
 //   'play'    : 플레이 중
 //   'meeting' : 토론·결과. 같은 곡을 패드·베이스 위주로 낮게
@@ -214,7 +215,51 @@ const FALAISE = {
   },
 };
 
-const SONGS = { ship: SPACE, greenhouse: TIMES, desert: MINDS, canyon: FALAISE };
+/* ── TEMPLE (고대 사원): A 도리안 88 BPM — Am · G · D/F# · Am ── 드론 + 나무 북 + 나무 건반 + 피리 */
+const TEMPLE = {
+  bpm: 88,
+  chords: [[57, 60, 64], [55, 59, 62], [54, 57, 62], [57, 60, 64]],
+  bass: [45, 43, 42, 45],
+  scale: [69, 71, 72, 74, 76, 78, 79, 81],
+  // 2마디(32칸) 피리 선율(긴 음 위주)
+  flute: [4, -1, -1, -1, 3, -1, 2, -1, 3, -1, -1, -1, -1, -1, -1, -1, 2, -1, 1, -1, 0, -1, -1, -1, 1, -1, 2, -1, -1, -1, -1, -1],
+  // 나무 건반 반복음(16칸, 화음 음 번호)
+  marimba: [0, -1, 2, -1, 1, -1, 2, 1, 0, -1, 2, -1, 1, 2, -1, -1],
+  play(ac, i, t, meeting, STEP) {
+    const bar = Math.floor(i / 16) % 4, s = i % 16;
+    const chord = this.chords[bar];
+    if (s === 0) {
+      const barDur = STEP * 16;
+      voice(ac, { f: hz(33), t, dur: barDur, type: 'sawtooth', v: 0.03, attack: 0.6, release: barDur + 0.3, detune: -5 });
+      voice(ac, { f: hz(this.bass[bar]), t, dur: barDur, type: 'sine', v: meeting ? 0.14 : 0.12, attack: 0.3, release: barDur });
+      for (const n of chord) voice(ac, { f: hz(n), t, dur: barDur, type: 'triangle', v: meeting ? 0.026 : 0.02, attack: 1.0, release: barDur + 0.6 });
+    }
+    if (meeting) {
+      if (s === 0 || s === 8) drum(ac, t, { f0: 140, f1: 70, dur: 0.3, v: 0.12 });
+      return;
+    }
+    // 나무 북: 통(높게)·둥(낮게) 엇박
+    if (s === 0 || s === 7 || s === 10) drum(ac, t, { f0: 130, f1: 60, dur: 0.35, v: s === 0 ? 0.22 : 0.14 });
+    if (s === 3 || s === 12 || s === 14) drum(ac, t, { f0: 330, f1: 220, dur: 0.12, v: 0.08 });
+    if (s % 4 === 2) noiseHit(ac, t, { type: 'bandpass', freq: 5200, q: 3, dur: 0.05, v: 0.012 }); // 씨앗 셰이커
+    // 나무 건반(마림바 비슷하게 짧은 사인 + 배음)
+    const m = this.marimba[s];
+    if (m >= 0) {
+      const f = hz(chord[m] + 12);
+      voice(ac, { f, t, dur: 0.22, type: 'sine', v: 0.04, attack: 0.002, release: 0.25 });
+      voice(ac, { f: f * 4, t, dur: 0.05, type: 'sine', v: 0.006, attack: 0.001, release: 0.06 });
+    }
+    // 피리: 삼각파 + 아주 작은 숨소리, 둘째 두 마디는 한 번 쉬고 들어옴
+    const k = bar === 3 ? -1 : this.flute[(Math.floor(i / 16) % 2) * 16 + s];
+    if (k >= 0) {
+      const f = hz(this.scale[k]);
+      voice(ac, { f, t, dur: STEP * 3.5, type: 'triangle', v: 0.035, attack: 0.06, release: STEP * 4, detune: 4 });
+      noiseHit(ac, t, { type: 'bandpass', freq: f * 2, q: 4, dur: STEP * 2, v: 0.006 });
+    }
+  },
+};
+
+const SONGS = { ship: SPACE, greenhouse: TIMES, desert: MINDS, canyon: FALAISE, temple: TEMPLE };
 const songOf = () => SONGS[want.track] ?? SPACE;
 const stepSec = () => 60 / songOf().bpm / 4; // 16분음표(초)
 
@@ -253,7 +298,7 @@ function apply() {
   }
 }
 
-/** @param {{ active: boolean, mode?: 'play'|'meeting', track?: 'ship'|'greenhouse'|'desert'|'canyon' }} s */
+/** @param {{ active: boolean, mode?: 'play'|'meeting', track?: 'ship'|'greenhouse'|'desert'|'canyon'|'temple' }} s */
 export function setMusic(s) {
   const next = { active: !!s.active, mode: s.mode ?? want.mode, track: s.track ?? want.track };
   if (next.mode !== want.mode && next.active) step = Math.floor(step / 16) * 16 + 16; // 모드가 바뀌면 다음 마디부터

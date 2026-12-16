@@ -12,6 +12,7 @@
 //   스냅샷: 모두에게 { sabotage: {kind, leftMs?} | 없음, doorsClosed: [doorId] }, 시야가 줄어든 사람에게 { blackout: 배율 }, canSabotage 직업에게만 { sabotageReadyMs, doorReadyMs{doorId} }.
 import { PHASE, SABOTAGE, WORLD } from '../../shared/constants.js';
 import { isOutdoorTile } from '../map/buildMap.js';
+import { requestBoulder } from './boulders.js';
 
 export function initSabotage(game, now = game.now()) {
   const doorReady = now + SABOTAGE.DOOR_INITIAL_MS / game.timeScale;
@@ -77,10 +78,10 @@ function openDoor(game, doorId, now, cooldownMs = SABOTAGE.DOOR_COOLDOWN_MS) {
 }
 
 /**
- * 사보타주 요청 {kind:'power'|'oxygen'} 또는 {kind:'doors', doorId}. reason: phase | noPlayer | role | rate | active | cooldown | badRoom
+ * 사보타주 요청 {kind:'power'|'oxygen'} 또는 {kind:'doors', doorId} 또는 {kind:'boulder', trackId}. reason: phase | noPlayer | role | rate | active | cooldown | badRoom
  * @returns {{ ok: boolean, reason?: string, remainingMs?: number }}
  */
-export function requestSabotage(game, playerId, { kind, doorId } = {}) {
+export function requestSabotage(game, playerId, { kind, doorId, trackId } = {}) {
   const now = game.now();
   const s = game.sabotage;
   const p = game.getPlayer(playerId);
@@ -90,6 +91,7 @@ export function requestSabotage(game, playerId, { kind, doorId } = {}) {
   const last = s.lastActionAt.get(p.id) ?? -Infinity;
   if (now - last < SABOTAGE.ACTION_GAP_MS) return { ok: false, reason: 'rate' };
   s.lastActionAt.set(p.id, now);
+  if (kind === 'boulder') return requestBoulder(game, trackId, now); // 돌 굴리기(사원) — 위기와 따로
   if (kind === 'doors') {
     const st = s.doors.get(doorId);
     if (!st) return { ok: false, reason: 'badRoom' };

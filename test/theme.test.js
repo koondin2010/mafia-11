@@ -44,7 +44,7 @@ test('학교 관련 용어 없음', () => {
 });
 
 test('맵 여러 개: 장소·미션 id가 모든 맵에서 겹치지 않음 · 단계 방은 자기 맵 장소', () => {
-  assert.deepEqual([...MAP_IDS].sort(), ['canyon', 'desert', 'greenhouse', 'ship']);
+  assert.deepEqual([...MAP_IDS].sort(), ['canyon', 'desert', 'greenhouse', 'ship', 'temple']);
   const locIds = MAP_IDS.flatMap((id) => locationsOf(id).map((l) => l.id));
   assert.equal(new Set(locIds).size, locIds.length);
   const misIds = MAP_IDS.flatMap((id) => missionsOf(id).map((m) => m.id));
@@ -62,7 +62,7 @@ test('맵 여러 개: 장소·미션 id가 모든 맵에서 겹치지 않음 · 
 test('맵마다 미니게임 구성이 대부분 다름 (겹치는 유형 몇 개뿐)', () => {
   const typesOf = (id) => new Set(allSteps(id).map((s) => s.type));
   const ship = typesOf('ship');
-  for (const id of ['greenhouse', 'desert', 'canyon']) {
+  for (const id of ['greenhouse', 'desert', 'canyon', 'temple']) {
     const own = typesOf(id);
     const shared = [...own].filter((t) => ship.has(t));
     assert.ok(shared.length <= 3, `${id}: 우주선과 겹침 ${shared}`);

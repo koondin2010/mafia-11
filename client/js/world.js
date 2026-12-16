@@ -1,5 +1,6 @@
 // 클라 월드 상태 — 맵 로드, 내 캐릭터 예측 + 서버 보정(seq/ack), 다른 플레이어 보간(약 100ms 버퍼).
 // 위치는 서버가 진실이다. 여기는 지연을 숨기기 위한 연출용 사본.
+import { syncBoulders } from './boulderUi.js';
 import { WORLD } from '/shared/constants.js';
 import { makeGrid, stepPlayer, normalizeInput } from '/shared/physics.js';
 
@@ -145,6 +146,7 @@ export function applySnapshot(world, snap, now, moveSpeed) {
   const tr = snap.self?.transit ?? null; // 에어록 통과 중 {side, ms}
   if (tr && !world.transit) world.history.length = 0; // 서버가 옮긴다 → 예측 버림
   world.transit = tr ? { ...tr, at: now - tr.ms } : null; // 협곡 케이블카면 {kind:'cable', cableId, side, dur}도
+  syncBoulders(world, snap, now); // 사원: 굴러오는 돌(모두에게) · 다음 돌까지(마피아팀)
   for (const s of snap.sandPiles ?? []) if (!world.sandPiles.has(s.id)) world.sandPiles.set(s.id, { x: s.x, y: s.y, at: now - s.age });
   for (const f of snap.hatchFx ?? []) {
     const key = `${f.id}:${f.side}:${Math.round((st0(snap) - f.age) / 200)}`;
