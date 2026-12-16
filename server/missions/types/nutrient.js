@@ -1,5 +1,5 @@
 // nutrient — 빛·양액 배합(외계 온실). 세 가지(빨강·초록·파랑 빛 / 양액)를 섞어 견본 색을 만든다. 일치도 막대가 같이 보인다.
-// params { tolerance: 6~9 } · 퍼즐 { target:[r,g,b 0~100], start:[…], tolerance } · 답 { values:[r,g,b] }
+// params { tolerance: 10~14 } · 퍼즐 { target:[r,g,b 0~100], start:[…], tolerance } · 답 { values:[r,g,b] }
 import { MISSION } from '../../../shared/constants.js';
 
 export default {

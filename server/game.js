@@ -13,7 +13,7 @@ import { randomInt } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { performance } from 'node:perf_hooks';
 import { metrics } from './log.js';
-import { PHASE, PHASE_TRANSITIONS, TIMING, MEETING_CAUSE, WORLD, S2C, SHOT, SABOTAGE } from '../shared/constants.js';
+import { PHASE, PHASE_TRANSITIONS, TIMING, MEETING_CAUSE, WORLD, S2C, SHOT, SABOTAGE, missionsReached } from '../shared/constants.js';
 import { makeGrid } from '../shared/physics.js';
 import { getMap, mapIdOf } from './map/index.js';
 import { applyInput, stepMovement, placeAtSpawns, initMovementState } from './systems/movement.js';
@@ -31,7 +31,7 @@ import { performKill, clearBodies, killPlayer } from './systems/kill.js';
 import { swallow, tickBelly, releaseBelly, digestAll, bellyGroup, isActive } from './systems/belly.js';
 import { assignLovers } from './systems/lovers.js';
 import { reportBody, callEmergency, beginMeeting, castVote, checkAllVoted, resolveMeeting, publicResult, requestSkipDiscuss, checkDiscussSkip, emitDiscussSkip, whistleOnVote } from './systems/meeting.js';
-import { ventAction, exitAllVents, pruneVentFx } from './systems/vents.js';
+import { ventAction, exitAllVents, pruneVentFx, enforceVentLimits, ventTimeLeft } from './systems/vents.js';
 import { checkGameEnd } from './systems/gameEnd.js';
 import { plagueDeaths, advanceInfections, infectionVisibleTo, isSick } from './systems/infection.js';
 import {
@@ -386,7 +386,7 @@ export class Game extends EventEmitter {
     });
     if (!noOpponents) return win;
     const mp = this.missionProgress();
-    return mp && mp.total > 0 && mp.done >= mp.total ? { winner: 'citizen', reason: 'missionsComplete' } : { winner: null, reason: null };
+    return missionsReached(mp, this.settings) ? { winner: 'citizen', reason: 'missionsComplete' } : { winner: null, reason: null };
   }
 
   endGame(winner, reason) {
@@ -525,6 +525,7 @@ export class Game extends EventEmitter {
     tickMissionSessions(this, now);
     tickSabotage(this, now);
     if (this.phase !== PHASE.PLAYING) return; // 사보타주 시간 초과로 게임이 끝났다
+    enforceVentLimits(this, now); // 체류 제한(직업 ventMaxSec) — 시간이 다 되면 강제로 나온다
     pruneVentFx(this, now);
     if (this.shotFx.length) this.shotFx = this.shotFx.filter((f) => now - f.at < SHOT.FX_MS);
     this.tickNo += 1;
@@ -596,6 +597,7 @@ export class Game extends EventEmitter {
       if (seen) Object.assign(s, { x1: r1(f.x1), y1: r1(f.y1), x2: r1(f.x2), y2: r1(f.y2) });
       shots.push(s);
     }
+    const ventLeft = ventTimeLeft(this, viewer, now);
     const snap = {
       t: S2C.SNAPSHOT,
       tick: this.tickNo,
@@ -606,6 +608,7 @@ export class Game extends EventEmitter {
         x: r1(viewer.x), y: r1(viewer.y), roomId: viewer.roomId, alive: viewer.alive,
         cooldowns: cooldownRemaining(viewer, now, this.cooldownPausedAt), uses: usesLeft(this, viewer), vent: viewer.vent,
         ...(isSick(viewer) ? { infected: true } : {}),
+        ...(ventLeft ? { ventLeft: ventLeft.left, ventTotal: ventLeft.total } : {}), // 벤트 체류 남은 시간(본인만 — 기계공)
         ...(viewer.eatenBy ? { eatenBy: viewer.eatenBy, visionTiles: baseRadius } : {}),
         ...(this.bellySizeOf(viewer.id) ? { belly: this.bellySizeOf(viewer.id) } : {}), // 삼킨 사람에게만: 배 속 인원 // 배 속 — 클라는 나를 그리지 않고 삼킨 사람을 따라간다
         ...(viewer.unlocked ? { unlocked: Object.keys(viewer.unlocked) } : {}),

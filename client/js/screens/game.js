@@ -2,7 +2,7 @@
 // + 3단계: 능력 버튼(킬) · 대상 링 · 시체 · 유령 화면 · 사망 연출 · 결과 화면.
 // + 4단계: 미션 스테이션(내 기준 상태) · 미션 목록 · 미니게임 모달 · 진행 바 · 지도 마커 · 미션 중 아이콘.
 // + 5단계: 신고 · 긴급 버튼(공용 쿨타임 표시) · 회의 화면(screens/meeting.js) · 벤트(화살표 이동) · 효과음 · 결과 통계.
-import { C2S, PHASE, WORLD, DEFAULT_MAP_ID, REPORT_RANGE_TILES, SHOT, SABOTAGE, AIR, CABLE, sabotageFixId, cableMissionId } from '/shared/constants.js';
+import { C2S, PHASE, WORLD, DEFAULT_MAP_ID, REPORT_RANGE_TILES, SHOT, SABOTAGE, AIR, CABLE, sabotageFixId, cableMissionId, missionGoal } from '/shared/constants.js';
 import { hasLineOfSight } from '/shared/physics.js';
 import { $, el, show } from '../dom.js';
 import { iconSvg, ICON_PATHS } from '../icons.js';
@@ -10,7 +10,7 @@ import { createMissionModal } from '../missionModal.js';
 import { createEmergencyPanel } from '../emergencyPanel.js';
 import { canvasDpr, getPref } from '../prefs.js';
 import { isTouch, onLayoutChange } from '../orientation.js';
-import { loadMap, createWorld, predict, applySnapshot, sampleOthers, resetPrediction, roomAt, cooldownLeft, syncDoors } from '../world.js';
+import { loadMap, createWorld, predict, applySnapshot, sampleOthers, resetPrediction, roomAt, cooldownLeft, syncDoors, ventTimeLeft } from '../world.js';
 import { updateCrisisHud, drawFixPoint, drawEmergencyGlass, drawDoors, renderSabotageLayer, invalidateSabotageLayer } from '../sabotageUi.js';
 import { drawVentLid, ventAnimFor, lidOpen, crouch, VENT_ANIM_MS } from '../render/ventAnim.js';
 import { createCamera, fitCamera, updateCamera, applyCamera, worldToScreen } from '../render/camera.js';
@@ -158,6 +158,9 @@ function findNearTarget() {
       bestD = d;
       best = { kind: 'vent', x: ox, y: Math.min(oy - ts * 0.6, sy - 20), label: '벤트 들어가기', ventId: v.id };
     }
+    // 벤트 쿨타임(직업 ventCooldown — 기계공): 기다리는 동안은 남은 초만 보여 준다
+    const wait = best?.kind === 'vent' && ctx.state.role.ventCooldown > 0 ? cooldownLeft(world, 'vent', performance.now()) : 0;
+    if (wait > 0) { best.label = `벤트 ${Math.ceil(wait / 1000)}초 뒤`; best.wait = true; }
   }
   if (canAct()) {
     for (const o of world.map.objects) {
@@ -186,6 +189,7 @@ function useAction() {
   }
   if (nearTarget.kind === 'emergency') { emPanel.open(); return; }
   if (nearTarget.kind === 'vent' || nearTarget.kind === 'ventExit') {
+    if (nearTarget.wait) { sfx('deny'); return; }
     const now = performance.now();
     if (now - pendingVent < 300) return;
     pendingVent = now;
@@ -357,7 +361,8 @@ function updateProgressBar() {
   const on = !!p && p.total > 0 && ctx.state.phase === PHASE.PLAYING;
   show(box, on);
   if (!on) return;
-  const pct = Math.max(0, Math.min(100, Math.floor((p.done / p.total) * 100)));
+  // 승리 목표(설정 missionWinPercent) 기준으로 찬다 — 바가 가득 = 시민 미션 승리
+  const pct = Math.max(0, Math.min(100, Math.floor((p.done / missionGoal(p.total, ctx.state.settings)) * 100)));
   const txt = `${pct}%`;
   if ($('mission-pct').textContent !== txt) {
     $('mission-pct').textContent = txt;
@@ -440,6 +445,27 @@ function nameColor(p, C) {
   return team === 'mafia' ? C.mafia : undefined;
 }
 
+/** 능력 대상 'nearbyVent'(기계공 벤트): 서버와 같은 거리·시선 규칙으로 가장 가까운 벤트 */
+function pickVent() {
+  const ts = world.map.tileSize, sx = world.self.x, sy = world.self.y;
+  let best = null, bd = Infinity;
+  for (const v of ventById.values()) {
+    const d = Math.hypot(v.x * ts - sx, v.y * ts - sy);
+    if (d > WORLD.INTERACT_VENT_TILES * ts || d >= bd || !hasLineOfSight(world.map.grid, sx, sy, v.x * ts, v.y * ts)) continue;
+    bd = d; best = { id: v.id, noRing: true }; // 벤트는 E 안내가 이미 보이니 대상 링은 그리지 않는다
+  }
+  return best;
+}
+
+/** 벤트 체류 바(기계공): 벤트 위 노랑 막대가 줄어들다 다 되면 서버가 강제로 꺼낸다 */
+function drawVentTimer(g, x, y, ts, k, C) {
+  const w = ts * 1.3, h = Math.max(4, ts * 0.14);
+  g.fillStyle = C.ventTimerTrack;
+  g.beginPath(); g.roundRect ? g.roundRect(x - w / 2 - 2, y - 2, w + 4, h + 4, 3) : g.rect(x - w / 2 - 2, y - 2, w + 4, h + 4); g.fill();
+  g.fillStyle = C.ventTimer;
+  if (k > 0) { g.beginPath(); g.roundRect ? g.roundRect(x - w / 2, y, w * k, h, 2) : g.rect(x - w / 2, y, w * k, h); g.fill(); }
+}
+
 function updateAbilities(now) {
   const { state } = ctx;
   const key = `${state.role?.id ?? ''}`;
@@ -466,6 +492,7 @@ function updateAbilities(now) {
       else if (left > (cooldownTotals.get(a.id) ?? 0)) cooldownTotals.set(a.id, left);
       const locked = a.locked && !world.unlocked.has(a.id);
       const target = !alive || locked ? null : a.target === 'nearbyBody' ? pickBody(a, world.draw, world.bodies, opts)
+        : a.target === 'nearbyVent' ? pickVent()
         : a.target === 'none' || a.target === 'self' ? NO_TARGET : pickTarget(a, world.draw, others, opts);
       abilityTargets.set(a.id, target);
       if (!shown && target && left <= 0 && world.uses?.[a.id] !== 0) shown = a;
@@ -693,7 +720,7 @@ function frame(t) {
 
   // 능력 대상 링 (발밑)
   updateAbilities(now);
-  for (const t of abilityTargets.values()) if (t && !t.self) drawTargetRing(g, t.x, t.y, time);
+  for (const t of abilityTargets.values()) if (t && !t.self && !t.noRing) drawTargetRing(g, t.x, t.y, time);
 
   // 다른 플레이어(서버가 시야 안만 보냄. 유령 항목은 유령 시점에만 온다) → 나
   for (const [id, e] of world.others) {
@@ -773,6 +800,8 @@ function frame(t) {
   if (riding) drawGondolaFront(g, world.map, world.transit.cableId, selfX, selfY, ts, C, time, reducedMotion());
   if (world.infected && !ghostView) drawInfectAura(g, selfX, selfY, time, 0, fx.particles);
   g.globalAlpha = 1;
+  const ventK = ventTimeLeft(world, now);
+  if (ventK !== null) drawVentTimer(g, selfX, selfY + ts * 0.62, ts, ventK, C); // 벤트 바로 아래 — 이름표·E 안내와 겹치지 않게
   if (world.infected !== lastInfected) {
     lastInfected = world.infected;
     if (world.infected) { ctx.toast('역병에 감염됐어요. 다음 회의가 열리면 쓰러집니다'); sfx('plague'); }

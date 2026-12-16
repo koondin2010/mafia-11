@@ -115,6 +115,10 @@ export function useAbility(game, playerId, { id, targetId }) {
     if (ability.canTarget && !ability.canTarget(ctx, target)) return { ok: false, reason: 'invalidTarget' };
     if (Math.hypot(target.x - player.x, target.y - player.y) > abilityRangeTiles(ability, game.settings) * WORLD.TILE) return { ok: false, reason: 'range' };
     if (!hasLineOfSight(game.grid, player.x, player.y, target.x, target.y)) return { ok: false, reason: 'blocked' };
+  } else if (ability.target === 'nearbyVent') {
+    // 벤트 대상(기계공): 존재만 — 거리·시선·쿨타임은 벤트 시스템(ventAction)이 본다
+    target = typeof targetId === 'string' ? game.map.vents?.find((v) => v.id === targetId) ?? null : null;
+    if (!target) return { ok: false, reason: 'noTarget' };
   }
   if (!ability.canUse(ctx, target)) return { ok: false, reason: 'cannotUse' };
 

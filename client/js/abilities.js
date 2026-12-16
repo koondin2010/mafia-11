@@ -5,7 +5,7 @@ import { hasLineOfSight } from '/shared/physics.js';
 import { el } from './dom.js';
 import { iconSvg, killWordSvg } from './icons.js';
 
-const HUD_TARGETS = ['nearbyPlayer', 'nearbyBody', 'none', 'self'];
+const HUD_TARGETS = ['nearbyPlayer', 'nearbyBody', 'nearbyVent', 'none', 'self'];
 
 /** 클라가 HUD 버튼으로 다루는 능력: 플레이 중 · 가까운 플레이어/시체 대상 또는 대상 없음(영매사) (회의 중 능력은 회의 카드에) */
 export function buttonAbilities(role) {

@@ -48,7 +48,7 @@ function solveFix(game, clock, p, kind, last) {
 test('위기: 초기 대기 · 마피아만 · 한 번에 하나 · 긴급 버튼 불가 · 수리하면 끝 + 공용 쿨타임', () => {
   const { game, clock, list: [m, c, c2], last } = playing({ settings: { emergencyInitialCooldown: 0 } });
   assert.equal(game.requestSabotage(m.id, { kind: 'power' }).reason, 'cooldown');
-  clock.advance(SABOTAGE.INITIAL_MS);
+  clock.advance(DEFAULT_SETTINGS.sabotageInitialCooldown * 1000);
   assert.equal(game.requestSabotage(c.id, { kind: 'power' }).reason, 'role');
   assert.equal(game.requestSabotage(m.id, { kind: 'power' }).ok, true);
   clock.advance(SABOTAGE.ACTION_GAP_MS);
@@ -76,7 +76,7 @@ test('위기: 초기 대기 · 마피아만 · 한 번에 하나 · 긴급 버�
 
 test('정전: 시간이 흘러도 끝나지 않음 · 시야 하한 · 긴급 버튼 불가 · 회의를 지나도 그대로', () => {
   const { game, clock, list: [m, c, c2], last } = playing({ settings: { emergencyInitialCooldown: 0 } });
-  clock.advance(SABOTAGE.INITIAL_MS);
+  clock.advance(DEFAULT_SETTINGS.sabotageInitialCooldown * 1000);
   assert.equal(game.requestSabotage(m.id, { kind: 'power' }).ok, true);
   clock.advance(game.settings.sabotageTime * 1000 * 3);
   assert.equal(game.phase, PHASE.PLAYING, '정전으로는 지지 않는다');
@@ -102,7 +102,7 @@ test('정전: 시간이 흘러도 끝나지 않음 · 시야 하한 · 긴급 �
 
 test('위기: 수리 지점 밖·유령·다른 위기는 시작 불가 / 시간이 다 되면 마피아 승리', () => {
   const { game, clock, list: [m, c], over } = playing();
-  clock.advance(SABOTAGE.INITIAL_MS);
+  clock.advance(DEFAULT_SETTINGS.sabotageInitialCooldown * 1000);
   assert.equal(game.startMission(c.id, { missionId: 'sabotage:power' }).reason, 'done', '위기 없음');
   assert.equal(game.requestSabotage(m.id, { kind: 'oxygen' }).ok, true);
   assert.equal(game.startMission(c.id, { missionId: 'sabotage:power' }).reason, 'done', '다른 위기');
@@ -116,7 +116,7 @@ test('위기: 수리 지점 밖·유령·다른 위기는 시작 불가 / 시간
 
 test('산소 위기: 신고로 회의가 열리면 멈추고, 회의가 끝나면 제한 시간을 처음부터 다시 걸고 이어진다', () => {
   const { game, clock, list: [m, c], last } = playing();
-  clock.advance(SABOTAGE.INITIAL_MS);
+  clock.advance(DEFAULT_SETTINGS.sabotageInitialCooldown * 1000);
   assert.equal(game.requestSabotage(m.id, { kind: 'oxygen' }).ok, true);
   clock.advance(game.settings.killInitialCooldown * 1000);
   m.x = 44.5 * TS; m.y = 28.5 * TS; c.x = 45.5 * TS; c.y = 28.5 * TS;
@@ -173,10 +173,20 @@ test('문: 문마다 따로 · 시작 10초 대기 · 닫히면 이동·시야 �
 test('위기 공용 쿨타임: 마피아 여러 명이 같은 쿨타임을 쓴다', () => {
   const { game, clock, list: [m, c], last } = playing({ roles: ['mafia', 'citizen', 'citizen', 'mafia', 'citizen', 'citizen'] });
   const m2 = game.playerList()[3];
-  clock.advance(SABOTAGE.INITIAL_MS);
+  clock.advance(DEFAULT_SETTINGS.sabotageInitialCooldown * 1000);
   assert.equal(game.requestSabotage(m.id, { kind: 'oxygen' }).ok, true);
   assert.equal(game.requestSabotage(m2.id, { kind: 'power' }).reason, 'active');
   assert.equal(solveFix(game, clock, c, 'oxygen', last).ok, true);
   assert.equal(game.buildSnapshot(m).sabotageReadyMs, game.buildSnapshot(m2).sabotageReadyMs);
   assert.equal(game.requestSabotage(m2.id, { kind: 'power' }).reason, 'cooldown');
+});
+
+test('첫 사보타주 대기(sabotageInitialCooldown) 설정 · 기본 사보타주 쿨타임 60초', () => {
+  assert.equal(DEFAULT_SETTINGS.sabotageCooldown, 60);
+  const { game, clock, list: [m] } = playing({ settings: { sabotageInitialCooldown: 5 } });
+  assert.equal(game.requestSabotage(m.id, { kind: 'power' }).reason, 'cooldown');
+  clock.advance(5000);
+  assert.equal(game.requestSabotage(m.id, { kind: 'power' }).ok, true);
+  const z = playing({ settings: { sabotageInitialCooldown: 0 } });
+  assert.equal(z.game.requestSabotage(z.list[0].id, { kind: 'power' }).ok, true);
 });

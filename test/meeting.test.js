@@ -540,3 +540,44 @@ test('회의 동안 능력 쿨타임이 흐르지 않는다 (킬 외 능력은 �
   assert.equal(game.phase, PHASE.PLAYING);
   assert.equal(c.cooldowns.test - game.now(), 20000, '회의가 끝나도 남은 시간 그대로');
 });
+
+test('기계공 벤트: Q 스킬(nearbyVent) · 체류 10초 뒤 강제로 나옴 · 나온 뒤 15초 쿨타임 · 마피아는 제한 없음', () => {
+  const { game, clock, list: [m, mech] } = playing({ roles: ['mafia', 'mechanic', 'citizen', 'citizen', 'citizen', 'citizen'] });
+  const [v0] = game.map.vents;
+  clock.advance(1000);
+  put(mech, v0.x, v0.y);
+  assert.equal(game.useAbility(mech.id, { id: 'vent', targetId: v0.id }).ok, true);
+  assert.equal(mech.vent, v0.id);
+  const s1 = game.buildSnapshot(mech).self;
+  assert.ok(s1.ventLeft > 9000 && s1.ventTotal === 10000);
+  // 벤트 사이 이동으로는 시간이 초기화되지 않는다
+  clock.advance(5000);
+  assert.equal(game.vent(mech.id, { action: 'move', ventId: v0.links[0] }).ok, true);
+  clock.advance(5100);
+  assert.equal(mech.vent, null, '10초가 지나면 강제로 나온다');
+  assert.ok(game.ventFx.some((f) => f.kind === 'exit' && f.id === mech.id));
+  assert.equal(game.buildSnapshot(mech).self.ventLeft, undefined);
+  // 15초 쿨타임: 스킬·E 둘 다 막힌다
+  const v1 = game.map.vents.find((v) => v.id === v0.links[0]);
+  clock.advance(400);
+  assert.equal(game.vent(mech.id, { action: 'enter' }).reason, 'cooldown');
+  assert.equal(game.useAbility(mech.id, { id: 'vent', targetId: v1.id }).reason, 'cooldown');
+  assert.ok(game.buildSnapshot(mech).self.cooldowns.vent > 14000);
+  clock.advance(14700);
+  assert.equal(game.vent(mech.id, { action: 'enter' }).ok, true);
+  // 스스로 나와도 쿨타임
+  clock.advance(400);
+  assert.equal(game.vent(mech.id, { action: 'exit' }).ok, true);
+  clock.advance(400);
+  assert.equal(game.vent(mech.id, { action: 'enter' }).reason, 'cooldown');
+  // 마피아: 체류 제한·쿨타임 없음
+  put(m, v0.x, v0.y);
+  assert.equal(game.vent(m.id, { action: 'enter' }).ok, true);
+  clock.advance(20000);
+  assert.equal(m.vent, v0.id);
+  assert.equal(game.buildSnapshot(m).self.ventLeft, undefined);
+  clock.advance(400);
+  assert.equal(game.vent(m.id, { action: 'exit' }).ok, true);
+  clock.advance(400);
+  assert.equal(game.vent(m.id, { action: 'enter' }).ok, true);
+});

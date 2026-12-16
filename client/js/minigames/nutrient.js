@@ -1,5 +1,6 @@
 // nutrient — 영양액 배합(외계 온실 생장등실). 세 가지 영양 원액의 양(0~100)을 스포이트 막대로 조절해 왼쪽 견본 플라스크와 같은 색을 만든다.
 // 가운데 일치도 바늘이 초록에 들고 세 값이 모두 허용 범위 안이면(손을 뗐을 때) { values }.
+// 10.16: 막대마다 목표 구간(초록 띠)을 보여 준다 — 색만 보고 맞추기가 너무 어려웠다.
 import { sfx } from '../sound.js';
 import { makeStage, C, rr, alpha, mix, label, clamp } from './stage.js';
 
@@ -26,7 +27,7 @@ export default {
       v[drag] = nv;
     };
     const stage = makeStage(container, {
-      w: W, h: H, label: '영양액 배합', hint: '막대를 올리고 내려 견본과 같은 색을 만드세요',
+      w: W, h: H, label: '영양액 배합', hint: '막대 손잡이를 초록 띠 안으로 옮기면 견본과 같은 색이 돼요',
       down(p) {
         if (sent) return;
         for (let i = 0; i < 3; i++) { const s = SL(i); if (Math.abs(p.x - s.x) < 24 && p.y > s.y0 - 16 && p.y < s.y1 + 16) { drag = i; setFrom(p); return; } }
@@ -54,6 +55,10 @@ export default {
           rr(ctx, s.x - 14, s.y0 - 30, 28, 22, 5); ctx.fillStyle = col; ctx.fill(); ctx.strokeStyle = c.lineStrong; ctx.lineWidth = 1; ctx.stroke(); // 병
           ctx.fillStyle = c.mgMetalDark; ctx.fillRect(s.x - 5, s.y0 - 38, 10, 9);
           rr(ctx, s.x - 7, s.y0, 14, h, 7); ctx.fillStyle = c.bg0; ctx.fill();
+          // 목표 구간 안내(쉽게): 막대 옆에 견본 값 ± 허용 범위를 옅은 초록 띠로 보여 준다
+          const lo = Math.max(0, tg[i] - tol + 0.6), hi = Math.min(100, tg[i] + tol - 0.6);
+          const by0 = s.y1 - (h * hi) / 100, by1 = s.y1 - (h * lo) / 100;
+          rr(ctx, s.x - 11, by0, 22, by1 - by0, 4); ctx.fillStyle = c.okFill; ctx.fill(); ctx.strokeStyle = c.okLine; ctx.lineWidth = 1; ctx.stroke();
           const fh = (h * v[i]) / 100;
           rr(ctx, s.x - 5, s.y1 - fh, 10, fh, 5); ctx.fillStyle = alpha(col, 0.85); ctx.fill();
           const ky = s.y1 - fh;

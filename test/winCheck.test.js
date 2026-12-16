@@ -67,3 +67,15 @@ test('countAliveByCamp: 직업의 countsAs로만 집계, 사망자 제외', () =
   ];
   assert.deepEqual(countAliveByCamp(players, getRole), { mafia: 1, citizen: 2 });
 });
+
+test('미션 승리 조건 %(missionWinPercent): 70%면 14/20에서 승리 · 13/20은 아님 · 최소 1단계', async () => {
+  const { missionGoal } = await import('../shared/constants.js');
+  const s70 = { ...parity, missionWinPercent: 70 };
+  assert.equal(checkWin({ aliveByCamp: { mafia: 1, citizen: 5 }, missionProgress: { done: 14, total: 20 }, settings: s70 }).reason, 'missionsComplete');
+  assert.equal(checkWin({ aliveByCamp: { mafia: 1, citizen: 5 }, missionProgress: { done: 13, total: 20 }, settings: s70 }).winner, null);
+  assert.equal(missionGoal(20, { missionWinPercent: 80 }), 16);
+  assert.equal(missionGoal(7, { missionWinPercent: 70 }), 5); // 4.9 → 5 (올림)
+  assert.equal(missionGoal(1, { missionWinPercent: 50 }), 1);
+  assert.equal(missionGoal(0, { missionWinPercent: 50 }), 0);
+  assert.equal(missionGoal(20, {}), 20, '설정이 없으면 100%');
+});

@@ -26,7 +26,7 @@ const water = (pots, tol = 7) => ({ type: 'water', params: { pots, tolerance: to
 const prune = (leaves, bad) => ({ type: 'prune', params: { leaves, bad } });
 const bloom = (flowers, length) => ({ type: 'bloom', params: { flowers, length } });
 const seeds = (count) => ({ type: 'seeds', params: { count } });
-const nutrient = (tol = 11) => ({ type: 'nutrient', params: { tolerance: tol } });
+const nutrient = (tol = 14) => ({ type: 'nutrient', params: { tolerance: tol } });
 const pipes = (cols, rows) => ({ type: 'pipes', params: { cols, rows } });
 const single = (id, name, desc, roomId, kind) => ({ id, name, desc, steps: [{ id: 'main', roomId, ...kind }] });
 
@@ -37,7 +37,7 @@ export const GREENHOUSE_MISSIONS = Object.freeze([
   },
   {
     id: 'gh_pollen_study', name: '꽃가루 분석', desc: '정원에서 꽃가루를 모으고 실험실에서 양액을 배합하세요.',
-    steps: [{ id: 'collect', roomId: 'gh_pollen', ...bloom(6, 5) }, { id: 'mix', roomId: 'gh_lab', ...nutrient(11) }],
+    steps: [{ id: 'collect', roomId: 'gh_pollen', ...bloom(6, 5) }, { id: 'mix', roomId: 'gh_lab', ...nutrient(14) }],
   },
   {
     id: 'gh_compost_feed', name: '퇴비 공급', desc: '퇴비를 뒤집어 숙성시키고 수경 수로에 거름 배관을 이으세요.',
@@ -52,7 +52,7 @@ export const GREENHOUSE_MISSIONS = Object.freeze([
   single('gh_vault_sort', '종자 서랍 정리', '씨앗을 모양이 같은 서랍에 넣으세요.', 'gh_vault', seeds(7)),
   single('gh_lab_scope', '현미경 회로 복구', '끊어진 현미경 조명 회로를 이으세요.', 'gh_lab', wires(5)),
   single('gh_pollen_dance', '수분 드론 신호', '꽃이 피는 순서를 기억해 그대로 눌러 주세요.', 'gh_pollen', bloom(6, 4)),
-  single('gh_grow_lamp', '생장등 색 맞추기', '세 가지 빛을 섞어 견본과 같은 색을 만드세요.', 'gh_lights', nutrient(10)),
+  single('gh_grow_lamp', '생장등 색 맞추기', '세 가지 빛을 섞어 견본과 같은 색을 만드세요.', 'gh_lights', nutrient(14)),
   single('gh_air_purge', '공기 정화기 가동', '정화 필터가 다 돌 때까지 누르고 있으세요.', 'gh_air', hold(9000)),
   single('gh_pond_level', '연못 수위 조절', '연못 칸마다 물을 표시선까지 맞추세요.', 'gh_pond', water(4, 7)),
   single('gh_canopy_prune', '높은 가지 치기', '병든 가지만 골라 잘라 내세요.', 'gh_canopy', prune(10, 4)),

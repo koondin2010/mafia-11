@@ -238,7 +238,7 @@ PLAYING ──report / emergency──▶ MEETING_DISCUSS ──discussTime(0이
 - `vent {action:'enter'|'move'|'exit', ventId?}` (`systems/vents.js`): PLAYING · 생존 · `canVent` · 동작 간격 350ms. enter = 1.3타일 이내 · 벽 없음 · 미션 중 아님. move = 지금 벤트와 연결된 벤트로만. 안에 있으면 다른 사람 스냅샷에서 빠지고(유령에겐 `inVent`로 흐리게), 이동·킬·신고·긴급·미션 불가, 킬 대상도 아님. 회의·사망 시 자동으로 나온다. 스냅샷 `self.vent`, 시야 안 출입 연출 `ventFx[{x,y,age}]` + 소리. 실패는 `ventDenied {action, reason}`.
 - **클라**: 근처에서 "E 벤트 들어가기"(터치: 사용 버튼). 안에서는 연결된 벤트 방향 화살표(방 이름 표시)를 누르거나 방향키/조이스틱을 그쪽으로 밀면 이동, E로 나오기.
 - **캐나다 거위**(`goose`, 시민): 킬로 직접 죽으면 죽인 사람이 즉시 그 시체를 신고한 것으로 회의가 열린다(`onDeath` → `game.afterAction(() => game.forceReport(killer, body))`). 추방으로 죽으면 아무 일 없음.
-- **기계공**(`mechanic`, 시민): `canVent: true`. **자경단**(`vigilante`, 시민): `처단`(Q) 게임당 1회(`uses: 1`), 팀 무관, 쿨타임·사거리는 킬 설정을 쓴다. 남은 횟수는 스냅샷 `self.uses` → 버튼 왼쪽 위 "xN".
+- **기계공**(`mechanic`, 시민): `canVent: true` + `ventCooldown: 15`·`ventMaxSec: 10`, 능력 `vent`(Q, 10.18). **자경단**(`vigilante`, 시민): `처단`(Q) 게임당 1회(`uses: 1`), 팀 무관, 쿨타임·사거리는 킬 설정을 쓴다. 남은 횟수는 스냅샷 `self.uses` → 버튼 왼쪽 위 "xN".
 - **인원 설정**: 대기실 설정 "직업" 탭 = 마피아팀(마피아 수) / 시민팀(캐나다 거위·기계공·자경단 0~3명). 직업 정의의 `countSetting: 'roleGoose'`가 설정 키를 가리키고, 배정은 마피아 → 설정된 직업(앞에서부터, 자리가 모자라면 자름) → 남은 자리 일반 시민. 탭에 "지금 N명 기준 · 일반 시민 M명"을 보여 준다.
 - **효과음** (`client/js/sound.js`, 이름별 60ms 스로틀, `sfx(name, {volume, i, last})`): (10.5) 게임 시작 전환 — `launch`(카운트다운 시작) → `lineup`(실루엣마다, 순서대로 높아짐) → `count`(3·2·1, 마지막 높게) → `reveal` + 팀 화음 `stingCrew/Mafia/Neutral`(본인 직업) → `mate`(동료 카드) → `enterGame`(게임 화면으로, 에어록), 대기실 입장 `dock`·인원 `join/leave`, 지도·첫 화면 시트·도움말 `slideIn/slideOut`, 체험 직업 바꿈 `slideIn`+화음 / 봇 리셋 `powerDown→powerUp`, 결과 무대 `stand`(한 명씩), 직업 팝업 닫기, 전역 클릭음 대상에 메뉴 타일·링크·색 화살표·방 목록·체험 버튼·미션 목록 머리·채팅 버튼 추가. 재접속 복구는 조용히. 이전부터: 킬·사망·신고·긴급 사이렌·투표 시작/선택/해제/확정·표 들어옴·추방·무추방·토론 건너뛰기(요청/취소/다른 사람)·미션 모달 열기/닫기·미니게임(hold 압력 틱, wires 잡기/맞음/틀림, 스위치 딸깍, 필터 뽑기)·미션 단계/완료·벤트(내 들어가기/이동/나오기, 남의 출입)·능력·신고/긴급 버튼·상호작용 프롬프트·발소리·버튼 클릭(전역, `data-quiet`가 붙은 버튼은 자기 소리만)·준비·채팅 전송/수신·직업 공개·거부·승리/패배. 상단 스피커 버튼(음소거)을 따른다. 첫 입력 전에는 브라우저 정책상 소리가 나지 않는다. **잠금 해제는 `touchend`·`pointerup`·`click`·`keydown`에서도 시도한다** — 모바일 크롬·iOS 사파리는 손가락 `pointerdown`/`touchstart`를 사용자 동작으로 치지 않아 거기서만 열면 몇 분씩 소리가 안 났다(10.6). 상태가 `running`이 아니면(`suspended`·iOS `interrupted`) 입력마다 다시 깨운다.
 - **배경 음악** (`client/js/music.js`, 파일 없이 WebAudio 실시간 연주, A단조 4마디 96 BPM): `main.js route()`가 페이즈마다 `setMusic` — PLAYING은 `play`(베이스 펄스·아르페지오·하이햇), DISCUSS·RESULT는 `meeting`(낮고 조용하게), **VOTE·대기실·직업 공개·GAME_OVER·첫 화면에서는 페이드아웃 후 정지**. 음소거, 설정 메뉴 "배경 음악" 끔(prefs `music`), 탭 숨김이면 소리 없음. 킬 순간 화면이 짧게 흔들린다(저사양 모드 제외).
@@ -275,7 +275,7 @@ PLAYING ──report / emergency──▶ MEETING_DISCUSS ──discussTime(0이
 - **추방 결과 문구** (`revealRoleOnEject`, 기본 ON): "OO는 마피아였습니다." / "OO는 마피아가 아니었습니다."(마피아팀 여부만 — 중립은 구분 불가) + "마피아가 n명 남았습니다." 서버 `meetingResult.ejectedMafia`·`mafiaLeft`. 직업 이름은 보내지 않는다. `ejectImmune` 직업(정치인)이 최다 득표면 추방 없이 `immune{id, roleName}` → "정치인은 추방되지 않았습니다." + 남은 마피아 수.
 - **색 겹침 없음**: 15색(`COLORS`)이 서로 충분히 다르고(`test/colors.test.js`), 한 방에서 같은 색 선택 불가.
 - **사보타주** (`server/systems/sabotage.js`, 직업 속성 `canSabotage` — 기본 = 마피아팀):
-  - (8단계에서 바뀜 — 전력은 정전, 산소는 oxygen 미니게임) 위기 `power`(전력실) · `oxygen`(산소 생성실) — 일반 미션보다 오래 걸린다. 한 번에 하나, 게임 시작 30초 대기. 두 위기는 **마피아팀 전체가 함께 쓰는 공용 쿨타임** `sabotageCooldown`(기본 90초, 30~180) — 고친 뒤부터. 제한 시간 `sabotageTime`(기본 45초) 안에 아무나(산 사람) 그 방 수리 지점(`fix:<kind>`, 레이아웃 `rooms[].sabotage`)에서 수리 미션(missionId `sabotage:<kind>`, 미션 세션 재사용)을 끝내면 해결. 시간이 다 되면 `endGame('mafia','sabotage')`. 위기 중엔 긴급 버튼 불가(`emergencyDenied{reason:'sabotage'}`), 시체 신고는 가능. **신고로 회의가 열리면 위기는 멈췄다가(`suspended`), 회의가 끝나면 제한 시간을 처음부터 다시 걸고 이어진다.**
+  - (8단계에서 바뀜 — 전력은 정전, 산소는 oxygen 미니게임) 위기 `power`(전력실) · `oxygen`(산소 생성실) — 일반 미션보다 오래 걸린다. 한 번에 하나, 게임 시작 대기 `sabotageInitialCooldown`(기본 30초, 10.18). 두 위기는 **마피아팀 전체가 함께 쓰는 공용 쿨타임** `sabotageCooldown`(기본 60초 — 10.18 전엔 90, 30~180) — 고친 뒤부터. 제한 시간 `sabotageTime`(기본 45초) 안에 아무나(산 사람) 그 방 수리 지점(`fix:<kind>`, 레이아웃 `rooms[].sabotage`)에서 수리 미션(missionId `sabotage:<kind>`, 미션 세션 재사용)을 끝내면 해결. 시간이 다 되면 `endGame('mafia','sabotage')`. 위기 중엔 긴급 버튼 불가(`emergencyDenied{reason:'sabotage'}`), 시체 신고는 가능. **신고로 회의가 열리면 위기는 멈췄다가(`suspended`), 회의가 끝나면 제한 시간을 처음부터 다시 걸고 이어진다.**
   - 문 닫기 `doors{doorId}`: `layout.doorRooms` 방(8단계: 3곳)의 출입구(buildMap이 복도-방 경계 타일을 8방향 연결로 묶어 자동 생성, 문 8개)를 **문 하나씩** 10초 동안 고체+불투명으로 → 이동·시야 차단, 걸쳐 있던 사람은 밀려남. 쿨타임은 문마다: 다시 열린 뒤 60초, 게임 시작·회의 끝 직후 10초(`DOOR_INITIAL_MS`). 회의가 열리면 전부 열림. 위기와 별개. 클라는 닫힐 때 문짝 두 개가 양끝에서 미끄러져 맞물리고(260ms, ease-out), 열릴 때는 반대로 양끝으로 빠진다(340ms, ease-in-out). 도중에 상태가 바뀌면 그 자리에서 이어서 반대로(`sabotageUi.js doorAnim`).
   - 스냅샷: 모두 `sabotage{kind,leftMs}`·`doorsClosed[doorId]`, `canSabotage` 직업만 `sabotageReadyMs`·`doorReadyMs{doorId: ms | -1(닫힘)}` (마피아팀 모두 같은 값). 거부 `sabotageDenied{reason: phase|role|rate|badRoom|active|cooldown}`.
   - 클라: 마피아팀은 **지도를 열면(M·지도 아이콘·미니맵) 그대로 사보타주 지도** — 전력실·산소 생성실 버튼 + 문마다 작은 버튼(쿨타임 남은 초를 버튼 안에, 닫힌 문은 빨강). 게임 시작 때 지도 아이콘에 "!"(처음 열면 사라짐). 별도 사보타주 버튼은 없다. 위기 중 상단 가운데 "이름 · 남은 초 · 방", 화면 테두리 1초 주기 빨간 경보(reduced-motion이면 고정), 미니맵 경고 삼각형, 수리 지점 깜빡임, 마지막 10초 틱 소리. Esc로 지도 닫기.
@@ -352,7 +352,7 @@ PLAYING ──report / emergency──▶ MEETING_DISCUSS ──discussTime(0이
 - **긴급 버튼 잠금**: 위기(정전·산소)가 진행 중이면 긴급 버튼 불가(`crisisBlocksEmergency` = 위기 있음, 문 닫기는 해당 없음, 시체 신고는 가능). 클라는 HUD 칩 "긴급 회의 잠김"(`.is-locked`, `--alarm`) — "가능"을 띄우지 않음, 버튼 앞 안내 "긴급 회의 · 사보타주 중", 버튼 위에 유리 상자(`sabotageUi.drawEmergencyGlass`, 매 프레임, 3/4 시점 윗면·정면·뒷모서리·반사광).
 - **산소 경보음**: 제한 시간 위기 중 2초마다 `crisisSiren`("빰 빰" — 220Hz 톱니 + 110Hz 사각·사인, 0.27초 두 번, 끝이 살짝 처짐). 첫 경보는 시작 알림 0.7초 뒤. `sabotageUi.updateCrisisHud`가 낸다.
 - **속도·시야**: `BASE_SPEED_TILES` 4.2 → 3.7. `visionCrew`/`visionMafia`는 `float`(0.5 단위) 5.5/6.5.
-- **패치 내역 창**: 새 소식은 열 때 설정 창 내용으로 높이를 재서 고정(`openSheet(..., {heightOf})`, `offsetHeight`라 강제 회전과 무관) → 안쪽 목록만 스크롤. 줄 높이 38px. 작은 패치는 묶어서 한 버전으로, **표시 버전은 빈 번호 없이 이어서** 붙인다(문서의 단계 번호와 다름): 10.2 = 10.2~10.3 · 10.3 = 10.4~10.5 · 10.4 = 10.6~10.7 · 10.5 = 10.8 · 10.6 = 10.9 · 10.7 = 10.10. 10.8 = 10.11 · 10.9 = 10.12 · 10.10 = 온실 로고 TIMES · 10.11 = 10.13 · 10.12 = 에어록 안내 · 10.13 = 10.15 · 10.14 = 10.16 · 10.15 = 10.17. 다음 배포는 표시 10.16부터.
+- **패치 내역 창**: 새 소식은 열 때 설정 창 내용으로 높이를 재서 고정(`openSheet(..., {heightOf})`, `offsetHeight`라 강제 회전과 무관) → 안쪽 목록만 스크롤. 줄 높이 38px. 작은 패치는 묶어서 한 버전으로, **표시 버전은 빈 번호 없이 이어서** 붙인다(문서의 단계 번호와 다름): 10.2 = 10.2~10.3 · 10.3 = 10.4~10.5 · 10.4 = 10.6~10.7 · 10.5 = 10.8 · 10.6 = 10.9 · 10.7 = 10.10. 10.8 = 10.11 · 10.9 = 10.12 · 10.10 = 온실 로고 TIMES · 10.11 = 10.13 · 10.12 = 에어록 안내 · 10.13 = 10.15 · 10.14 = 10.16 · 10.15 = 10.17 · 10.16 = 10.18. 다음 배포는 표시 10.17부터.
 
 ### 10.11 — 새 맵: 외계 온실 · 사막 기지 (표시 버전 10.8)
 - **맵 고르기**: 방 설정 `map`(enum `ship`|`greenhouse`|`desert`, 대기실 설정 "진행" 탭 첫 줄). 체험 모드는 첫 화면 "혼자 체험하기" 옆 맵 칩(`createPractice{map}`, localStorage `mafia11.practiceMap`). 맵마다 장소·미션·위기(사보타주)·`minOutdoor`가 `shared/theme*.js`·`SABOTAGE.CRISES[*].mapId`로 갈린다. 장소·미션 id는 맵 사이에서도 겹치지 않는다(`gh_`·`ds_`).
@@ -400,6 +400,16 @@ PLAYING ──report / emergency──▶ MEETING_DISCUSS ──discussTime(0이
 - **로고 POWER FALAISE**(`mapTitles.js drawFalaise`): 작은 앰버 스텐실 POWER 위, 큰 깎은 바위 글자 FALAISE가 L 뒤에서 협곡으로 갈라지고(FAL은 왼쪽, AISE는 오른쪽에서 밀려옴), 두 철탑 사이 케이블에 곤돌라가 흔들리며, 양끝 수정·협곡 안개. 정적 화면(대기실·체험 목록)은 `reveal() => 9`로 꾸밈까지 다 보인다. 색 `--ttl-pf-*`.
 - **장면·연출·소리**: 대기실·시작 장면 `sceneCanyon`(고리 행성·메사 띠·층진 절벽·기지 불빛·케이블 곤돌라·안개·수정 먼지, 시작 연출에서 절벽이 열림, `--scene-cn-*`), 시작 소리 `introCanyon`(바람 휘파람·드론·케이블 울림·메아리·글자 팀파니·POWER 전원음), 대기실 `mapCanyon`, 배경 음악 `FALAISE`(G 도리안 72 BPM, 종 선율 + 메아리·케이블 딸깍·느린 북), 방 잡음 `cn_*` + `canyonWhistle`·`crystalRing`, 도움말 한 줄.
 - 봇: 메사·건너편 목표는 가까운 케이블을 타고(`viaCable`), 입력이 서버보다 6개 넘게 앞서면 보내지 않으며(늦은 위치로 방향을 틀어 맴도는 것 방지), 입력을 보내는데 2.5초 제자리면 세션을 닫고 경로를 다시 찾는다.
+
+### 10.18 — 기계공 벤트 스킬 · 미션 승리 % · 사보타주 쿨 (표시 10.16)
+- **기계공 벤트**: 직업 속성 `ventCooldown`(초)·`ventMaxSec`(초) — 기계공 15·10, 나머지 0(제한 없음, 마피아 그대로). 시스템은 속성만 본다(직업 ID 분기 없음).
+  - 능력 `vent`(Q, 아이콘 vent, 새 대상 종류 `nearbyVent` — `TARGET_TYPES`·클라 `HUD_TARGETS`). 서버 `useAbility`는 벤트 존재만 보고 `use`가 `ventAction(enter)`을 부른다(`cooldownHandled`). E로 들어가도 같은 규칙.
+  - `vents.js`: 들어갈 때 `cooldowns.vent`가 남았으면 `cooldown` 거절. 들어간 시각 `ventEnteredAt`(벤트 사이 이동으로 초기화 안 됨). 나올 때(스스로·강제·회의 `exitAllVents`) `startVentCooldown` → `cooldowns.vent = now + ventCooldown`. 틱마다 `enforceVentLimits`: `ventMaxSec`가 지나면 연출과 함께 강제로 나옴.
+  - 스냅샷 `self.ventLeft/ventTotal`(본인만). 클라는 벤트 바로 아래에 노랑 바(`--vent-timer`·`--vent-timer-track`)가 줄어든다. 쿨타임 중 E 안내는 "벤트 N초 뒤", Q 버튼은 쿨타임 게이지. 벤트 대상엔 대상 링을 그리지 않는다(`noRing`).
+- **미션 승리 조건**(설정 `missionWinPercent`, 진행 탭, 50~100% 10단위, 기본 100): `missionGoal(total, settings)` = 올림(total × %), 최소 1. `winCheck`·`evaluateWin`은 `missionsReached`. 미션 진행 바는 이 목표 기준으로 찬다(가득 = 승리).
+- **사보타주**: `sabotageCooldown` 기본 90 → 60. 새 설정 `sabotageInitialCooldown`(첫 사보타주 대기, 0~120초, 기본 30) — 고정값 `SABOTAGE.INITIAL_MS` 삭제.
+- **양액 섞기(온실)**: 허용 오차 14(전부), 막대마다 목표 구간을 옅은 초록 띠로 표시(손잡이를 띠 안으로).
+- 암흑 시야 버그("가끔 벽 빼고 맵 전체가 어둡게"): 네 맵·저사양·폰 체험 플레이로 재현되지 않아 안개 코드는 건드리지 않음. 정전 사보타주(시민 시야 약 2칸)와 구분 필요 — 재현 조건을 받으면 다시 본다.
 
 ### 10.17 — 맵 이름 로고 바로잡기 (표시 10.15)
 - 사용자 의도: "알가모토"는 온실(TIMES 자리), 사막은 MINDS 그대로. `mapTitles.js TEXT` = 온실 `ALGAMOTO` · 사막 `MINDS`(한국어 맵 이름 외계 온실·사막 기지는 그대로).
@@ -478,6 +488,8 @@ export default {
   hasMissions: true,           // false면 가짜 미션 목록 표시
   voteWeight: 1,               // 투표 가중치(기본 1, 0~10). 2면 한 표가 2표로 집계
   canVent: false,              // true면 벤트 사용 (마피아·기계공)
+  ventCooldown: 0,             // 벤트에서 나온 뒤 다시 들어가기까지(초, 0 = 없음) — 쿨타임은 cooldowns.vent
+  ventMaxSec: 0,               // 벤트 체류 제한(초, 0 = 없음) — 다 되면 강제로 나온다
   countSetting: 'rolePolice',  // 선택: 방 설정 int 키 — 그 수만큼 배정 (직업 탭)
   visionSetting: 'visionCrew', // 시야 반경으로 쓸 설정 키 ('visionCrew' | 'visionMafia')
   seesTeammates: false,        // true면 같은 team의 직업이 보임
@@ -560,6 +572,7 @@ citizen: { filler: 'citizen', special: [{ roleId: 'police', minPlayers: 6 }] },
 - [x] **10.15 — 긴급 판·휘슬·미션 배정·사막 확장**(표시 10.13): 긴급 회의 판(유리 덮개), 휘슬 = 신고자, 미션 기본 2개 + 연계 floor(n/2)개, 양액 완화, 사막 건물 확장·하부 산소 장비실·로고 ALGAMOTO, 체험 맵 목록, 맵 무작위
 - [x] **10.16 — 협곡 기지 파워팔레즈**(표시 10.14): 협곡으로 갈린 150×90 맵·메사 허브, 케이블카·북쪽 터널, 미니게임 6종, 일식 정전·협곡 지진, 로고 POWER FALAISE·장면·시작 연출·음악·잡음
 - [x] **10.17 — 로고 바로잡기**(표시 10.15): 온실 = 유리·수정·식물 ALGAMOTO, 사막 = 노란 수정 MINDS
+- [x] **10.18 — 기계공 벤트 스킬 · 미션 승리 % · 사보타주 쿨**(표시 10.16): 벤트 15초 쿨·10초 체류(노랑 바), `missionWinPercent`, 사보타주 쿨 60 + `sabotageInitialCooldown`, 양액 목표 띠
 - [x] **8.1 — 아옵 판정·능력 버튼**: 배 속 사람을 소화 전까지 산 사람으로 집계(마피아는 소화시키거나 아옵을 잡고 나온 사람까지), 능력 버튼 = KILL 글자 / 권총·금색 권총 + 작은 KILL / 아이콘, 횟수 xN, 스파이 킬 이름 골드건, 휘슬 화살 다시 그림·팝업 문구 줄임
 
 ### 문서

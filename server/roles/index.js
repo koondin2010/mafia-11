@@ -38,7 +38,7 @@ export const HOOK_NAMES = Object.freeze([
   'onVoteCast', 'onVoteResolved', 'onMissionComplete', 'onFakeMissionComplete', 'onRoundStart',
 ]);
 const TARGET_HINTS = ['any', 'notTeammates', 'uninfectedBody', 'unexaminedBody', 'unmarked'];
-const TARGET_TYPES = ['nearbyPlayer', 'nearbyBody', 'player', 'anyAlivePlayer', 'self', 'none'];
+const TARGET_TYPES = ['nearbyPlayer', 'nearbyBody', 'nearbyVent', 'player', 'anyAlivePlayer', 'self', 'none'];
 const ABILITY_FX = ['shot'];
 const ABILITY_FACES = ['kill', 'killIcon']; // HUD 능력 버튼 모양
 const PHASE_KEYS = Object.keys(ABILITY_PHASES); // 'playing' | 'meeting'
@@ -70,6 +70,8 @@ export function validateRoleDef(def) {
   need(def.canSabotage === undefined || typeof def.canSabotage === 'boolean', 'canSabotage는 boolean(선택, 기본 = 마피아팀)');
   need(def.seesInfection === undefined || typeof def.seesInfection === 'boolean', 'seesInfection은 boolean(선택 — 감염된 시체 표식을 본다)');
   need(def.soloKiller === undefined || typeof def.soloKiller === 'boolean', 'soloKiller는 boolean(선택 — 혼자 남으면 단독 승리)');
+  need(def.ventCooldown === undefined || (typeof def.ventCooldown === 'number' && def.ventCooldown >= 0), 'ventCooldown은 0 이상 초(선택 — 벤트에서 나온 뒤 다시 들어가기까지)');
+  need(def.ventMaxSec === undefined || (typeof def.ventMaxSec === 'number' && def.ventMaxSec >= 0), 'ventMaxSec는 0 이상 초(0 = 제한 없음)(선택 — 벤트 안에 머무를 수 있는 시간, 다 되면 강제로 나온다)');
   need(def.whistleOnReport === undefined || typeof def.whistleOnReport === 'boolean', 'whistleOnReport는 boolean(선택 — 내 시체가 신고되면 범인을 한 명에게 알린다)');
   need(def.extraMissions === undefined || (Number.isInteger(def.extraMissions) && def.extraMissions >= 0 && def.extraMissions <= 10), 'extraMissions는 0~10 정수(선택 — 미션을 더 받는다)');
   need(def.iconId === undefined || typeof def.iconId === 'string', 'iconId는 문자열(선택, 클라 icons.js의 직업 아이콘)');
@@ -136,6 +138,8 @@ export function registerRole(def, { test = false } = {}) {
     extraMissions: def.extraMissions ?? 0,
     soloKiller: def.soloKiller ?? false,
     whistleOnReport: def.whistleOnReport ?? false,
+    ventCooldown: def.ventCooldown ?? 0,
+    ventMaxSec: def.ventMaxSec ?? 0,
   }));
   if (test) testRoleIds.add(def.id);
 }
@@ -173,6 +177,8 @@ export function serializeRole(role) {
     hasMissions: role.hasMissions,
     visionSetting: role.visionSetting,
     canVent: role.canVent,
+    ventCooldown: role.ventCooldown,
+    ventMaxSec: role.ventMaxSec,
     canSabotage: role.canSabotage,
     // 클라가 능력 버튼을 자동으로 만드는 메타 (함수 제외). 판정은 서버가 다시 한다.
     abilities: role.abilities.map((a) => ({

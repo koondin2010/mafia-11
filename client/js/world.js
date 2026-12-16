@@ -174,6 +174,8 @@ export function applySnapshot(world, snap, now, moveSpeed) {
   world.vent = snap.self.vent ?? null;
   if (world.vent !== prevVent) world.history.length = 0; // 벤트 출입·이동: 서버가 위치를 옮긴다 → 예측 버림
   world.uses = snap.self.uses ?? {};
+  world.ventLeft = snap.self.ventLeft ?? null; // 벤트 체류 남은 ms(기계공) — ventTimeLeft로 매끄럽게
+  world.ventTotal = snap.self.ventTotal ?? 0;
   world.emergencyMs = snap.emergencyRemainingMs ?? 0;
   world.emergencyAt = now;
   for (const f of snap.ventFx ?? []) {
@@ -269,6 +271,12 @@ export function sampleOthers(world, now, dt) {
 export function cooldownLeft(world, id, now) {
   const ms = world.cooldowns[id];
   return ms ? Math.max(0, ms - (now - world.cooldownAt)) : 0;
+}
+
+/** 벤트 체류 남은 비율 0~1 (제한 없는 직업·벤트 밖이면 null) */
+export function ventTimeLeft(world, now) {
+  if (!world.vent || world.ventLeft === null || world.ventLeft === undefined || !world.ventTotal) return null;
+  return Math.max(0, Math.min(1, (world.ventLeft - (now - world.cooldownAt)) / world.ventTotal));
 }
 
 export function resetPrediction(world) {

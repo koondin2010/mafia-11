@@ -30,6 +30,8 @@
   --on-solid: #0E1116; /* 색 버튼 위 글자 */
   --gold: #F2C94C; /* 스파이 골드건 */
   --gold-soft: rgba(242, 201, 76, 0.16);
+  --vent-timer: #F2C94C; /* 기계공 벤트 체류 바(노랑) */
+  --vent-timer-track: rgba(5, 7, 10, 0.72);
   --alarm: #E5484D; /* 사보타주 경보 */
   --alarm-edge: rgba(229, 72, 77, 0.55);
   --alarm-soft: rgba(229, 72, 77, 0.14);

@@ -256,7 +256,6 @@ export const SABOTAGE = Object.freeze({
   }),
   BLACKOUT_VISION: 0.38, // 정전 중 시민(canSabotage 아님) 시야 배율 — 발전기를 켤 때까지
   BLACKOUT_MIN_TILES: 2, // 정전 시야 하한(타일)
-  INITIAL_MS: 30_000, // 게임 시작 직후 위기 사보타주 대기
   DOOR_CLOSE_MS: 10_000, // 문이 닫혀 있는 시간
   DOOR_COOLDOWN_MS: 60_000, // 같은 문을 다시 닫을 수 있을 때까지(다시 열린 뒤부터, 문마다 따로)
   DOOR_INITIAL_MS: 10_000, // 게임 시작·회의가 끝난 직후 문 대기
@@ -409,7 +408,9 @@ export const SETTINGS_SCHEMA = Object.freeze({
     hint: '게임 시작 직후',
   },
   sabotageTime: { type: 'int', default: 45, min: 30, max: 90, step: 5, label: '위기 제한 시간', unit: '초', hint: '산소·포자·모래폭풍을 이 안에 못 고치면 마피아 승리 (정전·조명은 제한 시간 없음)' },
-  sabotageCooldown: { type: 'int', default: 90, min: 30, max: 180, step: 10, label: '사보타주 쿨타임', unit: '초', hint: '위기 사보타주 두 개가 함께 쓰는 마피아팀 공용 쿨타임' },
+  sabotageCooldown: { type: 'int', default: 60, min: 30, max: 180, step: 10, label: '사보타주 쿨타임', unit: '초', hint: '위기 사보타주 두 개가 함께 쓰는 마피아팀 공용 쿨타임' },
+  sabotageInitialCooldown: { type: 'int', default: 30, min: 0, max: 120, step: 5, label: '첫 사보타주 대기', unit: '초', hint: '게임 시작 직후 위기 사보타주를 쓸 수 있을 때까지' },
+  missionWinPercent: { type: 'int', default: 100, min: 50, max: 100, step: 10, label: '미션 승리 조건', unit: '%', hint: '전체 미션 중 이만큼 끝내면 시민 승리 · 미션 진행 바도 이 목표 기준으로 차요' },
   discussTime: { type: 'int', default: 45, min: 0, max: 180, step: 15, label: '토론 시간', unit: '초', hint: '0 = 바로 투표' },
   voteTime: { type: 'int', default: 30, min: 15, max: 120, step: 15, label: '투표 시간', unit: '초' },
   revealRoleOnEject: { type: 'bool', default: true, label: '추방 시 마피아 여부 공개', hint: '마피아였는지 + 남은 마피아 수' },
@@ -445,7 +446,7 @@ export const SETTINGS_SCHEMA = Object.freeze({
 
 /** 대기실 설정 패널의 그룹(탭) 구성 */
 export const SETTINGS_GROUPS = Object.freeze([
-  { id: 'flow', label: '진행', keys: ['map', 'maxPlayers', 'missionsPerPlayer', 'missionBarMode', 'ghostSeesRoles'] },
+  { id: 'flow', label: '진행', keys: ['map', 'maxPlayers', 'missionsPerPlayer', 'missionWinPercent', 'missionBarMode', 'ghostSeesRoles'] },
   {
     id: 'roles', label: '직업', keys: ['mafiaCount', 'roleGunner', 'rolePlague', 'roleSpy', 'roleDisciplinarian', 'roleGoose', 'roleMechanic', 'roleVigilante', 'roleUndertaker', 'rolePolitician', 'roleMedium', 'roleWhistle', 'rolePsycho', 'roleAop', 'loversPairs'],
     // 탭 안 소제목. 팀 특수 직업을 채우고 남은 자리는 일반 마피아 / 일반 시민. 중립은 시민팀 자리에서 뽑는다
@@ -456,10 +457,21 @@ export const SETTINGS_GROUPS = Object.freeze([
       { label: '특수', team: 'lovers', keys: ['loversPairs'], note: '직업과 따로 붙는 관계' },
     ],
   },
-  { id: 'mafia', label: '마피아', keys: ['killCooldown', 'killInitialCooldown', 'killRange', 'mafiaWinMode', 'sabotageTime', 'sabotageCooldown'] },
+  { id: 'mafia', label: '마피아', keys: ['killCooldown', 'killInitialCooldown', 'killRange', 'mafiaWinMode', 'sabotageTime', 'sabotageCooldown', 'sabotageInitialCooldown'] },
   { id: 'sight', label: '시야·속도', keys: ['moveSpeed', 'visionCrew', 'visionMafia'] },
   { id: 'meeting', label: '회의', keys: ['emergencyCooldown', 'emergencyInitialCooldown', 'discussTime', 'voteTime', 'revealRoleOnEject', 'showBodyRoom', 'anonymousVotes'] },
 ]);
+
+/** 시민 미션 승리에 필요한 단계 수 — 설정 missionWinPercent(%) 기준, 최소 1 (서버 판정·클라 진행 바가 같이 쓴다) */
+export function missionGoal(total, settings) {
+  const pct = settings?.missionWinPercent ?? 100;
+  return total > 0 ? Math.max(1, Math.min(total, Math.ceil((total * pct) / 100 - 1e-9))) : 0;
+}
+
+/** 미션 진행도가 승리 목표에 닿았나 */
+export function missionsReached(progress, settings) {
+  return !!progress && progress.total > 0 && progress.done >= missionGoal(progress.total, settings);
+}
 
 export const DEFAULT_SETTINGS = Object.freeze(
   Object.fromEntries(Object.entries(SETTINGS_SCHEMA).map(([k, s]) => [k, s.default])),

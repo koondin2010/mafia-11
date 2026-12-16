@@ -98,7 +98,7 @@ test('맵별 위기: 맵마다 정확히 2개 · 정전형 1 + 고유 1 · 남�
     assert.deepEqual([...getMap(id).crises].sort(), [...kinds].sort());
   }
   const { game, clock, list: [m] } = playing('greenhouse');
-  clock.advance(SABOTAGE.INITIAL_MS);
+  clock.advance(DEFAULT_SETTINGS.sabotageInitialCooldown * 1000);
   assert.equal(game.requestSabotage(m.id, { kind: 'oxygen' }).ok, false, '우주선 위기는 온실에서 못 씀');
   clock.advance(SABOTAGE.ACTION_GAP_MS + 1);
   assert.equal(game.requestSabotage(m.id, { kind: 'gh_spores' }).ok, true);
@@ -123,7 +123,7 @@ const center = (room) => [(room.x + room.w / 2) * TS, (room.y + room.h / 2) * TS
 
 test('온실: 포자 폭발 = 산 사람 이동 느려짐(클라 예측용 speedMul) · 고치면 풀림', () => {
   const { game, clock, list: [m, c] } = playing('greenhouse');
-  clock.advance(SABOTAGE.INITIAL_MS);
+  clock.advance(DEFAULT_SETTINGS.sabotageInitialCooldown * 1000);
   assert.equal(game.requestSabotage(m.id, { kind: 'gh_spores' }).ok, true);
   clock.advance(100);
   const s = game.buildSnapshot(c);
@@ -134,7 +134,7 @@ test('온실: 포자 폭발 = 산 사람 이동 느려짐(클라 예측용 speed
 test('온실: 조명 차단 = 시민 시야 축소, 마피아는 그대로', () => {
   const { game, clock, list: [m, c] } = playing('greenhouse');
   assert.equal(dimOf(game, c), 1);
-  clock.advance(SABOTAGE.INITIAL_MS);
+  clock.advance(DEFAULT_SETTINGS.sabotageInitialCooldown * 1000);
   assert.equal(game.requestSabotage(m.id, { kind: 'gh_lights' }).ok, true);
   clock.advance(100);
   assert.ok(dimOf(game, c) < 1);
@@ -149,7 +149,7 @@ test('사막: 기지 정전은 기지 안에서만 · 모래폭풍은 바깥에�
   assert.equal(!!outRoom.outdoor, true);
   [a.x, a.y] = center(inRoom); [b.x, b.y] = center(outRoom);
   clock.advance(100);
-  clock.advance(SABOTAGE.INITIAL_MS);
+  clock.advance(DEFAULT_SETTINGS.sabotageInitialCooldown * 1000);
   assert.equal(game.requestSabotage(m.id, { kind: 'ds_blackout' }).ok, true);
   clock.advance(100);
   assert.ok(dimOf(game, a) < 1, '기지 안 = 어두움');
@@ -359,7 +359,7 @@ test('협곡: 케이블카 — 승강 지점에서 E면 미니게임 없이 건�
 test('협곡: 지진(제한 시간) 중엔 케이블을 새로 못 탐 · 일식은 시민 시야만 줄임', () => {
   const { game, clock, list: [m, c] } = playing('canyon');
   assert.equal(SABOTAGE.CRISES.cn_quake.timed, true);
-  clock.advance(SABOTAGE.INITIAL_MS);
+  clock.advance(DEFAULT_SETTINGS.sabotageInitialCooldown * 1000);
   assert.equal(game.requestSabotage(m.id, { kind: 'cn_quake' }).ok, true);
   const obj = game.map.objects.find((o) => o.id === 'cable:ce:a');
   [c.x, c.y] = [obj.x * TS, obj.y * TS];

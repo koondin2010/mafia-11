@@ -18,7 +18,7 @@ export function initSabotage(game, now = game.now()) {
   game.sabotage = {
     crisis: null,
     suspended: null, // 회의로 멈춘 위기 kind — 회의가 끝나면 제한 시간을 처음부터 다시 걸고 이어진다
-    readyAt: now + SABOTAGE.INITIAL_MS / game.timeScale, // 위기(전력·산소) 공용 — 마피아팀 전체가 같이 쓴다
+    readyAt: now + ((game.settings.sabotageInitialCooldown ?? 30) * 1000) / game.timeScale, // 설정 '첫 사보타주 대기' // 위기(전력·산소) 공용 — 마피아팀 전체가 같이 쓴다
     doors: new Map((game.map.doors ?? []).map((d) => [d.id, { closedUntil: 0, readyAt: doorReady }])), // 문마다 따로
     lastActionAt: new Map(),
   };

@@ -1,7 +1,7 @@
 // 팀(진영) 단위 승패 판정 — 순수 함수.
 // 직업 이름은 절대 입력으로 받지 않는다. 진영별 생존자 수와 미션 진행도만 본다.
 // 새 진영(예: 중립)의 승리 조건은 WIN_RULES에 규칙 함수를 하나 추가하면 된다.
-import { MAFIA_WIN_MODE } from '../../shared/constants.js';
+import { MAFIA_WIN_MODE, missionsReached } from '../../shared/constants.js';
 
 /**
  * 승리 규칙 목록. 위에서부터 순서대로 검사하고 처음으로 결과를 낸 규칙이 이긴다.
@@ -24,9 +24,9 @@ export const WIN_RULES = [
   ({ aliveByCamp, soloAlive }) =>
     (aliveByCamp.mafia ?? 0) === 0 && !soloAlive?.length ? { winner: 'citizen', reason: 'allMafiaEliminated' } : null,
 
-  // 2) 시민 미션 전부 완료 → 시민 승리
-  ({ missionProgress }) =>
-    missionProgress && missionProgress.total > 0 && missionProgress.done >= missionProgress.total
+  // 2) 시민 미션이 승리 목표(설정 missionWinPercent, 기본 100%)에 닿음 → 시민 승리
+  ({ missionProgress, settings }) =>
+    missionsReached(missionProgress, settings)
       ? { winner: 'citizen', reason: 'missionsComplete' }
       : null,
 
