@@ -286,6 +286,11 @@ kbd { font-family: inherit; font-size: 0.9em; font-weight: var(--fw-semi); color
 .bomb-hud.is-count { color: var(--alarm); border-color: var(--alarm); font-size: var(--fs-44); line-height: 1; padding: var(--s2) var(--s4); }
 .bomb-hud.is-count .icon { width: 32px; height: 32px; }
 @media (prefers-reduced-motion: no-preference) { .bomb-hud.is-count #bomb-hud-text { display: inline-block; animation: bomb-pop 1s ease-out infinite; } }
+/* 폭탄 받음: 큰 폭탄 그림이 아래에서 스르륵 떠올랐다가(0.6초) 잠깐 머물고 위로 사라짐(2.6초) */
+.bomb-pop { position: absolute; left: 50%; top: 36%; width: calc(var(--u) * 28); height: calc(var(--u) * 28); max-width: 280px; max-height: 280px; min-width: 150px; min-height: 150px; transform: translate(-50%, -50%); pointer-events: none; z-index: 3; animation: bomb-pop-fade 2.6s ease-in-out both; }
+@media (prefers-reduced-motion: no-preference) { .bomb-pop { animation-name: bomb-pop-slide; } }
+@keyframes bomb-pop-slide { 0% { opacity: 0; transform: translate(-50%, -20%) scale(0.86); } 24% { opacity: 1; transform: translate(-50%, -50%) scale(1); } 76% { opacity: 1; transform: translate(-50%, -52%) scale(1); } 100% { opacity: 0; transform: translate(-50%, -72%) scale(0.94); } }
+@keyframes bomb-pop-fade { 0%, 100% { opacity: 0; } 20%, 80% { opacity: 1; } }
 @keyframes bomb-pop { 0% { transform: scale(1.25); } 30%, 100% { transform: scale(1); } }
 .act-report:not(:disabled) { color: var(--warn); border-color: var(--warn-line); background: var(--sheen), linear-gradient(var(--warn-soft), var(--warn-soft)), var(--hud-bar); }
 /* 능력 버튼: 대상 없음 = 흐리게, 대상 있음 = 마피아색 강조, 쿨타임 = 원형 게이지 + 남은 초 */

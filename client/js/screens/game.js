@@ -16,7 +16,7 @@ import { drawVentLid, ventAnimFor, lidOpen, crouch, VENT_ANIM_MS } from '../rend
 import { createCamera, fitCamera, updateCamera, applyCamera, worldToScreen } from '../render/camera.js';
 import { createMapRenderer, drawStation } from '../render/mapRender.js';
 import { drawMapFx } from '../render/mapFx.js';
-import { drawPlayer, drawBody, drawTargetRing, drawSplat, SPLAT_MS, drawInfectAura, drawBodyInfectMark, drawShot, SHOT_MS, drawBurntBody, drawBoom, BOOM_MS, drawBombTag } from '../render/playerRender.js';
+import { drawPlayer, drawBody, drawTargetRing, drawSplat, SPLAT_MS, drawInfectAura, drawBodyInfectMark, drawShot, SHOT_MS, drawBurntBody, drawBoom, BOOM_MS, drawBombTag, drawBombArt } from '../render/playerRender.js';
 import { colors, setMapLook, withAlpha } from '../render/palette.js';
 import { buildAbilityButtons, abilityGroups, setButtonAbility, pickTarget, pickBody, paintAbilityButton, NO_TARGET } from '../abilities.js';
 import { createFog, createVignette } from '../render/fog.js';
@@ -448,7 +448,7 @@ function passBomb() {
 function updateBombHud(now, playing) {
   const b = playing && world.alive ? world.bomb : null;
   if ((b?.id ?? null) !== lastBombId) {
-    if (b) { showCenter('폭탄을 받았어요!', '3초 뒤부터 가까운 사람에게 넘길 수 있어요 (G)', { ms: 3000 }); sfx('bombGot'); }
+    if (b) { showBombPop(); sfx('bombGot'); }
     else if (lastBombId && world.alive) sfx('ventOut');
     lastBombId = b?.id ?? null;
   }
@@ -467,6 +467,28 @@ function updateBombHud(now, playing) {
   const txt = left === null ? (passLeft > 0 ? `폭탄 · ${Math.ceil(passLeft / 1000)}초 뒤 넘기기` : '폭탄 · G로 넘기기') : String(sec);
   if (box.dataset.txt !== txt) { box.dataset.txt = txt; $('bomb-hud-text').textContent = txt; }
   if (left !== null && sec !== lastBombSec) { lastBombSec = sec; sfx('bombTick', { i: 3 - sec }); }
+}
+
+/** 폭탄 받음: 글자 대신 큰 폭탄 그림이 스르륵 떠올랐다 사라진다 (움직임은 CSS, 불꽃은 여기서 2.6초만 그림) */
+let bombPopRaf = 0;
+const BOMB_POP_MS = 2600;
+function showBombPop() {
+  const cv = $('bomb-pop');
+  cancelAnimationFrame(bombPopRaf);
+  show(cv, false); void cv.offsetWidth; show(cv, true);
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const size = Math.round(cv.offsetWidth * dpr) || 240;
+  cv.width = size; cv.height = size;
+  const pg = cv.getContext('2d');
+  const still = reducedMotion();
+  const t0 = performance.now();
+  const step = (t) => {
+    pg.clearRect(0, 0, size, size);
+    drawBombArt(pg, size * 0.46, size * 0.56, size * 0.3, (t - t0) / 1000, still);
+    if (t - t0 < BOMB_POP_MS) bombPopRaf = requestAnimationFrame(step);
+    else show(cv, false);
+  };
+  bombPopRaf = requestAnimationFrame(step);
 }
 
 function report() {

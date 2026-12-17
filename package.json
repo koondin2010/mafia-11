@@ -14,7 +14,8 @@
     "check": "npm run lint && npm test && npm run validate-map && npm run cheat-test",
     "bot": "node tools/botClient.js",
     "soak": "node tools/soak.js",
-    "loadtest": "node tools/loadTest.js"
+    "loadtest": "node tools/loadTest.js",
+    "wait-idle": "node tools/waitIdle.js"
   },
   "engines": {
     "node": ">=20"

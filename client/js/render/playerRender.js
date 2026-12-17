@@ -149,6 +149,51 @@ export function drawBombTag(g, x, y, time, still = false) {
   g.restore();
 }
 
+/** 폭탄을 받았을 때 화면에 뜨는 큰 폭탄 그림(r = 몸통 반지름) — 둥근 몸통·반사·쇠 마개·휜 심지·불꽃 */
+export function drawBombArt(g, cx, cy, r, time, still = false) {
+  const C = colors();
+  g.save();
+  // 바닥 그림자
+  g.fillStyle = C.bomb; g.globalAlpha = 0.35;
+  g.beginPath(); g.ellipse(cx, cy + r * 1.02, r * 0.78, r * 0.16, 0, 0, Math.PI * 2); g.fill();
+  g.globalAlpha = 1;
+  // 몸통 + 윗면 반사(같은 색 계열 두 겹)
+  g.fillStyle = C.bomb;
+  g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fill();
+  g.fillStyle = C.bombHi; g.globalAlpha = 0.55;
+  g.beginPath(); g.ellipse(cx - r * 0.34, cy - r * 0.38, r * 0.36, r * 0.22, -0.6, 0, Math.PI * 2); g.fill();
+  g.globalAlpha = 0.9;
+  g.beginPath(); g.ellipse(cx - r * 0.44, cy - r * 0.46, r * 0.11, r * 0.07, -0.6, 0, Math.PI * 2); g.fill();
+  g.globalAlpha = 1;
+  // 쇠 마개(오른쪽 위로 기울어짐)
+  const a = -Math.PI / 4;
+  const mx = cx + Math.cos(a) * r * 0.9, my = cy + Math.sin(a) * r * 0.9;
+  g.save(); g.translate(mx, my); g.rotate(a + Math.PI / 2);
+  g.fillStyle = C.bombCap;
+  g.fillRect(-r * 0.22, -r * 0.2, r * 0.44, r * 0.26);
+  g.fillStyle = C.bombHi; g.fillRect(-r * 0.22, -r * 0.2, r * 0.44, r * 0.06);
+  g.restore();
+  // 심지(휘어진 줄)
+  const tipX = mx + r * 0.5, tipY = my - r * 0.62;
+  g.strokeStyle = C.bombRope; g.lineWidth = Math.max(2, r * 0.09); g.lineCap = 'round';
+  g.beginPath(); g.moveTo(mx + r * 0.08, my - r * 0.08);
+  g.quadraticCurveTo(mx + r * 0.05, my - r * 0.55, tipX, tipY); g.stroke();
+  // 불꽃: 바깥 주황 → 안 노랑, 작은 불티 4개
+  const flick = still ? 1 : 0.85 + 0.15 * Math.sin(time * 9);
+  g.fillStyle = C.ember;
+  g.beginPath(); g.arc(tipX, tipY, r * 0.2 * flick, 0, Math.PI * 2); g.fill();
+  g.fillStyle = C.bombFuse;
+  g.beginPath(); g.arc(tipX, tipY, r * 0.11 * flick, 0, Math.PI * 2); g.fill();
+  for (let i = 0; i < 4; i++) {
+    const t = still ? 0.5 : (time * 1.6 + i / 4) % 1;
+    const ang = -Math.PI / 2 + (i - 1.5) * 0.55;
+    const d = r * (0.22 + t * 0.4);
+    g.globalAlpha = 1 - t;
+    g.beginPath(); g.arc(tipX + Math.cos(ang) * d, tipY + Math.sin(ang) * d, r * 0.035, 0, Math.PI * 2); g.fill();
+  }
+  g.restore();
+}
+
 export const SPLAT_MS = 650;
 
 /** 킬 순간의 초록 튀김: 방울이 사방으로 튀었다가 떨어지며 사라진다 (0.65초). particles=false(저사양)면 가운데 단일 페이드만 */

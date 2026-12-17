@@ -35,6 +35,7 @@ MAFIA_DEV_LOGIN=1 npm start   # 개발 전용: 첫 화면에 "개발용 로그�
 ```
 - **대화 언어:** 최종 답변뿐 아니라 작업 중간에 쓰는 진행 메모(도구 실행 사이의 한두 줄)도 전부 한국어로 쓴다.
 - **작업 방식(사용자 승인):** 작업이 끝나고 `npm test`·`npm run validate-map`·화면 확인을 통과하면 `main`에 합쳐 push까지 한다(Render가 main을 자동 배포). 테스트가 실패하거나 찜찜한 점이 있으면 합치지 말고 먼저 보고한다.
+- **배포 시점(사용자 요청):** 배포하면 서버가 다시 켜져 메모리의 방이 모두 사라지고, 게임 중이면 다 같이 튕긴다. 그래서 `main`에 push하기 **바로 전에** `npm run wait-idle`(`tools/waitIdle.js` — 라이브 `/api/rooms`에서 게임 중(대기실 아님: 카운트다운·게임·회의·결과 화면)인 방이 하나도 없는 상태가 90초 이어질 때까지 기다림, 최대 180분, 비지 않으면 종료 코드 2 = 배포 안 함)을 돌리고, 통과한 뒤에만 합쳐 push한다. 기다리는 동안은 브랜치(`claude/stage-2`)에만 올려 둔다. 체험 방(혼자)은 기다리지 않는다.
 - 기술 스택(변경 금지): Node.js + Express + `ws` / 순수 HTML·CSS·JS(ES modules) + Canvas. 프레임워크·번들러·빌드 단계와 에셋 파일은 쓰지 않는다.
 - 단일 프로세스, 게임 상태는 DB 없이 메모리에만 저장한다. 예외: 선택 기능인 계정 기록(전적·레벨·도전과제·비밀번호 해시)만 `DATABASE_URL`(Postgres, 무료 Neon 등)이 있으면 표 `mafia11_accounts` 하나에, 없으면 `DATA_DIR/accounts.json` 파일 하나에 쓴다(9단계·10.8). 시작할 때 전부 읽어 메모리에 두고 바뀐 계정만 1초 모아 쓴다. 정적 파일은 서버가 서빙한다(`/` → `client/`, `/shared` → `shared/`). WebSocket 경로는 `/ws`.
 - 기존 게임(어몽어스 등)의 캐릭터, 로고, 이름, 에셋은 쓰지 않는다. 캐릭터는 오리지널 디자인(물방울 몸통 + 외눈 + 안테나, `client/js/render/character.js`)이다. **몸통·눈·안테나 모양은 바꾸지 않는다**(인게임 연출: 좌우 반전, 짧은 두 다리의 걷기 교차 + 바운스). `drawCharacterPose(..., pose)`의 `pose`: `'alive'`(기본, 기존과 동일) / `'ghost'`(반투명, 다리 대신 물결치며 흐려지는 아랫단, 둥실 떠다님, 이름 반투명) / `'dead'`(옆으로 쓰러짐, 살짝 어둡게, 얇은 외곽 그림자, **눈 감음**(눈꺼풀 + 선, `drawCharacter(..., eyeClosed)`), 바닥에 초록 체액 자국). 킬 순간에는 초록 체액이 튀는 연출(`drawSplat`, 650ms)이 한 번 나온다 — 서버가 갓 생긴 시체에 400ms 동안 `fresh:true`를 붙이고, 클라는 시체 id당 한 번만 재생한다. 색은 `--splat`/`--splat-dark` 토큰.
@@ -160,7 +161,7 @@ mafia-11/
 │  ├─ themeGreenhouse.js / themeDesert.js / themeCanyon.js / themeTemple.js  외계 온실(장소 14·미션 18) · 사막 기지(장소 17·미션 20, minOutdoor 2) · 협곡 기지(장소 17·미션 23) · 고대 사원(장소 19·미션 30) — id는 gh_/ds_/cn_/tp_
 │  ├─ boulder.js        돌 굴리기 공용 시간 함수(boulderAt·pointOnTrack) — 서버 판정·클라 그림이 같은 식
 │  └─ pipes.js          배관 돌리기 공용 판정(traceFlow) — 서버 검증·클라 그림·봇이 같은 코드
-├─ tools/               validateMap.js, botClient.js(--flaky·--random-roles 포함), soak.js, cheatTest.js, loadTest.js, clientPerf.js, makeIcons.cjs(아이콘 PNG 재생성)
+├─ tools/               validateMap.js, waitIdle.js(배포 전 게임 중인 방 대기), botClient.js(--flaky·--random-roles 포함), soak.js, cheatTest.js, loadTest.js, clientPerf.js, makeIcons.cjs(아이콘 PNG 재생성)
 ├─ docs/                DEPLOY · PERF · SECURITY_CHECK · AUDIO_AUDIT · QA · KNOWN_ISSUES
 ├─ Dockerfile, .dockerignore, .env.example, eslint.config.js, README.md
 └─ test/                node:test (_helpers.js = 가짜 시계·클라이언트)
@@ -356,7 +357,7 @@ PLAYING ──report / emergency──▶ MEETING_DISCUSS ──discussTime(0이
 - **긴급 버튼 잠금**: 위기(정전·산소)가 진행 중이면 긴급 버튼 불가(`crisisBlocksEmergency` = 위기 있음, 문 닫기는 해당 없음, 시체 신고는 가능). 클라는 HUD 칩 "긴급 회의 잠김"(`.is-locked`, `--alarm`) — "가능"을 띄우지 않음, 버튼 앞 안내 "긴급 회의 · 사보타주 중", 버튼 위에 유리 상자(`sabotageUi.drawEmergencyGlass`, 매 프레임, 3/4 시점 윗면·정면·뒷모서리·반사광).
 - **산소 경보음**: 제한 시간 위기 중 2초마다 `crisisSiren`("빰 빰" — 220Hz 톱니 + 110Hz 사각·사인, 0.27초 두 번, 끝이 살짝 처짐). 첫 경보는 시작 알림 0.7초 뒤. `sabotageUi.updateCrisisHud`가 낸다.
 - **속도·시야**: `BASE_SPEED_TILES` 4.2 → 3.7. `visionCrew`/`visionMafia`는 `float`(0.5 단위) 5.5/6.5.
-- **패치 내역 창**: 새 소식은 열 때 설정 창 내용으로 높이를 재서 고정(`openSheet(..., {heightOf})`, `offsetHeight`라 강제 회전과 무관) → 안쪽 목록만 스크롤. 줄 높이 38px. 작은 패치는 묶어서 한 버전으로, **표시 버전은 빈 번호 없이 이어서** 붙인다(문서의 단계 번호와 다름): 10.2 = 10.2~10.3 · 10.3 = 10.4~10.5 · 10.4 = 10.6~10.7 · 10.5 = 10.8 · 10.6 = 10.9 · 10.7 = 10.10. 10.8 = 10.11 · 10.9 = 10.12 · 10.10 = 온실 로고 TIMES · 10.11 = 10.13 · 10.12 = 에어록 안내 · 10.13 = 10.15 · 10.14 = 10.16 · 10.15 = 10.17 · 10.16 = 10.18 · 10.17 = 10.19 · 10.18 = 10.20 · 10.19 = 10.21. 다음 배포는 표시 10.20부터.
+- **패치 내역 창**: 새 소식은 열 때 설정 창 내용으로 높이를 재서 고정(`openSheet(..., {heightOf})`, `offsetHeight`라 강제 회전과 무관) → 안쪽 목록만 스크롤. 줄 높이 38px. 작은 패치는 묶어서 한 버전으로, **표시 버전은 빈 번호 없이 이어서** 붙인다(문서의 단계 번호와 다름): 10.2 = 10.2~10.3 · 10.3 = 10.4~10.5 · 10.4 = 10.6~10.7 · 10.5 = 10.8 · 10.6 = 10.9 · 10.7 = 10.10. 10.8 = 10.11 · 10.9 = 10.12 · 10.10 = 온실 로고 TIMES · 10.11 = 10.13 · 10.12 = 에어록 안내 · 10.13 = 10.15 · 10.14 = 10.16 · 10.15 = 10.17 · 10.16 = 10.18 · 10.17 = 10.19 · 10.18 = 10.20 · 10.19 = 10.21 · 10.20 = 폭탄 그림·배포 대기. 다음 배포는 표시 10.21부터.
 
 ### 10.11 — 새 맵: 외계 온실 · 사막 기지 (표시 버전 10.8)
 - **맵 고르기**: 방 설정 `map`(enum `ship`|`greenhouse`|`desert`, 대기실 설정 "진행" 탭 첫 줄). 체험 모드는 첫 화면 "혼자 체험하기" 옆 맵 칩(`createPractice{map}`, localStorage `mafia11.practiceMap`). 맵마다 장소·미션·위기(사보타주)·`minOutdoor`가 `shared/theme*.js`·`SABOTAGE.CRISES[*].mapId`로 갈린다. 장소·미션 id는 맵 사이에서도 겹치지 않는다(`gh_`·`ds_`).
@@ -432,7 +433,7 @@ PLAYING ──report / emergency──▶ MEETING_DISCUSS ──discussTime(0이
   - 회의 중엔 멈춘다: PLAYING으로 돌아올 때 `resumeBombs(game, paused, now)` — 멈춘 만큼 미루고 남은 시간이 5초보다 적으면 5초로(`AFTER_MEETING_MIN_MS`).
   - 폭발: `killPlayer(cause:'bomb')`, 시체에 `burnt`·`unreportable` — 신고 불가(`reportBody`·클라 `findNearBody` 건너뜀), 장의사 조사 대상 아님. 폭탄마 `stats.kills`·`onKill`, `checkGameEnd`. 들고 있던 사람이 다른 이유로 죽으면 폭탄은 사라진다. 통과(케이블·에어록) 중엔 끝날 때까지 기다림.
   - 스냅샷: `self.bomb{id, passMs, leftMs?}`(들고 있는 본인, 알림 뒤 · `leftMs`는 3초 이하일 때만) · `others[].bomb`(폭탄마·유령만) · `bodies[].burnt` · `booms[]`(시야/거리 연출).
-  - 클라: "폭탄을 받았어요!" 알림 + 소리 `bombGot`, 칩 "폭탄 · N초 뒤 넘기기 / G로 넘기기", 마지막 3초 큰 숫자 + `bombTick`, [넘기기] 버튼(G, 대상 링), 머리 위 폭탄 표시(`drawBombTag`, 이름표 위), 탄 시체(`drawBurntBody` 그을음·불씨), 폭발(`drawBoom`·`bombBoom`·가까우면 흔들림), 사망 문구 "폭탄이 터졌어요". 토큰 `--burnt(-hi)`·`--ember`·`--bomb`·`--bomb-fuse`.
+  - 클라: 받으면 글자 대신 큰 폭탄 그림(`#bomb-pop`, `drawBombArt` — 몸통·반사·쇠 마개·심지·불꽃)이 아래에서 스르륵 떠올라 머물다 위로 사라짐(2.6초, reduced-motion이면 페이드만) + 소리 `bombGot`, 칩 "폭탄 · N초 뒤 넘기기 / G로 넘기기", 마지막 3초 큰 숫자 + `bombTick`, [넘기기] 버튼(G, 대상 링), 머리 위 폭탄 표시(`drawBombTag`, 이름표 위), 탄 시체(`drawBurntBody` 그을음·불씨), 폭발(`drawBoom`·`bombBoom`·가까우면 흔들림), 사망 문구 "폭탄이 터졌어요". 토큰 `--burnt(-hi)`·`--ember`·`--bomb`·`--bomb-fuse`.
 - **직업 조정**: 영매사 교령 쿨타임 30 → 15초(시작도 15). 아옵 삼키기 `rangeBonus: 1`. 역병의사 킬에 능력 속성 `unlimitedWhenAlone` — 같은 팀 산 사람이 자기뿐이면 횟수 제한이 풀려 기본 킬 쿨타임으로 계속(`usesLimit`).
 - **회의 직업 목록**: 회의 머리 [직업 목록](`#meeting-roles-btn`) → 오른쪽 판(`#meeting-roles`, 팀별 아이콘·이름·설명 — `help.js rolesList`를 같이 씀), 닫기·Esc.
 - **사원 방 4곳**: 두루마리 서고(`tp_library`)·성수 연못(`tp_pool`, 이끼)·통신 천막(`tp_signal`, 첨단)·신탁의 방(`tp_oracle`) + 통로 9개로 기존 방들과 고리처럼 이음. 새 연계 미션 `tp_prophecy`(서고 → 신탁)·`tp_holy_water`(연못 → 연구실), 단일 5개.
