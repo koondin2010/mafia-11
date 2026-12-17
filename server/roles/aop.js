@@ -28,6 +28,7 @@ export default {
       cooldown: 'killCooldown',
       initialCooldown: 'killInitialCooldown',
       range: 'killRange',
+      rangeBonus: 1, // 킬 사거리 + 1타일
       target: 'nearbyPlayer',
       targetHint: 'any',
       phases: ['playing'],

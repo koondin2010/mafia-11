@@ -343,6 +343,12 @@ const SOUNDS = {
   boulderGate: (a) => { noise(a, { dur: 1.5, v: 0.22, freq: 140, sweep: 90, q: 0.9, type: 'lowpass', attack: 0.15 }); tone(a, { f0: 55, f1: 46, dur: 1.4, type: 'sawtooth', v: 0.06, attack: 0.1 }); noise(a, { dur: 0.4, v: 0.06, freq: 1600, q: 1.2, at: 0.9 }); },
   boulderRoll: (a) => { noise(a, { dur: 0.55, v: 0.24, freq: 95 + Math.random() * 25, q: 0.8, type: 'lowpass', attack: 0.06 }); tone(a, { f0: 44 + Math.random() * 6, dur: 0.5, type: 'sine', v: 0.16, attack: 0.05 }); noise(a, { dur: 0.08, v: 0.05, freq: 900, q: 1.5, at: 0.2 }); },
   boulderCrash: (a) => { noise(a, { dur: 1.2, v: 0.32, freq: 260, sweep: 80, q: 0.7, type: 'lowpass' }); tone(a, { f0: 70, f1: 34, dur: 0.9, type: 'sine', v: 0.24 }); noise(a, { dur: 0.6, v: 0.09, freq: 2600, sweep: 900, q: 0.8, at: 0.1 }); },
+  // 폭탄(폭탄마): 심기(작은 자석 딸깍 — 심은 사람만) · 받음(경고 삑삑) · 넘기기(휙) · 카운트다운 째깍 · 폭발(거리별)
+  bombPlant: (a) => { tone(a, { f0: 1800, dur: 0.02, type: 'square', v: 0.05 }); tone(a, { f0: 420, f1: 300, dur: 0.08, type: 'triangle', v: 0.1, at: 0.03 }); },
+  bombGot: (a) => { [0, 0.16, 0.32].forEach((t) => tone(a, { f0: 1320, dur: 0.09, type: 'square', v: 0.07, at: t })); tone(a, { f0: 180, f1: 120, dur: 0.4, type: 'sawtooth', v: 0.06, at: 0.45 }); },
+  bombPass: (a) => { noise(a, { dur: 0.22, v: 0.18, freq: 900, sweep: 3200, q: 1 }); tone(a, { f0: 500, f1: 900, dur: 0.12, type: 'triangle', v: 0.08 }); },
+  bombTick: (a, o) => { const k = o?.i ?? 0; tone(a, { f0: 1500 + k * 200, dur: 0.05, type: 'square', v: 0.08 }); noise(a, { dur: 0.03, v: 0.06, freq: 4500, q: 3 }); },
+  bombBoom: (a) => { gunBoom(a, 0); noise(a, { dur: 1.4, v: 0.4, freq: 220, sweep: 60, q: 0.7, type: 'lowpass', at: 0.02 }); tone(a, { f0: 60, f1: 28, dur: 1.0, type: 'sine', v: 0.3 }); noise(a, { dur: 0.9, v: 0.07, freq: 3200, sweep: 1200, q: 0.7, at: 0.15, attack: 0.05 }); },
   crushed: (a) => { noise(a, { dur: 0.35, v: 0.22, freq: 180, q: 0.8, type: 'lowpass' }); noise(a, { dur: 1.1, v: 0.08, freq: 3000, sweep: 1000, q: 0.6, at: 0.2, attack: 0.1 }); },
   gondola: (a) => { tone(a, { f0: 90, f1: 140, dur: 0.6, type: 'sawtooth', v: 0.035 }); noise(a, { dur: 0.7, v: 0.05, freq: 1800, q: 4 }); tone(a, { f0: 1500, dur: 0.05, type: 'square', v: 0.03, at: 0.05 }); },
   quake: (a) => { noise(a, { dur: 1.4, v: 0.3, freq: 80, sweep: 40, q: 0.7, type: 'lowpass', attack: 0.1 }); tone(a, { f0: 48, f1: 36, dur: 1.3, type: 'sine', v: 0.2, attack: 0.08 }); noise(a, { dur: 0.25, v: 0.08, freq: 2400, q: 1, at: 0.3 }); },

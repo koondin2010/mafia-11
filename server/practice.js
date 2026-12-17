@@ -129,6 +129,7 @@ export function resetPracticeBots(game) {
     game.marks?.delete(p.id);
   }
   clearBodies(game);
+  if (game.bombs) game.bombs = game.bombs.filter((b) => !game.getPlayer(b.holderId)?.bot); // 봇이 든 폭탄은 없앤다
   game.declaredWin = null;
   game.practice.place(game, { botsOnly: true }); // 나는 그 자리 그대로
   return { ok: true };

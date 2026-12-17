@@ -91,23 +91,26 @@ const PAGES = [
   },
   {
     title: '직업',
-    body: () => {
-      const box = el('div', { class: 'help-roles' });
-      if (!roles) { box.append(p('직업 목록을 불러오는 중…')); loadRoles(); return box; }
-      for (const team of ['mafia', 'citizen', 'neutral']) {
-        const list = roles.filter((r) => r.team === team);
-        if (!list.length) continue;
-        box.append(el('h3', { class: 'help-roles-team', style: { color: teamColor(team) } }, TEAM_NAME[team] ?? team));
-        for (const r of list) {
-          const icon = el('span', { class: 'help-role-icon', style: { color: teamColor(team) } });
-          icon.innerHTML = iconSvg(r.iconId ?? 'dot'); // 코드에 고정된 SVG
-          box.append(el('div', { class: 'help-role' }, icon, el('b', {}, r.name), el('span', {}, r.description)));
-        }
-      }
-      return box;
-    },
+    body: () => rolesList(),
   },
 ];
+
+// 팀별 직업 목록(아이콘·이름·설명) — 도움말 직업 페이지와 회의 중 직업 목록이 같이 쓴다.
+export function rolesList(onReady) {
+  const box = el('div', { class: 'help-roles' });
+  if (!roles) { box.append(p('직업 목록을 불러오는 중…')); loadRoles().then(() => onReady?.()); return box; }
+  for (const team of ['mafia', 'citizen', 'neutral']) {
+    const list = roles.filter((r) => r.team === team);
+    if (!list.length) continue;
+    box.append(el('h3', { class: 'help-roles-team', style: { color: teamColor(team) } }, TEAM_NAME[team] ?? team));
+    for (const r of list) {
+      const icon = el('span', { class: 'help-role-icon', style: { color: teamColor(team) } });
+      icon.innerHTML = iconSvg(r.iconId ?? 'dot'); // 코드에 고정된 SVG
+      box.append(el('div', { class: 'help-role' }, icon, el('b', {}, r.name), el('span', {}, r.description)));
+    }
+  }
+  return box;
+}
 
 async function loadRoles() {
   try {

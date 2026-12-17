@@ -2,7 +2,7 @@
 // + 3단계: 능력 버튼(킬) · 대상 링 · 시체 · 유령 화면 · 사망 연출 · 결과 화면.
 // + 4단계: 미션 스테이션(내 기준 상태) · 미션 목록 · 미니게임 모달 · 진행 바 · 지도 마커 · 미션 중 아이콘.
 // + 5단계: 신고 · 긴급 버튼(공용 쿨타임 표시) · 회의 화면(screens/meeting.js) · 벤트(화살표 이동) · 효과음 · 결과 통계.
-import { C2S, PHASE, WORLD, DEFAULT_MAP_ID, REPORT_RANGE_TILES, SHOT, SABOTAGE, AIR, CABLE, sabotageFixId, cableMissionId, missionGoal } from '/shared/constants.js';
+import { C2S, PHASE, WORLD, DEFAULT_MAP_ID, REPORT_RANGE_TILES, SHOT, BOMB, SABOTAGE, AIR, CABLE, sabotageFixId, cableMissionId, missionGoal } from '/shared/constants.js';
 import { hasLineOfSight } from '/shared/physics.js';
 import { $, el, show } from '../dom.js';
 import { iconSvg, ICON_PATHS } from '../icons.js';
@@ -16,7 +16,7 @@ import { drawVentLid, ventAnimFor, lidOpen, crouch, VENT_ANIM_MS } from '../rend
 import { createCamera, fitCamera, updateCamera, applyCamera, worldToScreen } from '../render/camera.js';
 import { createMapRenderer, drawStation } from '../render/mapRender.js';
 import { drawMapFx } from '../render/mapFx.js';
-import { drawPlayer, drawBody, drawTargetRing, drawSplat, SPLAT_MS, drawInfectAura, drawBodyInfectMark, drawShot, SHOT_MS } from '../render/playerRender.js';
+import { drawPlayer, drawBody, drawTargetRing, drawSplat, SPLAT_MS, drawInfectAura, drawBodyInfectMark, drawShot, SHOT_MS, drawBurntBody, drawBoom, BOOM_MS, drawBombTag } from '../render/playerRender.js';
 import { colors, setMapLook, withAlpha } from '../render/palette.js';
 import { buildAbilityButtons, abilityGroups, setButtonAbility, pickTarget, pickBody, paintAbilityButton, NO_TARGET } from '../abilities.js';
 import { createFog, createVignette } from '../render/fog.js';
@@ -414,6 +414,61 @@ function useAbility(a) {
   ctx.sendQuiet(C2S.USE_ABILITY, target.self ? { id: a.id } : { id: a.id, targetId: target.id });
 }
 
+/* ───── 폭탄(폭탄마) — 받은 사람: 넘기기(G) · 카운트다운 ───── */
+
+const bombLeft = (now) => (world.bomb?.leftMs === undefined ? null : Math.max(0, world.bomb.leftMs - (now - world.bombAt)));
+const bombPassLeft = (now) => Math.max(0, (world.bomb?.passMs ?? 0) - (now - world.bombAt));
+
+/** 넘길 대상: 가까운 산 사람(진영 무관) — 사거리 + 벽. 판정은 서버 */
+function updateBombPass(now) {
+  if (!world.bomb || !canAct() || world.vent || world.transit || ctx.state.phase !== PHASE.PLAYING) return null;
+  if (bombPassLeft(now) > 0) return null;
+  const range = BOMB.PASS_RANGE_TILES * world.map.tileSize;
+  let best = null, bd = Infinity;
+  for (const [id, e] of world.others) {
+    if (e.ghost || e.inVent || e.cable) continue;
+    const d = Math.hypot(e.x - world.draw.x, e.y - world.draw.y);
+    if (d > range || d >= bd) continue;
+    if (!hasLineOfSight(world.map.grid, world.draw.x, world.draw.y, e.x, e.y)) continue;
+    best = { id, x: e.x, y: e.y }; bd = d;
+  }
+  return best;
+}
+
+function passBomb() {
+  if (!world?.bomb || !bombTarget || uiBusy()) return;
+  const now = performance.now();
+  if (now - pendingPass < 400) return;
+  pendingPass = now;
+  sfx('bombPass');
+  ctx.sendQuiet(C2S.BOMB_PASS, { targetId: bombTarget.id });
+}
+
+/** 받음 알림 · 넘기기 버튼 · 마지막 3초 카운트다운(큰 숫자 + 째깍) */
+function updateBombHud(now, playing) {
+  const b = playing && world.alive ? world.bomb : null;
+  if ((b?.id ?? null) !== lastBombId) {
+    if (b) { showCenter('폭탄을 받았어요!', '3초 뒤부터 가까운 사람에게 넘길 수 있어요 (G)', { ms: 3000 }); sfx('bombGot'); }
+    else if (lastBombId && world.alive) sfx('ventOut');
+    lastBombId = b?.id ?? null;
+  }
+  const btn = $('act-pass');
+  show(btn, !!b);
+  const box = $('bomb-hud');
+  show(box, !!b);
+  if (!b) { lastBombSec = 0; return; }
+  const passLeft = bombPassLeft(now);
+  btn.disabled = passLeft > 0 || !bombTarget;
+  btn.classList.toggle('is-ready', !btn.disabled);
+  btn.querySelector('.act-cd').textContent = passLeft > 0 ? String(Math.ceil(passLeft / 1000)) : '';
+  const left = bombLeft(now);
+  const sec = left === null ? 0 : Math.max(1, Math.ceil(left / 1000));
+  box.classList.toggle('is-count', left !== null);
+  const txt = left === null ? (passLeft > 0 ? `폭탄 · ${Math.ceil(passLeft / 1000)}초 뒤 넘기기` : '폭탄 · G로 넘기기') : String(sec);
+  if (box.dataset.txt !== txt) { box.dataset.txt = txt; $('bomb-hud-text').textContent = txt; }
+  if (left !== null && sec !== lastBombSec) { lastBombSec = sec; sfx('bombTick', { i: 3 - sec }); }
+}
+
 function report() {
   if (ctx.state.phase !== PHASE.PLAYING || !world?.alive || !nearBody || world.vent || uiBusy()) return;
   sfx('press');
@@ -424,6 +479,7 @@ function onKey(code) {
   if (ctx.state.phase !== PHASE.PLAYING || uiBusy()) return false;
   if (code === 'Escape' && !$('map-overlay').classList.contains('hidden')) { setMapMode(false); show($('map-overlay'), false); return true; }
   if (code === 'KeyR') { report(); return true; }
+  if (code === 'KeyG' && world?.bomb) { passBomb(); return true; }
   for (const g of abilityGroups(ctx.state.role)) {
     const a = activeAbility.get(g.key) ?? g.abilities.at(-1);
     if (a.key && code === `Key${a.key.toUpperCase()}`) { pressGroup(g.key); return true; }
@@ -525,6 +581,7 @@ function findNearBody() {
   const r = REPORT_RANGE_TILES * world.map.tileSize;
   let best = null, bestD = Infinity;
   for (const b of world.bodies) {
+    if (b.burnt) continue; // 폭탄에 탄 시체는 신고할 수 없다
     const d = Math.hypot(b.x - world.self.x, b.y - world.self.y);
     if (d <= r && d < bestD) { best = b; bestD = d; }
   }
@@ -581,6 +638,7 @@ export function onAbilityResult(_c, msg) {
 
 /* ───── 프레임 ───── */
 
+let bombTarget = null, lastBombId = null, lastBombSec = 0, pendingPass = 0; // 폭탄 넘기기 대상 · 받음 알림 · 카운트다운 소리
 let lastEaten = null, lastBelly = 0; // 배 속 상태 변화(소리·안내)
 let visionTiles = null, visionAt = 0; // 화면에 그리는 시야 반경(타일) — 정전 때 목표값으로 천천히 따라간다
 
@@ -706,6 +764,7 @@ function frame(t) {
 
   // 시체 (서버가 보이는 것만 보냄. 유령에게는 전부)
   for (const b of world.bodies) {
+    if (b.burnt) { drawBurntBody(g, b.x, b.y, b.id, time, reducedMotion()); continue; }
     drawBody(g, b.x, b.y, b.color, b.id);
     if (b.infected) drawBodyInfectMark(g, b.x, b.y, time); // 감염 표식 (서버가 감염시킨 팀에게만 보낸다)
   }
@@ -729,6 +788,8 @@ function frame(t) {
   // 능력 대상 링 (발밑)
   updateAbilities(now);
   for (const t of abilityTargets.values()) if (t && !t.self && !t.noRing) drawTargetRing(g, t.x, t.y, time);
+  bombTarget = updateBombPass(now);
+  if (bombTarget) drawTargetRing(g, bombTarget.x, bombTarget.y, time);
 
   // 다른 플레이어(서버가 시야 안만 보냄. 유령 항목은 유령 시점에만 온다) → 나
   for (const [id, e] of world.others) {
@@ -744,6 +805,7 @@ function frame(t) {
     if (p && e.mark && !e.ghost) drawMark(g, e.x, e.y, C); // 군기 표식 (서버가 붙인 사람·유령에게만 보낸다)
     if (p && e.infected && !e.ghost) drawInfectAura(g, e.x, e.y, time, id.length, fx.particles); // 역병 발병자
     if (p && e.busy) drawBusyIcon(g, e.x, e.y, C);
+    if (p && e.bomb && !e.ghost) drawBombTag(g, e.x, e.y, time, reducedMotion()); // 폭탄을 든 사람 (심은 사람·유령에게만 온다)
   }
 
   // 킬 튀김 연출 (플레이어 위, 시야 마스크 아래)
@@ -765,6 +827,20 @@ function frame(t) {
       }
     }
     drawShot(g, s, now, fx.bigFlash);
+  }
+
+  // 폭발(폭탄마): 소리는 거리에 따라, 연출은 보이는 경우만
+  world.booms = world.booms.filter((f) => now - f.at < BOOM_MS);
+  for (const f of world.booms) {
+    if (f.fresh) {
+      f.fresh = false;
+      if (now - f.at < 500) {
+        const near = Math.max(0, 1 - f.d / BOMB.HEAR_TILES);
+        sfx('bombBoom', { volume: 0.08 + near ** 1.5 * 0.92 });
+        if (f.d < 12) shake = { until: now + 380, mag: 5 + (12 - f.d) * 1.1 };
+      }
+    }
+    drawBoom(g, f, now, { particles: fx.particles, bigFlash: fx.bigFlash });
   }
 
   // 시야 마스크 + 비네팅 (화면 좌표). 유령은 마스크 없이 옅은 어두운 틴트만
@@ -807,6 +883,7 @@ function frame(t) {
   if (!world.eatenBy && !inHatch) drawPlayer(g, selfX, selfY, me?.color ?? 'silver', world.facing, !riding && (world.moving || tr != null), world.walk, me?.name, { pose: ghostView ? 'ghost' : 'alive', time, nameColor: nameColor(me, C), squash: selfCr?.squash, sink: selfCr?.sink });
   if (riding) drawGondolaFront(g, world.map, world.transit.cableId, selfX, selfY, ts, C, time, reducedMotion());
   if (world.infected && !ghostView) drawInfectAura(g, selfX, selfY, time, 0, fx.particles);
+  if (world.bomb && !ghostView && !world.eatenBy) drawBombTag(g, selfX, selfY, time, reducedMotion()); // 내가 든 폭탄
   g.globalAlpha = 1;
   const ventK = ventTimeLeft(world, now);
   if (ventK !== null) drawVentTimer(g, selfX, selfY + ts * 0.62, ts, ventK, C); // 벤트 바로 아래 — 이름표·E 안내와 겹치지 않게
@@ -851,6 +928,7 @@ function frame(t) {
   updateEmergencyHud(now);
   updateCrisisHud(world, now, world.map, playing);
   updateAirHud(now, playing);
+  updateBombHud(now, playing);
   if (sabotageMapOpen && mapOpen) renderSabotageLayer(world, world.map, fullMap, now, ctx.send);
   // 유령만: 미니맵/전체 지도에 모든 플레이어 점
   const dots = ghostView ? [...world.others].map(([id, e]) => ({ x: e.x, y: e.y, color: nameOf(id)?.color, ghost: e.ghost })) : null;
@@ -995,6 +1073,7 @@ export function onDied(_c, cause) {
   if (cause === 'eject') return; // 추방은 회의 화면이 연출한다
   if (cause === 'suffocate') showCenter('산소가 바닥났어요', '', { ms: 2600 });
   if (cause === 'boulder') { showCenter('돌에 깔렸어요', '', { ms: 2600 }); sfx('crushed'); }
+  if (cause === 'bomb') showCenter('폭탄이 터졌어요', '', { ms: 2600 });
   sfx('death');
   const fx = $('death-fx');
   show(fx, false);
@@ -1038,6 +1117,8 @@ export function init(c) {
   });
   $('mission-list-toggle').addEventListener('click', () => { listCollapsed = !listCollapsed; renderMissionList(); });
   $('act-report').addEventListener('click', report);
+  $('act-pass').addEventListener('click', passBomb);
+  $('act-pass').insertAdjacentHTML('afterbegin', iconSvg('bombPass')); // 코드에 고정된 SVG
   $('btn-gameover-detail').addEventListener('click', () => show($('gameover-detail'), true));
   $('btn-gameover-detail-close').addEventListener('click', () => show($('gameover-detail'), false));
 }

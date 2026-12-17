@@ -30,6 +30,7 @@ export function reportBody(game, playerId) {
   const range = REPORT_RANGE_TILES * WORLD.TILE;
   let best = null, bd = Infinity, blocked = false;
   for (const b of game.bodies) {
+    if (b.unreportable) continue; // 폭탄에 탄 시체 등 — 신고할 수 없다
     const d = Math.hypot(b.x - p.x, b.y - p.y);
     if (d > range || d >= bd) continue;
     if (!hasLineOfSight(game.grid, p.x, p.y, b.x, b.y)) { blocked = true; continue; }

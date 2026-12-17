@@ -16,7 +16,7 @@
 // 봇은 서버가 보내 주는 정보(스냅샷 시야, 자기 직업 메타, 자기 미션 목록·퍼즐)만 쓴다 — 실제 클라와 같은 조건.
 import WebSocket from 'ws';
 import { solveNewPuzzle } from './minigameSolve.js';
-import { C2S, S2C, PHASE, WORLD, DEFAULT_MAP_ID, abilityRangeTiles, sabotageFixId } from '../shared/constants.js';
+import { C2S, S2C, PHASE, WORLD, DEFAULT_MAP_ID, BOMB, abilityRangeTiles, sabotageFixId } from '../shared/constants.js';
 import { makeGrid } from '../shared/physics.js';
 import { needleAt } from '../shared/needle.js';
 
@@ -127,7 +127,7 @@ function solvePuzzle(type, pz) {
 function randomRoleSettings() {
   const r = (n) => Math.floor(Math.random() * (n + 1));
   return {
-    mafiaCount: 1 + r(1), roleGunner: r(1), rolePlague: r(1), roleSpy: r(1), roleDisciplinarian: r(1),
+    mafiaCount: 1 + r(1), roleGunner: r(1), rolePlague: r(1), roleSpy: r(1), roleDisciplinarian: r(1), roleBomber: r(1),
     roleGoose: r(1), roleMechanic: r(1), roleVigilante: r(1), roleUndertaker: r(1), rolePolitician: r(1), roleMedium: r(1), rolePsycho: r(1),
     roleWhistle: r(1), roleAop: r(1), loversPairs: r(1),
   };
@@ -139,7 +139,7 @@ function startBot(i, { host = false, onRoom } = {}) {
   const name = `봇${i + 1}`;
   let phase = PHASE.LOBBY, seq = 0, dir = { dx: 0, dy: 0 }, nextTurn = 0, last = null, stuck = 0;
   let role = null, teammates = new Set(), settings = null, self = null, others = [], alive = true;
-  let detourUntil = 0, lastTry = 0, started = false, readyAt = 0;
+  let detourUntil = 0, lastTry = 0, started = false, readyAt = 0, lastPass = 0;
   // 미션 모드 상태
   const sent = []; // 보냈지만 아직 ack 안 된 입력
   const stepPx = () => WORLD.BASE_SPEED_TILES * TS * (settings?.moveSpeed ?? 1) * (self?.speedMul ?? 1) / WORLD.INPUT_HZ;
@@ -271,7 +271,7 @@ function startBot(i, { host = false, onRoom } = {}) {
             const rs = randomRoleSettings();
             console.log(`직업 구성: ${JSON.stringify(rs)}`);
             send(C2S.SET_SETTINGS, { settings: rs });
-          } else if (flag('roles')) send(C2S.SET_SETTINGS, { settings: { roleGunner: 1, rolePlague: 1, rolePsycho: 1 } });
+          } else if (flag('roles')) send(C2S.SET_SETTINGS, { settings: { mafiaCount: 2, roleGunner: 0, rolePlague: 1, roleBomber: 1, rolePsycho: 1 } });
         }
         const me = m.players.find((p) => p.id === m.you);
         // 준비: 방 상태가 몰려 와도 1초에 한 번만 (레이트리밋)
@@ -393,6 +393,12 @@ function startBot(i, { host = false, onRoom } = {}) {
 
   setInterval(() => {
     if (phase !== PHASE.PLAYING) return;
+    // 폭탄을 받았으면(넘길 수 있게 되자마자) 가장 가까운 사람에게 넘긴다 — 진영 무관
+    if (alive && self?.bomb && !(self.bomb.passMs > 0) && Date.now() - lastPass > 500) {
+      let near = null, nd = BOMB.PASS_RANGE_TILES * TS;
+      for (const o of others) { const d = Math.hypot(o.x - self.x, o.y - self.y); if (!o.ghost && d <= nd) { nd = d; near = o; } }
+      if (near) { lastPass = Date.now(); send(C2S.BOMB_PASS, { targetId: near.id }); }
+    }
     const ka = aggressive && alive ? killAbility() : null;
     let chasing = false;
     if (ka && self && Date.now() > detourUntil) {

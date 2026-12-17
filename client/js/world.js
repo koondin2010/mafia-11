@@ -67,6 +67,10 @@ export function createWorld(map) {
     ventFxSeen: new Set(),
     shots: [], // 총격 연출 [{id, x1,y1,x2,y2 | 없음(소리만), d, at, fresh}]
     shotSeen: new Set(),
+    booms: [], // 폭발 연출 [{id, x?,y? | 없음(소리만), d, at, fresh}]
+    boomSeen: new Set(),
+    bomb: null, // 내가 든 폭탄 {id, passMs, leftMs?} (bombAt 기준, 알아챈 뒤부터)
+    bombAt: 0,
     infected: false, // 내가 역병 발병 상태(모두에게 초록 연출)
     progress: null, // 미션 진행도 {done,total} — 설정(missionBarMode)이 hidden이면 null
     unlocked: new Set(), // 해금된 잠긴 능력 (스파이 골드건)
@@ -165,7 +169,7 @@ export function applySnapshot(world, snap, now, moveSpeed) {
   world.alive = snap.self.alive !== false;
   world.bodies = snap.bodies ?? [];
   for (const b of world.bodies) {
-    if (!b.fresh || world.splatSeen.has(b.id)) continue;
+    if (!b.fresh || b.burnt || world.splatSeen.has(b.id)) continue; // 탄 시체는 폭발 연출이 대신한다
     world.splatSeen.add(b.id);
     world.splats.push({ id: b.id, x: b.x, y: b.y, at: now });
   }
@@ -193,6 +197,13 @@ export function applySnapshot(world, snap, now, moveSpeed) {
     world.shots.push({ ...f, at: now - f.age, fresh: true });
   }
   if (world.shotSeen.size > 100) world.shotSeen = new Set([...world.shotSeen].slice(-50));
+  for (const f of snap.booms ?? []) {
+    if (world.boomSeen.has(f.id)) continue;
+    world.boomSeen.add(f.id);
+    world.booms.push({ ...f, at: now - f.age, fresh: true });
+  }
+  world.bomb = snap.self.bomb ?? null;
+  world.bombAt = now;
   world.infected = !!snap.self.infected;
   world.unlocked = new Set(snap.self.unlocked ?? []);
   world.sabotage = snap.sabotage ?? null;
@@ -237,6 +248,7 @@ function applyOthers(world, snap) {
     if (!e) { e = { buf: [], x: o.x, y: o.y, facing: o.facing, moving: o.moving, walk: 0 }; world.others.set(o.id, e); }
     e.ghost = !!o.ghost;
     e.busy = !!o.busy; // 미션 중(진짜/가짜 구분 없음)
+    e.bomb = !!o.bomb; // 폭탄을 든 사람(심은 사람·유령 시점에만 온다)
     e.inVent = !!o.inVent; // 벤트 안 (유령 시점에만 온다)
     e.infected = !!o.infected; // 역병 발병 — 초록 연출
     e.mark = o.mark ?? null; // 표식(군기) — 붙인 사람·유령에게만 온다
@@ -293,6 +305,8 @@ export function resetPrediction(world) {
   world.splats = [];
   world.splatSeen.clear();
   world.shots = [];
+  world.booms = [];
+  world.bomb = null;
   world.infected = false;
   world.progress = null;
 }

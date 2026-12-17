@@ -20,7 +20,7 @@ node tools/botClient.js --create --count 7 --aggressive   # 브라우저 없이 
 node tools/botClient.js --create --count 7 --missions     # 시민 봇이 BFS로 스테이션까지 가서 미션을 풀어 시민 미션 승리까지 (마피아 봇은 가짜 미션 2개)
 node tools/botClient.js --create --count 7 --aggressive --missions   # 킬 + 미션이 섞인 게임이 끝까지 가는지
 node tools/botClient.js --create --count 7 --aggressive --missions --meetings   # + 보이는 시체 신고 · 회의에서 토론 건너뛰기 요청(70%)·무작위 투표(가끔 건너뛰기)·채팅
-node tools/botClient.js --create --count 7 --aggressive --missions --meetings --roles   # + 총잡이·역병의사·사이코패스 각 1명 (방장 봇이 설정)
+node tools/botClient.js --create --count 7 --aggressive --missions --meetings --roles   # + 역병의사·폭탄마·사이코패스 각 1명 (방장 봇이 설정)
 node tools/botClient.js --create --count 7 --missions --map desert   # 맵 고르기(ship·greenhouse·desert·canyon·temple) — 봇이 새 미니게임도 풀고 케이블카도 탄다
 npm run soak         # 서버를 띄우고 7봇(--aggressive --missions --meetings, 짝수 판은 --roles 추가) 게임 20판(4판씩 동시) — 전부 GAME_OVER에 도달해야 통과
 npm run soak -- --flaky --random-roles   # + 봇이 무작위로 끊겼다가 세션 토큰으로 resume · 판마다 직업 인원 무작위 (끝나면 /stats로 메모리·남은 방 출력)
@@ -93,7 +93,7 @@ mafia-11/
 │  ├─ roles/
 │  │  ├─ index.js       레지스트리, 스키마 검증, assignRoles, getVisibleRoleInfo, serializeRole, callRoleHook
 │  │  ├─ distribution.js 직업 구성표(데이터)
-│  │  ├─ mafia.js / gunner.js(총잡이) / plague.js(역병의사) / spy.js(스파이) / disciplinarian.js(군기반장) / citizen.js / goose.js(캐나다 거위) / mechanic.js(기계공) / vigilante.js(자경단) / undertaker.js(장의사) / politician.js(정치인) / medium.js(영매사) / whistleblower.js(휘슬블로어) / psycho.js(사이코패스, 중립) / aop.js(아옵, 중립)
+│  │  ├─ mafia.js / gunner.js(총잡이) / plague.js(역병의사) / spy.js(스파이) / disciplinarian.js(군기반장) / bomber.js(폭탄마) / citizen.js / goose.js(캐나다 거위) / mechanic.js(기계공) / vigilante.js(자경단) / undertaker.js(장의사) / politician.js(정치인) / medium.js(영매사) / whistleblower.js(휘슬블로어) / psycho.js(사이코패스, 중립) / aop.js(아옵, 중립)
 │  │  └─ _example_police.js  등록 안 된 샘플 직업 (회의 중 1회 조사 · phases·uses·voteWeight 예시)
 │  └─ systems/
 │     ├─ winCheck.js    진영 카운트 + 미션 진행도만 보는 승패 판정 순수 함수
@@ -111,6 +111,7 @@ mafia-11/
 │     ├─ marks.js       표식(군기): 대상별 {kind, by, mutes} — 건 사람·유령에게만 보임, 회의 끝나면 지움
 │     ├─ infection.js   역병: 시체 감염(infectBody)·신고 전파(spreadOnReport)·발병(advanceInfections)·회의 시 사망(plagueDeaths)
 │     ├─ cable.js       케이블카(협곡): 승강 지점 E → 곤돌라 transit · 지진 중 멈춤 · 스냅샷 self.transit/others[].cable
+│     ├─ bombs.js       폭탄(폭탄마): 달기·5초 뒤 알림·7~10초 퓨즈·넘기기·회의 중 정지(끝나면 최소 5초)·폭발 = 탄 시체(신고 불가)
 │     ├─ boulders.js    돌 굴리기(사원): 트랙별 경고→굴러감→부서짐 · 치이면 가루 더미(신고 불가) · 스냅샷 rolling/boulderReadyMs
 │     ├─ air.js         바깥 공기(사막): 에어록 통과(transit)·산소통 100초·질식(느려짐 → 사망 + 모래 더미)·스냅샷 self.air/outdoor/suffocate/transit/speedMul
 │     └─ gameEnd.js     checkGameEnd — 승리 판정 → GAME_OVER (킬·퇴장·추방 결과 뒤 호출)
@@ -156,7 +157,7 @@ mafia-11/
 │  ├─ physics.js        충돌 그리드 + 원-AABB 이동 + 유령 이동(moveFree) + 타일 DDA 시선(서버 판정과 클라가 같은 코드를 씀)
 │  ├─ progress.js       계정 진행도(장식): 경험치(XP)·레벨 곡선·도전과제(승리 1/10/50/100)·통계 항목(WIN_STATS)
 │  ├─ theme.js          맵 테마 레지스트리 MAP_THEMES(+ 우주선: 장소 15곳, 미션 23개) · stationIdOf/getMission/allSteps/missionsOf/locationsOf/isOutdoorMission
-│  ├─ themeGreenhouse.js / themeDesert.js / themeCanyon.js / themeTemple.js  외계 온실(장소 14·미션 18) · 사막 기지(장소 17·미션 20, minOutdoor 2) · 협곡 기지(장소 17·미션 23) · 고대 사원(장소 15·미션 23) — id는 gh_/ds_/cn_/tp_
+│  ├─ themeGreenhouse.js / themeDesert.js / themeCanyon.js / themeTemple.js  외계 온실(장소 14·미션 18) · 사막 기지(장소 17·미션 20, minOutdoor 2) · 협곡 기지(장소 17·미션 23) · 고대 사원(장소 19·미션 30) — id는 gh_/ds_/cn_/tp_
 │  ├─ boulder.js        돌 굴리기 공용 시간 함수(boulderAt·pointOnTrack) — 서버 판정·클라 그림이 같은 식
 │  └─ pipes.js          배관 돌리기 공용 판정(traceFlow) — 서버 검증·클라 그림·봇이 같은 코드
 ├─ tools/               validateMap.js, botClient.js(--flaky·--random-roles 포함), soak.js, cheatTest.js, loadTest.js, clientPerf.js, makeIcons.cjs(아이콘 PNG 재생성)
@@ -166,7 +167,7 @@ mafia-11/
 ```
 
 ### 메시지 흐름
-- C→S: `resume{token}, ping{c}, kick{playerId}, setLock{locked}, createPractice{name}, practiceRole{roleId}, practiceReset{}, createRoom, joinRoom, leaveRoom, setSettings, setReady, setColor, chat, startGame, backToLobby, debug, input{seq,dx,dy}, useAbility{id,targetId?}, missionStart{missionId}, missionSubmit{answer}, missionCancel{}, report{}, emergency{}, vote{target}, skipDiscuss{on}, vent{action,ventId?}, sabotage{kind:<위기 id>|'doors'|'boulder', doorId?, trackId?}` (net.js가 `SABOTAGE.CRISES` 키·doors·boulder만 통과)
+- C→S: `resume{token}, ping{c}, kick{playerId}, setLock{locked}, createPractice{name}, practiceRole{roleId}, practiceReset{}, createRoom, joinRoom, leaveRoom, setSettings, setReady, setColor, chat, startGame, backToLobby, debug, input{seq,dx,dy}, useAbility{id,targetId?}, missionStart{missionId}, missionSubmit{answer}, missionCancel{}, report{}, emergency{}, vote{target}, skipDiscuss{on}, vent{action,ventId?}, bombPass{targetId}, sabotage{kind:<위기 id>|'doors'|'boulder', doorId?, trackId?}` (net.js가 `SABOTAGE.CRISES` 키·doors·boulder만 통과)
 - S→C (체험 모드: `roomState.practice`, `roleReveal.replay: 'role'|'reset'`): `welcome{dev,serverNow,serverVersion}, session{token,roomCode}, resumed{fullState}, resumeFailed{reason:expired|roomGone|kicked,msg}, replaced, kicked, roomClosed, pong{c,serverNow}, roomState, settings, chatMsg, roleReveal, phaseChange, leftRoom, error{code,msg}, snap, abilityDenied{id,reason}(요청자만), youDied{}(본인만), gameOver{winner,reason,reasonText,players[{id,name,color,role,alive}]}, missionAssigned{list}·missionListUpdate{list}·missionPuzzle{missionId,stepIndex,type,puzzle}·missionResult{ok,reason?,closed?,stage?,missionId?,stepIndex?,missionDone?}`(전부 본인만), `meetingStart · voteStatus · discussSkip{ids,needed} · meetingResult · reportDenied · emergencyDenied · ventDenied · abilityResult · sabotageDenied{kind,reason,remainingMs?}`
 - HTTP(계정, 9단계·10.8): `/api/config` · `/api/auth/register|password|google|dev|logout` · `/api/me` · `/api/me/title` · `/api/me/password` · `/api/admin/reset-password`(ADMIN_TOKEN). S→C `accountResult`(로그인한 본인만, GAME_OVER).
 - HTTP: `GET /healthz`(`{ok,version}`) · `GET /stats`(STATS_TOKEN이 맞을 때만, 아니면 404) · `GET /diag` · `GET /api/roles`(공개 직업 정보) · `GET /api/map/:id` → 직렬화된 맵(타일·방 룩업 문자열, 방, 오브젝트, `stations`). 스폰 좌표는 보내지 않는다. `GET /api/rooms` → 열린 방 목록.
@@ -287,7 +288,7 @@ PLAYING ──report / emergency──▶ MEETING_DISCUSS ──discussTime(0이
 - **새 직업**
   - 장의사(`undertaker`, 시민): 조사(Q, `nearbyBody`, 15초) → 본인에게만 `abilityResult{ability:'autopsy', name, roleName, team, infected}` → 화면 가운데 표시. 패시브 `seesInfection: true`(감염 시체 표식이 보임).
   - 정치인(`politician`, 시민): `ejectImmune: true`.
-  - 영매사(`medium`, 시민): 교령(Q, target `none`, 초기·재사용 30초) → `abilityResult{ability:'seance', ghosts}` → "현재 n명의 유령이 있습니다."
+  - 영매사(`medium`, 시민): 교령(Q, target `none`, 초기·재사용 15초 — 10.21 전엔 30) → `abilityResult{ability:'seance', ghosts}` → "현재 n명의 유령이 있습니다."
   - 스파이(`spy`, 마피아): `extraMissions: 2`(가짜 미션 +2). 킬은 `locked`·`gold`(골드건, `cooldownScale 0.5`) — 훅 `onFakeMissionComplete{allDone}`에서 `game.unlockAbility(player,'kill',5000)` → 스냅샷 `self.unlocked[]` → 버튼이 나타남 + 가운데 알림.
   - 군기반장(`disciplinarian`, 마피아): 기본 킬 + 군기(F, `nearbyPlayer`, 25초, 다른 팀·표식 없는 사람). `setMark(kind:'discipline', mutes:true)` — 한 사람에게만(새로 걸면 옮겨 감). 표식은 건 사람·유령에게만(스냅샷 `others[].mark`, 회의 카드 `players[].mark`), 걸린 사람은 그 회의 채팅 불가(`ERR.CHAT_MUTED`, 입력창 비활성), 회의가 끝나면 사라짐.
 - **새 직업·능력 속성**: 직업 `ejectImmune` · `canSabotage` · `seesInfection` · `extraMissions(0~10)`, 능력 `locked`(해금 전 사용 불가, 버튼 숨김) · `gold`(황금 버튼) · target `'none'`, `targetHint` `unmarked`·`unexaminedBody`·`uninfectedBody`. 훅 `onFakeMissionComplete`. 시스템 코드는 이 속성만 본다.
@@ -355,7 +356,7 @@ PLAYING ──report / emergency──▶ MEETING_DISCUSS ──discussTime(0이
 - **긴급 버튼 잠금**: 위기(정전·산소)가 진행 중이면 긴급 버튼 불가(`crisisBlocksEmergency` = 위기 있음, 문 닫기는 해당 없음, 시체 신고는 가능). 클라는 HUD 칩 "긴급 회의 잠김"(`.is-locked`, `--alarm`) — "가능"을 띄우지 않음, 버튼 앞 안내 "긴급 회의 · 사보타주 중", 버튼 위에 유리 상자(`sabotageUi.drawEmergencyGlass`, 매 프레임, 3/4 시점 윗면·정면·뒷모서리·반사광).
 - **산소 경보음**: 제한 시간 위기 중 2초마다 `crisisSiren`("빰 빰" — 220Hz 톱니 + 110Hz 사각·사인, 0.27초 두 번, 끝이 살짝 처짐). 첫 경보는 시작 알림 0.7초 뒤. `sabotageUi.updateCrisisHud`가 낸다.
 - **속도·시야**: `BASE_SPEED_TILES` 4.2 → 3.7. `visionCrew`/`visionMafia`는 `float`(0.5 단위) 5.5/6.5.
-- **패치 내역 창**: 새 소식은 열 때 설정 창 내용으로 높이를 재서 고정(`openSheet(..., {heightOf})`, `offsetHeight`라 강제 회전과 무관) → 안쪽 목록만 스크롤. 줄 높이 38px. 작은 패치는 묶어서 한 버전으로, **표시 버전은 빈 번호 없이 이어서** 붙인다(문서의 단계 번호와 다름): 10.2 = 10.2~10.3 · 10.3 = 10.4~10.5 · 10.4 = 10.6~10.7 · 10.5 = 10.8 · 10.6 = 10.9 · 10.7 = 10.10. 10.8 = 10.11 · 10.9 = 10.12 · 10.10 = 온실 로고 TIMES · 10.11 = 10.13 · 10.12 = 에어록 안내 · 10.13 = 10.15 · 10.14 = 10.16 · 10.15 = 10.17 · 10.16 = 10.18 · 10.17 = 10.19 · 10.18 = 10.20. 다음 배포는 표시 10.19부터.
+- **패치 내역 창**: 새 소식은 열 때 설정 창 내용으로 높이를 재서 고정(`openSheet(..., {heightOf})`, `offsetHeight`라 강제 회전과 무관) → 안쪽 목록만 스크롤. 줄 높이 38px. 작은 패치는 묶어서 한 버전으로, **표시 버전은 빈 번호 없이 이어서** 붙인다(문서의 단계 번호와 다름): 10.2 = 10.2~10.3 · 10.3 = 10.4~10.5 · 10.4 = 10.6~10.7 · 10.5 = 10.8 · 10.6 = 10.9 · 10.7 = 10.10. 10.8 = 10.11 · 10.9 = 10.12 · 10.10 = 온실 로고 TIMES · 10.11 = 10.13 · 10.12 = 에어록 안내 · 10.13 = 10.15 · 10.14 = 10.16 · 10.15 = 10.17 · 10.16 = 10.18 · 10.17 = 10.19 · 10.18 = 10.20 · 10.19 = 10.21. 다음 배포는 표시 10.20부터.
 
 ### 10.11 — 새 맵: 외계 온실 · 사막 기지 (표시 버전 10.8)
 - **맵 고르기**: 방 설정 `map`(enum `ship`|`greenhouse`|`desert`, 대기실 설정 "진행" 탭 첫 줄). 체험 모드는 첫 화면 "혼자 체험하기" 옆 맵 칩(`createPractice{map}`, localStorage `mafia11.practiceMap`). 맵마다 장소·미션·위기(사보타주)·`minOutdoor`가 `shared/theme*.js`·`SABOTAGE.CRISES[*].mapId`로 갈린다. 장소·미션 id는 맵 사이에서도 겹치지 않는다(`gh_`·`ds_`).
@@ -395,7 +396,7 @@ PLAYING ──report / emergency──▶ MEETING_DISCUSS ──discussTime(0이
 - 미션 목록 위 바깥 안내 줄·"· 바깥" 꼬리 삭제(시작 알림·지도 마커·지점 글자는 유지).
 
 ### 10.16 — 새 맵: 협곡 기지 파워팔레즈 (표시 10.14)
-- **맵**(`server/map/canyonLayout.js`, 150×90, 방 17, `shared/themeCanyon.js` 장소 17·미션 23, id `cn_`): 보랏빛 외계 협곡 탐사 기지. 가운데를 위에서 아래로 **협곡**(타일 코드 `5` = `TILE_CODE.CHASM`: 고체지만 불투명하지 않음 — 못 건너도 건너편이 보인다)이 가르고, 협곡 한가운데 **메사**(허브 `cn_hub`, 긴급 테이블)가 떠 있다. 방·미션은 서쪽·동쪽 절벽에 고르게. 양쪽은 맨 위 바위 띠를 뚫은 **터널**(행 8 복도)로 걸어서도 오간다. 메사는 케이블 말고도 **남쪽 아랫길**(10.20 — `tunnel-low` 행 72~74가 협곡을 가로질러 서쪽 수정 동굴 길 ↔ 동쪽 정제 플랜트를 잇고, `tunnel-mesa` x 74~76이 메사 남쪽으로 올라감)로 걸어서 간다 — 지진으로 케이블이 멈춰도 관제소에 갈 수 있게.
+- **맵**(`server/map/canyonLayout.js`, 150×90, 방 17, `shared/themeCanyon.js` 장소 17·미션 23, id `cn_`): 보랏빛 외계 협곡 탐사 기지. 가운데를 위에서 아래로 **협곡**(타일 코드 `5` = `TILE_CODE.CHASM`: 고체지만 불투명하지 않음 — 못 건너도 건너편이 보인다)이 가르고, 협곡 한가운데 **메사**(허브 `cn_hub`, 긴급 테이블)가 떠 있다. 방·미션은 서쪽·동쪽 절벽에 고르게. 양쪽은 맨 위 바위 띠를 뚫은 **터널**(행 8 복도)로 걸어서도 오간다. 메사는 케이블 말고도 **남쪽 아랫길**(10.20, 10.21에서 다시 그림 — 일자·대칭이 아니게: 서쪽 `tunnel-low-w` → `tunnel-dip`으로 꺾여 내려가 협곡 바닥 둑길 `tunnel-floor`(행 78~80) → 동쪽 `tunnel-rise`로 올라가 `tunnel-low-e`(행 66~68)로 정제 플랜트, 메사는 `tunnel-mesa` x 71~73에서 남쪽으로 내려와 `tunnel-mesa-jog`로 옆으로 틀었다가 `tunnel-mesa-down` x 75~77로 둑길까지)로 걸어서 간다 — 지진으로 케이블이 멈춰도 관제소에 갈 수 있게.
 - **케이블카**(`server/systems/cable.js`, 레이아웃 `cables: [{id, a, b}]` → 직렬화 `map.cables[{id, a:{x,y}, b:{x,y}}]` — 배열이 아니라 객체): 서쪽 승강장 ↔ 메사 ↔ 동쪽 승강장 두 줄(`cw`·`ce`). 승강 지점(오브젝트 `cable:<id>:a|b`)에서 E(`missionStart`, 미니게임 없음) → `p.transit{kind:'cable'}`로 올라타(`CABLE.BOARD_MS`) 협곡 위를 건넌다(`cableRideMs`). 타는 동안 이동·능력·신고·미션·벤트 불가, 킬 대상 아님. 남에게는 `others[].cable`로 곤돌라와 함께 보인다. validateMap은 케이블을 다리(`bridges`)로 보고 도달성·이동 시간을 잰다. 클라 `cableUi.js`(늘어진 줄·곤돌라·승강장), 방 이름 칸은 타는 동안 "케이블카", 길은 "통로".
 - **위기**: 일식 정전(`cn_eclipse`, 시야형 blackout, 수리 relay — 전력실) · 협곡 지진(`cn_quake`, 제한 시간 + `stopsCables` — 새로 못 탐, 화면이 낮게 흔들림(reduced-motion·저사양 제외), 수리 crystal — 수정 동굴). 아이콘 `bulb`·`quake`.
 - **미니게임 6종**(서버·클라·봇 `minigameSolve.js`): drill(시추 — 지층 띠에서 떼기) · stars(별자리 잇기) · crystal(수정 밝기 순서) · plasma(펌프로 탱크 높이 맞추기) · relay(누르면 십자로 바뀌는 중계기 전부 켜기) · specimen(하나만 다른 표본 고르기).
@@ -416,7 +417,7 @@ PLAYING ──report / emergency──▶ MEETING_DISCUSS ──discussTime(0이
 
 ### 10.19 — 새 맵: 고대 사원 마인즈 (표시 10.17)
 - 사용자 의도: 사막 로고 MINDS → **SOULS**(꾸밈 그대로), MINDS는 새 5번째 맵 **고대 사원**(노랑 테마, 일부는 풀에 덮이고 일부는 첨단 장비). 문 닫기는 적게, 고유 사보타주는 재앙형 위기가 아니라 **돌 굴리기**.
-- **맵**(`server/map/templeLayout.js`, 140×90, look `temple`, 허브 `tp_hub` 해의 제단, 방 15, `shared/themeTemple.js` 장소 15·미션 23, id `tp_`): 문 닫기는 `doorRooms` 2곳(탑·석상실)뿐. 서쪽 방은 바닥 `mossy`(풀·이끼·덩굴 구역), 동쪽은 `techmat`(케이블·서버·투광등 구역) — 클라가 방 바닥으로 구역을 정해 주변 3칸까지 벽·복도도 바꿔 그린다.
+- **맵**(`server/map/templeLayout.js`, 140×90, look `temple`, 허브 `tp_hub` 해의 제단, 방 19(10.21에서 4곳 추가), `shared/themeTemple.js` 장소 19·미션 30, id `tp_`): 문 닫기는 `doorRooms` 2곳(탑·석상실)뿐. 서쪽 방은 바닥 `mossy`(풀·이끼·덩굴 구역), 동쪽은 `techmat`(케이블·서버·투광등 구역) — 클라가 방 바닥으로 구역을 정해 주변 3칸까지 벽·복도도 바꿔 그린다.
 - **돌 굴리기**(`server/systems/boulders.js`, 공용 `shared/boulder.js`): 레이아웃 `boulders: [{id, path}]`(북·서·동·남 긴 회랑 4줄, buildMap이 경로가 복도·바닥 위인지 검증 → 직렬화 `map.boulders`). 마피아팀이 지도에서 트랙 시작점 버튼 → `sabotage{kind:'boulder', trackId}` → 경고 `WARN_MS` 1.8초(땅 울림·흙먼지) → 6.5타일/s로 길을 따라 굴러가고 → 끝에서 부서짐. 공용 쿨타임 `COOLDOWN_MS` 40초(위기 쿨타임과 별개, 한 번에 하나). 반경 1.2타일 안에 있던 산 사람(유령·배 속·벤트·통과 중 제외, 진영 무관)은 즉시 사망(cause `boulder`) + 시체 대신 **가루 더미**(`sandPiles kind:'dust'`, 신고 불가). 회의가 열리면 굴러가던 돌은 취소. 스냅샷 모두 `rolling[{id, track, ms}]`, `canSabotage`만 `boulderReadyMs`(-1 = 굴러가는 중). 클라는 같은 시간 함수로 위치를 그린다.
 - **net.js 사보타주 종류 버그 수정**: 스키마가 `power|oxygen|doors`만 통과시켜서 10.11부터 온실·사막·협곡 위기(gh_lights·gh_spores·ds_blackout·ds_storm·cn_eclipse·cn_quake)가 실제 클라에선 BAD_MESSAGE로 거부되고 있었다(봇·테스트는 서버 함수를 직접 불러 못 잡음). 이제 `SABOTAGE.CRISES` 키 + doors + boulder. `test/lobby.test.js`에 회귀 테스트.
 - **위기**: 횃불 소등(`tp_dark`, 시야형 blackout, 아이콘 bulb).
@@ -424,6 +425,18 @@ PLAYING ──report / emergency──▶ MEETING_DISCUSS ──discussTime(0이
 - **그림**(`render/mapLooksTemple.js`, `html[data-map=temple]`): 정글 바깥·사암 블록 벽(문양·균열, 이끼 구역 덩굴, 첨단 구역 배관)·판석 복도·돌 길 홈(`templeTracks`, 시작 문 틈·끝 잔해)·바닥 6종·소품(기둥·화로·우상·천구의·석관·금 더미·홀로 테이블·서버·스캔 침대·투광등 …)·허브 해의 제단. `boulderUi.js`가 돌(문 안에 대기 → 경고 흔들림 → 굴러가는 조각 돌 + 흙먼지 → 부서짐), 거리별 소리(`boulderGate/Roll/Crash`)·화면 흔들림, 미니맵 점선 길·돌 점. 사망 문구 "돌에 깔렸어요" + `crushed`. `mapFx` 화로 불꽃·서버 불빛·천구의·반딧불/먼지.
 - **로고 MINDS**(`drawMinds`): 돌 블록 글자가 떨어져 쌓이고(흙먼지) 뒤로 해가 떠오르며, 계단 단상·글자마다 문양·이끼·덩굴, 마지막에 돌 하나가 굴러와 멈춤. 장면 `sceneTemple`(노을·계단 피라미드·횃불·갈라지는 정글·안개·반딧불, `--scene-tp-*`), 시작 소리 `introTemple`, 대기실 `mapTemple`, 음악 `TEMPLE`(A 도리안 88 BPM, 드론·나무 북·마림바·피리), 방 잡음 `tp_*`, 도움말 한 줄.
 - 봇: 마피아 봇이 가끔 돌 굴리기를 쓴다.
+
+### 10.21 — 폭탄마 · 직업 조정 · 회의 직업 목록 · 사원 방 추가 · 협곡 아랫길 (표시 10.19)
+- **폭탄마**(`bomber`, 마피아팀, `countSetting 'roleBomber'` 0~3, 아이콘 `roleBomber`): 킬 대신 능력 `bomb`(Q, 킬 쿨타임·초기 쿨타임·사거리, `nearbyPlayer`·`notTeammates`, `resetWithKill` — 회의 뒤 킬처럼 쿨타임 재시작). 다른 팀이고 폭탄이 없는 사람에게만 → `game.plantBomb`.
+  - `server/systems/bombs.js`, 상수 `BOMB`(shared/constants.js): 폭탄 `{id, bomberId, holderId, revealAt = 단 시각 + 5초, explodeAt = revealAt + 7~10초(randInt), passReadyAt}`. 받은 사람은 5초 뒤에야 알게 되고(`self.bomb`이 그때부터), 받은 뒤 3초(`PASS_DELAY_MS`)부터 2타일 안 가장 가까운 산 사람에게 넘길 수 있다(`bombPass{targetId}` → `game.passBomb`, 진영 무관·폭탄 없는 사람). 넘기면 받은 사람의 알림·넘기기 대기가 다시 시작되고, 퓨즈는 그대로 흐른다.
+  - 회의 중엔 멈춘다: PLAYING으로 돌아올 때 `resumeBombs(game, paused, now)` — 멈춘 만큼 미루고 남은 시간이 5초보다 적으면 5초로(`AFTER_MEETING_MIN_MS`).
+  - 폭발: `killPlayer(cause:'bomb')`, 시체에 `burnt`·`unreportable` — 신고 불가(`reportBody`·클라 `findNearBody` 건너뜀), 장의사 조사 대상 아님. 폭탄마 `stats.kills`·`onKill`, `checkGameEnd`. 들고 있던 사람이 다른 이유로 죽으면 폭탄은 사라진다. 통과(케이블·에어록) 중엔 끝날 때까지 기다림.
+  - 스냅샷: `self.bomb{id, passMs, leftMs?}`(들고 있는 본인, 알림 뒤 · `leftMs`는 3초 이하일 때만) · `others[].bomb`(폭탄마·유령만) · `bodies[].burnt` · `booms[]`(시야/거리 연출).
+  - 클라: "폭탄을 받았어요!" 알림 + 소리 `bombGot`, 칩 "폭탄 · N초 뒤 넘기기 / G로 넘기기", 마지막 3초 큰 숫자 + `bombTick`, [넘기기] 버튼(G, 대상 링), 머리 위 폭탄 표시(`drawBombTag`, 이름표 위), 탄 시체(`drawBurntBody` 그을음·불씨), 폭발(`drawBoom`·`bombBoom`·가까우면 흔들림), 사망 문구 "폭탄이 터졌어요". 토큰 `--burnt(-hi)`·`--ember`·`--bomb`·`--bomb-fuse`.
+- **직업 조정**: 영매사 교령 쿨타임 30 → 15초(시작도 15). 아옵 삼키기 `rangeBonus: 1`. 역병의사 킬에 능력 속성 `unlimitedWhenAlone` — 같은 팀 산 사람이 자기뿐이면 횟수 제한이 풀려 기본 킬 쿨타임으로 계속(`usesLimit`).
+- **회의 직업 목록**: 회의 머리 [직업 목록](`#meeting-roles-btn`) → 오른쪽 판(`#meeting-roles`, 팀별 아이콘·이름·설명 — `help.js rolesList`를 같이 씀), 닫기·Esc.
+- **사원 방 4곳**: 두루마리 서고(`tp_library`)·성수 연못(`tp_pool`, 이끼)·통신 천막(`tp_signal`, 첨단)·신탁의 방(`tp_oracle`) + 통로 9개로 기존 방들과 고리처럼 이음. 새 연계 미션 `tp_prophecy`(서고 → 신탁)·`tp_holy_water`(연못 → 연구실), 단일 5개.
+- **협곡 아랫길**: 곧은 한 줄을 꺾이고 높낮이가 다른 둑길로(위 10.16).
 
 ### 10.17 — 맵 이름 로고 바로잡기 (표시 10.15)
 - 사용자 의도: "알가모토"는 온실(TIMES 자리), 사막은 MINDS 그대로. `mapTitles.js TEXT` = 온실 `ALGAMOTO` · 사막 `MINDS`(한국어 맵 이름 외계 온실·사막 기지는 그대로).
@@ -487,7 +500,7 @@ PLAYING ──report / emergency──▶ MEETING_DISCUSS ──discussTime(0이
 4. 능력 로직은 직업 파일의 `abilities[].canTarget/canUse/use`에, 이벤트 반응은 `hooks`에 쓴다. 공통 검증(페이즈·생존·쿨타임·사거리·벽)은 시스템이 하므로 직업은 직업만의 조건만 쓴다.
 5. `npm test`를 돌린다. 정의가 잘못되었으면 서버가 부팅 중에 에러를 낸다.
 6. 시야는 `visionSetting: 'visionCrew' | 'visionMafia'`(어느 방 설정 값을 쓸지)로 정한다. 시스템은 이 속성만 본다. (1단계의 `visionCitizen` 설정은 `visionCrew`로 이름이 바뀌었다.)
-7. **하지 말 것:** `game.js`, `lobby.js`, `winCheck.js`, `vision.js`, `meeting.js`, `vents.js`에 `if (roleId === '...')`를 추가하지 말 것. 시스템 코드는 직업의 속성(`team`, `countsAs`, `seesTeammates`, `hasMissions`, `canVent`, `voteWeight`, `countSetting`, `iconId`, `ejectImmune`, `canSabotage`, `seesInfection`, `extraMissions`, `soloKiller`, `whistleOnReport`, 능력의 `rangeBonus`·`cooldownScale`·`teleport`·`fx`·`slot`·`locked`·`gold`·`face`·`sound`)과 훅만 참조한다. 중립 승리처럼 판정을 바꿔야 하면 훅에서 `game.declareWin`을 부른다.
+7. **하지 말 것:** `game.js`, `lobby.js`, `winCheck.js`, `vision.js`, `meeting.js`, `vents.js`에 `if (roleId === '...')`를 추가하지 말 것. 시스템 코드는 직업의 속성(`team`, `countsAs`, `seesTeammates`, `hasMissions`, `canVent`, `voteWeight`, `countSetting`, `iconId`, `ejectImmune`, `canSabotage`, `seesInfection`, `extraMissions`, `soloKiller`, `whistleOnReport`, 능력의 `rangeBonus`·`cooldownScale`·`teleport`·`fx`·`slot`·`locked`·`gold`·`face`·`sound`·`unlimitedWhenAlone`·`resetWithKill`)과 훅만 참조한다. 중립 승리처럼 판정을 바꿔야 하면 훅에서 `game.declareWin`을 부른다.
 8. 방 설정으로 인원을 정하려면 `shared/constants.js`의 `SETTINGS_SCHEMA`에 int 키를 추가하고, `SETTINGS_GROUPS`의 `roles` 탭 시민팀/마피아팀 `sections`에 키를 넣은 뒤 직업 정의에 `countSetting: '<키>'`.
 
 **정의 형태**
@@ -589,6 +602,7 @@ citizen: { filler: 'citizen', special: [{ roleId: 'police', minPlayers: 6 }] },
 - [x] **10.18 — 기계공 벤트 스킬 · 미션 승리 % · 사보타주 쿨**(표시 10.16): 벤트 15초 쿨·10초 체류(노랑 바), `missionWinPercent`, 사보타주 쿨 60 + `sabotageInitialCooldown`, 양액 목표 띠
 - [x] **10.19 — 고대 사원 마인즈**(표시 10.17): 5번째 맵(노랑 사원·이끼 구역·첨단 구역), 돌 굴리기 사보타주(길 따라 굴러옴·치이면 가루), 횃불 소등, 미니게임 6종, 로고 MINDS·장면·음악, 사막 로고 SOULS, 다른 맵 위기가 거부되던 net.js 버그 수정
 - [x] **10.20 — 협곡 아랫길**(표시 10.18): 메사 관제소까지 걸어서 가는 남쪽 바위 둑길(지진 중에도 회의 테이블에 갈 수 있게)
+- [x] **10.21 — 폭탄마·직업 조정·회의 직업 목록·사원 방 추가·협곡 아랫길 다시**(표시 10.19): 폭탄마(달기 → 5초 뒤 알림 → 7~10초 폭발, 넘기기, 회의 중 정지·최소 5초, 탄 시체 신고 불가), 영매사 15초·아옵 사거리 +1·역병의사 혼자 남으면 킬 계속, 회의 중 [직업 목록], 사원 방 4곳, 협곡 아랫길 굽은 둑길로
 - [x] **8.1 — 아옵 판정·능력 버튼**: 배 속 사람을 소화 전까지 산 사람으로 집계(마피아는 소화시키거나 아옵을 잡고 나온 사람까지), 능력 버튼 = KILL 글자 / 권총·금색 권총 + 작은 KILL / 아이콘, 횟수 xN, 스파이 킬 이름 골드건, 휘슬 화살 다시 그림·팝업 문구 줄임
 
 ### 문서

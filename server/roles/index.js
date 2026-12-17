@@ -19,9 +19,10 @@ import spy from './spy.js';
 import disciplinarian from './disciplinarian.js';
 import whistleblower from './whistleblower.js';
 import aop from './aop.js';
+import bomber from './bomber.js';
 
 /** ▼ 등록된 직업 목록 — 새 직업은 여기에 추가 */
-const ROLE_DEFS = [mafia, gunner, plague, spy, disciplinarian, citizen, goose, mechanic, vigilante, undertaker, politician, medium, whistleblower, psycho, aop];
+const ROLE_DEFS = [mafia, gunner, plague, spy, disciplinarian, bomber, citizen, goose, mechanic, vigilante, undertaker, politician, medium, whistleblower, psycho, aop];
 
 /**
  * 훅 이름. 반환값은 onKillAttempt만 의미가 있다({ cancel: true, reason }이면 킬 취소). 나머지 훅의 반환값은 무시한다.
@@ -96,6 +97,8 @@ export function validateRoleDef(def) {
     need(!a || !['nearbyPlayer', 'nearbyBody'].includes(a.target) || a.range !== undefined, `${at}: target 'nearbyPlayer'|'nearbyBody'는 range 필요`);
     need(!a || a.rangeBonus === undefined || (typeof a.rangeBonus === 'number' && a.rangeBonus >= 0 && a.rangeBonus <= 10), `${at}.rangeBonus는 0~10 타일(선택)`);
     need(!a || a.cooldownScale === undefined || (typeof a.cooldownScale === 'number' && a.cooldownScale > 0 && a.cooldownScale <= 10), `${at}.cooldownScale은 0 초과 10 이하(선택, 기본 1)`);
+    need(!a || a.unlimitedWhenAlone === undefined || typeof a.unlimitedWhenAlone === 'boolean', `${at}.unlimitedWhenAlone은 boolean(선택)`);
+    need(!a || a.resetWithKill === undefined || typeof a.resetWithKill === 'boolean', `${at}.resetWithKill은 boolean(선택)`);
     need(!a || a.teleport === undefined || typeof a.teleport === 'boolean', `${at}.teleport는 boolean(선택, 기본 KILL.TELEPORT)`);
     need(!a || a.fx === undefined || ABILITY_FX.includes(a.fx), `${at}.fx는 ${ABILITY_FX.join('|')}(선택)`);
     need(!a || a.locked === undefined || typeof a.locked === 'boolean', `${at}.locked는 boolean(선택 — 처음엔 못 쓰고 game.unlockAbility로 해금)`);

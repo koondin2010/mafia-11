@@ -35,6 +35,7 @@ export const C2S = Object.freeze({
   CREATE_PRACTICE: 'createPractice', // { name, token? } — 체험 모드: 혼자 + 가만히 있는 봇, 대기실 없이 바로 시작
   PRACTICE_ROLE: 'practiceRole', // { roleId } — 체험 모드: 내 직업 바꾸기 (PLAYING)
   PRACTICE_RESET: 'practiceReset', // {} — 체험 모드: 봇 전부 되살리기 (PLAYING)
+  BOMB_PASS: 'bombPass', // { targetId } — 폭탄을 받은 사람이 가까운 아무에게나 넘긴다 (받고 3초 뒤부터)
 });
 
 /** 서버 → 클라이언트 */
@@ -204,6 +205,19 @@ export const KILL = Object.freeze({
 export const SHOT = Object.freeze({
   FX_MS: 600, // 스냅샷에 연출을 싣는 시간
   HEAR_TILES: 22, // 이 거리 안이면 총소리가 들린다(가까울수록 크게)
+});
+
+/** 폭탄(폭탄마): 심고 5초 뒤 받은 사람이 알아채고, 그로부터 7~10초 뒤 터진다. 받은 사람은 3초 뒤부터 넘길 수 있다 */
+export const BOMB = Object.freeze({
+  REVEAL_MS: 5000, // 심은 뒤 받은 사람 화면에 뜨기까지
+  FUSE_MIN_MS: 7000, // 뜬 뒤 터지기까지(최소)
+  FUSE_MAX_MS: 10000, // (최대)
+  PASS_DELAY_MS: 3000, // 받은 뒤 넘기기까지
+  COUNTDOWN_MS: 3000, // 이만큼 남으면 받은 사람 화면에 카운트다운
+  AFTER_MEETING_MIN_MS: 5000, // 회의가 끝났을 때 이보다 적게 남았으면 이만큼으로
+  PASS_RANGE_TILES: 2, // 넘기기 사거리
+  FX_MS: 900, // 폭발 연출을 스냅샷에 싣는 시간
+  HEAR_TILES: 26, // 폭발음이 들리는 거리
 });
 
 /** 역병(시체 감염 → 신고자 감염 → 다음 회의 시작 때 사망) */
@@ -425,6 +439,7 @@ export const SETTINGS_SCHEMA = Object.freeze({
   roleVigilante: { type: 'int', default: 0, min: 0, max: 3, step: 1, label: '자경단', unit: '명', hint: '게임당 킬 1번' },
   roleGunner: { type: 'int', default: 0, min: 0, max: 3, step: 1, label: '총잡이', unit: '명', hint: '먼 거리 원격 킬 · 쿨타임 2배' },
   rolePlague: { type: 'int', default: 0, min: 0, max: 3, step: 1, label: '역병의사', unit: '명', hint: '킬 1번 · 시체 감염' },
+  roleBomber: { type: 'int', default: 0, min: 0, max: 3, step: 1, label: '폭탄마', unit: '명', hint: '킬 대신 폭탄 · 넘길 수 있음' },
   roleUndertaker: { type: 'int', default: 0, min: 0, max: 3, step: 1, label: '장의사', unit: '명', hint: '시체 조사로 직업 확인' },
   rolePolitician: { type: 'int', default: 0, min: 0, max: 3, step: 1, label: '정치인', unit: '명', hint: '투표로 추방되지 않음' },
   roleMedium: { type: 'int', default: 0, min: 0, max: 3, step: 1, label: '영매사', unit: '명', hint: '유령 수 확인' },
@@ -452,10 +467,10 @@ export const SETTINGS_SCHEMA = Object.freeze({
 export const SETTINGS_GROUPS = Object.freeze([
   { id: 'flow', label: '진행', keys: ['map', 'maxPlayers', 'missionsPerPlayer', 'missionWinPercent', 'missionBarMode', 'ghostSeesRoles'] },
   {
-    id: 'roles', label: '직업', keys: ['mafiaCount', 'roleGunner', 'rolePlague', 'roleSpy', 'roleDisciplinarian', 'roleGoose', 'roleMechanic', 'roleVigilante', 'roleUndertaker', 'rolePolitician', 'roleMedium', 'roleWhistle', 'rolePsycho', 'roleAop', 'loversPairs'],
+    id: 'roles', label: '직업', keys: ['mafiaCount', 'roleGunner', 'rolePlague', 'roleSpy', 'roleDisciplinarian', 'roleBomber', 'roleGoose', 'roleMechanic', 'roleVigilante', 'roleUndertaker', 'rolePolitician', 'roleMedium', 'roleWhistle', 'rolePsycho', 'roleAop', 'loversPairs'],
     // 탭 안 소제목. 팀 특수 직업을 채우고 남은 자리는 일반 마피아 / 일반 시민. 중립은 시민팀 자리에서 뽑는다
     sections: [
-      { label: '마피아팀', team: 'mafia', keys: ['mafiaCount', 'roleGunner', 'rolePlague', 'roleSpy', 'roleDisciplinarian'], note: ' ' },
+      { label: '마피아팀', team: 'mafia', keys: ['mafiaCount', 'roleGunner', 'rolePlague', 'roleSpy', 'roleDisciplinarian', 'roleBomber'], note: ' ' },
       { label: '시민팀', team: 'citizen', keys: ['roleGoose', 'roleMechanic', 'roleVigilante', 'roleUndertaker', 'rolePolitician', 'roleMedium', 'roleWhistle'], note: '나머지 자리는 일반 시민' },
       { label: '중립', team: 'neutral', keys: ['rolePsycho', 'roleAop'], note: '시민팀 자리에서 뽑아요' },
       { label: '특수', team: 'lovers', keys: ['loversPairs'], note: '직업과 따로 붙는 관계' },

@@ -78,7 +78,7 @@ test('장의사: 시체 조사 → 본인에게만 직업 + 감염 여부, 감�
   assert.equal(game.useAbility(u.id, { id: 'autopsy', targetId: body.id }).reason, 'invalidTarget');
 });
 
-test('영매사: 시작 30초 쿨타임 · 유령 수를 본인에게만', () => {
+test('영매사: 시작 15초 쿨타임 · 유령 수를 본인에게만', () => {
   const { game, clock, list: [m, md, c], last } = playing({ roles: ['mafia', 'medium', 'citizen', 'citizen', 'citizen', 'citizen'] });
   assert.equal(game.useAbility(md.id, { id: 'seance' }).reason, 'cooldown');
   readyKill(clock, game);
@@ -88,7 +88,7 @@ test('영매사: 시작 30초 쿨타임 · 유령 수를 본인에게만', () =>
   assert.equal(game.useAbility(md.id, { id: 'seance' }).ok, true);
   assert.equal(last(md.id, (x) => x.ability === 'seance').ghosts, 1);
   assert.equal(game.useAbility(md.id, { id: 'seance' }).reason, 'cooldown');
-  assert.equal(md.cooldowns.seance - game.now(), 30000);
+  assert.equal(md.cooldowns.seance - game.now(), 15000);
 });
 
 test('스파이: 가짜 미션 +2 · 처음엔 킬 잠김 · 가짜 미션을 다 끝내면 쿨타임 절반 골드건', () => {

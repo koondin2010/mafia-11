@@ -252,6 +252,7 @@
             <span class="field-label">미션 진행</span><div class="bar"><div class="bar-fill" id="mission-bar-fill"></div></div><span id="mission-pct" class="num mission-pct">0%</span>
           </div>
           <div id="hud-air" class="hud-chip hud-air hidden"><span class="field-label">산소통</span><div class="bar"><div class="bar-fill" id="air-bar-fill"></div></div><span id="air-sec" class="num air-sec"></span></div>
+          <div id="bomb-hud" class="hud-chip bomb-hud hidden" role="alert"><span class="bomb-hud-icon" data-icon="bomb" aria-hidden="true"></span><span id="bomb-hud-text" class="num"></span></div>
           <div id="hud-emergency" class="hud-chip hud-emergency hidden"></div>
           <div id="hud-phase" class="hud-chip hud-phase hidden"></div>
         </div>
@@ -281,6 +282,7 @@
         <div class="hud-br">
           <div class="action-row">
             <div id="ability-bar" class="ability-bar"></div>
+            <button class="act-btn act-pass hidden" id="act-pass" disabled aria-label="폭탄 넘기기 (G)"><span class="act-label">넘기기</span><span class="act-cd num"></span><kbd class="act-key">G</kbd></button>
             <button class="act-btn act-report" id="act-report" disabled aria-label="시체 신고 (R)"><span class="act-label">신고</span><kbd class="act-key">R</kbd></button>
             <button class="act-btn act-use" id="act-use"><span class="act-label">사용</span></button>
           </div>
@@ -388,6 +390,7 @@
               <h2 id="meeting-title"></h2>
               <p id="meeting-where" class="hint"></p>
             </div>
+            <button id="meeting-roles-btn" type="button" class="btn btn-secondary btn-sm meeting-roles-btn" aria-expanded="false" aria-controls="meeting-roles">직업 목록</button>
             <span id="meeting-phase" class="meeting-phase"></span>
             <span id="meeting-timer" class="meeting-timer num"></span>
             <div class="meeting-timebar"><div id="meeting-timebar" class="meeting-timebar-fill"></div></div>
@@ -404,6 +407,10 @@
                 <button class="btn btn-secondary btn-sm" type="submit" data-quiet>보내기</button>
               </form>
             </aside>
+          </div>
+          <div id="meeting-roles" class="meeting-roles hidden" role="region" aria-label="직업 목록">
+            <div class="meeting-roles-head"><b>직업 목록</b><button id="meeting-roles-close" type="button" class="btn btn-secondary btn-sm" aria-label="닫기">닫기</button></div>
+            <div id="meeting-roles-body" class="meeting-roles-body"></div>
           </div>
           <footer class="meeting-foot">
             <p id="meeting-hint" class="meeting-hint"></p>

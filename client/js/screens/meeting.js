@@ -10,6 +10,7 @@ import { characterCanvas, colorHex } from '../render/character.js';
 import { sfx } from '../sound.js';
 import * as sideChat from '../sideChat.js';
 import { teamColor } from '../hud.js';
+import { rolesList } from '../help.js';
 
 const BANNER_MS = 1700;
 const CHIPS_MS = 2000; // 결과: 표 칩을 먼저 보여 주고, 그 뒤 추방 연출
@@ -44,8 +45,14 @@ export function init(c) {
   $('discuss-skip').addEventListener('click', toggleDiscussSkip);
   $('vote-skip').addEventListener('click', () => select('skip'));
   $('vote-confirm').addEventListener('click', confirmVote);
+  $('meeting-roles-btn').addEventListener('click', () => toggleRoles());
+  $('meeting-roles-close').addEventListener('click', () => toggleRoles(false));
+  $('meeting-roles-btn').insertAdjacentHTML('afterbegin', iconSvg('list')); // 코드에 고정된 SVG
   // 회의 중 키 입력이 게임 이동으로 새지 않도록 (input 포커스 시)
-  $('meeting-overlay').addEventListener('keydown', (e) => e.stopPropagation());
+  $('meeting-overlay').addEventListener('keydown', (e) => {
+    e.stopPropagation();
+    if (e.key === 'Escape' && !$('meeting-roles').classList.contains('hidden')) toggleRoles(false);
+  });
 }
 
 export function onStart(c, msg) {
@@ -271,8 +278,22 @@ export function sync(c) {
 }
 
 /** 즉시/페이드로 닫기 */
+// 회의 중 직업 목록(팀별 아이콘·이름·설명) — 누가 무슨 직업일 수 있는지 떠올리며 토론하게
+function toggleRoles(open) {
+  const box = $('meeting-roles');
+  const next = open ?? box.classList.contains('hidden');
+  if (next) {
+    const fill = () => $('meeting-roles-body').replaceChildren(rolesList(fill));
+    fill();
+  }
+  show(box, next);
+  $('meeting-roles-btn').setAttribute('aria-expanded', String(next));
+  sfx(next ? 'slideIn' : 'slideOut');
+}
+
 export function close(immediate = true) {
   const ov = $('meeting-overlay');
+  if (!$('meeting-roles').classList.contains('hidden')) { show($('meeting-roles'), false); $('meeting-roles-btn').setAttribute('aria-expanded', 'false'); }
   clearTimeout(bannerTimer); clearTimeout(resultTimer); clearTimeout(closeTimer); clearTimeout(typeTimer);
   cancelAnimationFrame(raf);
   if (immediate) { show(ov, false); ov.classList.remove('is-closing'); m = null; return; }

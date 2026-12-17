@@ -21,7 +21,7 @@ export function resetAbilityCooldowns(game, { onlyAbility } = {}, now = game.now
   for (const p of game.players.values()) {
     const role = game.getRoleOf(p);
     for (const a of role?.abilities ?? []) {
-      if (onlyAbility && a.id !== onlyAbility) continue;
+      if (onlyAbility && a.id !== onlyAbility && !(onlyAbility === 'kill' && a.resetWithKill)) continue; // 폭탄처럼 킬 대신인 능력도 회의 뒤 킬처럼
       p.cooldowns[a.id] = now + abilityCooldownMs(a, game.settings) / game.timeScale;
     }
   }
@@ -56,11 +56,27 @@ export function setCooldown(player, abilityId, ms, now) {
   player.cooldowns[abilityId] = now + ms;
 }
 
+/**
+ * 능력의 지금 횟수 제한(null = 무제한). 능력 속성 `unlimitedWhenAlone`이면
+ * 같은 팀 산 사람이 자기 혼자일 때 횟수 제한이 풀린다(역병의사: 마피아 중 혼자 남으면 킬을 기본 쿨타임으로 계속).
+ */
+export function usesLimit(game, player, ability) {
+  if (ability.uses === null || ability.uses === undefined) return null;
+  if (ability.unlimitedWhenAlone && player.alive) {
+    const team = game.getRoleOf(player)?.team;
+    let mates = 0;
+    for (const p of game.players.values()) if (p !== player && p.alive && game.getRoleOf(p)?.team === team) mates += 1;
+    if (mates === 0) return null;
+  }
+  return ability.uses;
+}
+
 /** 스냅샷용: 횟수 제한(uses)이 있는 능력의 남은 횟수 */
 export function usesLeft(game, player) {
   const out = {};
   for (const a of game.getRoleOf(player)?.abilities ?? []) {
-    if (a.uses !== null && a.uses !== undefined) out[a.id] = Math.max(0, a.uses - (player.abilityUses?.[a.id] ?? 0));
+    const lim = usesLimit(game, player, a);
+    if (lim !== null) out[a.id] = Math.max(0, lim - (player.abilityUses?.[a.id] ?? 0));
   }
   return out;
 }
@@ -92,7 +108,8 @@ export function useAbility(game, playerId, { id, targetId }) {
   if (player.vent) return { ok: false, reason: 'vent' };
   if (player.transit && game.phase === PHASE.PLAYING) return { ok: false, reason: 'busy' }; // 에어록 통과·곤돌라 안
   if ((player.cooldowns[id] ?? 0) > (game.cooldownPausedAt ?? now)) return { ok: false, reason: 'cooldown' }; // 회의 중엔 멈춘 시각 기준
-  if (ability.uses !== null && ability.uses !== undefined && (player.abilityUses[id] ?? 0) >= ability.uses) return { ok: false, reason: 'noUses' };
+  const limit = usesLimit(game, player, ability);
+  if (limit !== null && (player.abilityUses[id] ?? 0) >= limit) return { ok: false, reason: 'noUses' };
   const ctx = game.ctxFor(player, { ability });
 
   let target = null;
@@ -111,7 +128,7 @@ export function useAbility(game, playerId, { id, targetId }) {
   } else if (ability.target === 'nearbyBody') {
     // 시체 대상(역병의사 감염): 존재 · canTarget · 사거리 · 벽 없음
     target = typeof targetId === 'string' ? game.bodies.find((b) => b.id === targetId) ?? null : null;
-    if (!target) return { ok: false, reason: 'noTarget' };
+    if (!target || target.unreportable) return { ok: false, reason: 'noTarget' }; // 탄 시체는 조사·감염도 안 된다
     if (ability.canTarget && !ability.canTarget(ctx, target)) return { ok: false, reason: 'invalidTarget' };
     if (Math.hypot(target.x - player.x, target.y - player.y) > abilityRangeTiles(ability, game.settings) * WORLD.TILE) return { ok: false, reason: 'range' };
     if (!hasLineOfSight(game.grid, player.x, player.y, target.x, target.y)) return { ok: false, reason: 'blocked' };
@@ -128,6 +145,6 @@ export function useAbility(game, playerId, { id, targetId }) {
   if (result && result.ok === false) return { ok: false, reason: result.reason ?? 'cancelled' };
   player.abilityUses[id] = (player.abilityUses[id] ?? 0) + 1; // 성공한 사용만 센다
   // 횟수를 다 쓴 능력(자경단 처단·역병의사 킬 등 1회용)은 쿨타임을 돌리지 않는다 — 그대로 꺼진 상태(x0)
-  if (ability.uses !== null && ability.uses !== undefined && player.abilityUses[id] >= ability.uses) delete player.cooldowns[id];
+  if (limit !== null && player.abilityUses[id] >= limit) delete player.cooldowns[id];
   return { ok: true };
 }

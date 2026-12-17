@@ -19,11 +19,15 @@ export const TEMPLE_LOCATIONS = Object.freeze([
   { id: 'tp_aqueduct', name: '수로', description: '사원에 물을 대던 돌 수로와 수문.' },
   { id: 'tp_tomb', name: '왕의 묘실', description: '황금 관이 놓인 지하 묘실.' },
   { id: 'tp_vault', name: '보물고', description: '돌 자물쇠로 잠긴 황금 보물고.' },
+  { id: 'tp_library', name: '두루마리 서고', description: '사제들의 예언 두루마리가 쌓인 좁은 서고.' },
+  { id: 'tp_oracle', name: '신탁의 방', description: '불씨 앞에서 신탁을 받던 둥근 방.' },
+  { id: 'tp_pool', name: '성수 연못', description: '수로 물이 고이는 둥근 연못 마당.', zone: 'overgrown' },
   // 동쪽 — 발굴대의 첨단 장비
   { id: 'tp_camp', name: '발굴 본부', description: '발굴대가 차린 첨단 장비 천막.', zone: 'tech' },
   { id: 'tp_lab', name: '유물 분석실', description: '유물을 스캔하는 분석 장비가 놓인 방.', zone: 'tech' },
   { id: 'tp_gen', name: '발전기실', description: '사원 조명을 돌리는 휴대 발전기들.', zone: 'tech' },
   { id: 'tp_scan', name: '지하 레이더실', description: '땅속 공동을 찾는 지하 레이더.', zone: 'tech' },
+  { id: 'tp_signal', name: '통신 천막', description: '발굴대가 바깥과 연락하는 안테나 천막.', zone: 'tech' },
 ]);
 
 const hold = (ms) => ({ type: 'hold', params: { durationMs: ms } });
@@ -60,6 +64,14 @@ export const TEMPLE_MISSIONS = Object.freeze([
     id: 'tp_star_record', name: '별 정렬 기록', desc: '관측탑 원반을 맞추고 뿌리 사당 석판에 그 문양을 새기세요.',
     steps: [{ id: 'align', roomId: 'tp_tower', ...rings(3) }, { id: 'carve', roomId: 'tp_shrine', ...glyphs(4) }],
   },
+  {
+    id: 'tp_prophecy', name: '예언 해독', desc: '서고 두루마리의 문양을 읽고 신탁의 방 원반을 그대로 맞추세요.',
+    steps: [{ id: 'read', roomId: 'tp_library', ...glyphs(4) }, { id: 'align', roomId: 'tp_oracle', ...rings(3) }],
+  },
+  {
+    id: 'tp_holy_water', name: '성수 시료', desc: '성수 연못에서 물을 길어 분석실에서 다른 시료를 골라내세요.',
+    steps: [{ id: 'draw', roomId: 'tp_pool', ...hold(6000) }, { id: 'test', roomId: 'tp_lab', ...specimen(3) }],
+  },
   // ── 한 방 미션 ──
   single('tp_hub_incense', '제단 향 피우기', '향이 다 탈 때까지 불씨를 지키세요.', 'tp_hub', hold(6500)),
   single('tp_hall_torch', '신전 횃불 갈기', '새 횃불에 불이 붙을 때까지 누르고 있으세요.', 'tp_hall', hold(7000)),
@@ -78,6 +90,11 @@ export const TEMPLE_MISSIONS = Object.freeze([
   single('tp_camp_drone', '드론 탐지 자료', '탐지기로 땅속 유물 두 개를 찾으세요.', 'tp_camp', scanner(2)),
   single('tp_lab_sort', '유물 감별', '혼자 다르게 생긴 유물을 골라내세요.', 'tp_lab', specimen(3)),
   single('tp_gen_fuel', '발전기 연료 조절', '연료 레버를 초록 눈금에 맞추세요.', 'tp_gen', levers(4, 6)),
+  single('tp_library_scroll', '두루마리 봉인', '봉인 문양을 순서대로 누르세요.', 'tp_library', glyphs(5)),
+  single('tp_pool_lotus', '연꽃 디딤돌', '열쇠 문양 연잎만 밟아 연못을 건너세요.', 'tp_pool', tiles(4)),
+  single('tp_oracle_flame', '신탁 불씨', '불씨가 살아날 때까지 풀무를 누르고 있으세요.', 'tp_oracle', hold(6500)),
+  single('tp_signal_antenna', '안테나 각도', '안테나 레버를 초록 눈금에 맞추세요.', 'tp_signal', levers(3, 6)),
+  single('tp_signal_relay', '통신 중계선', '끊어진 중계선을 같은 색끼리 이으세요.', 'tp_signal', wires(5)),
   single('tp_scan_cave', '지하 공동 탐지', '레이더로 땅속 공동 세 곳을 찾으세요.', 'tp_scan', scanner(3)),
 ]);
 

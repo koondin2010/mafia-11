@@ -66,6 +66,89 @@ export function drawBody(g, x, y, colorId, id = '') {
   drawCharacterPose(g, x, y - 4, BODY_R, colorHex(colorId), 1, false, 0, 'dead');
 }
 
+/**
+ * 폭탄에 탄 시체: 바닥 그을음(방사형 자국) + 까맣게 탄 쓰러진 자세 + 꺼져 가는 불씨 몇 점(천천히, 1Hz 이하).
+ * 모양은 character.js 그대로 — 색만 --burnt. 신고할 수 없다(서버가 막는다).
+ */
+export function drawBurntBody(g, x, y, id = '', time = 0, still = false) {
+  const C = colors();
+  g.save();
+  g.fillStyle = C.burnt;
+  g.globalAlpha = 0.55;
+  g.beginPath(); g.ellipse(x, y + 4, BODY_R * 1.9, BODY_R * 0.85, 0, 0, Math.PI * 2); g.fill();
+  g.globalAlpha = 0.7;
+  g.strokeStyle = C.burnt;
+  g.lineWidth = 2;
+  g.lineCap = 'round';
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * Math.PI * 2 + seeded(id, i) * 0.6, r0 = BODY_R * 1.3, r1 = BODY_R * (1.9 + seeded(id, i + 7) * 0.9);
+    g.beginPath(); g.moveTo(x + Math.cos(a) * r0, y + 4 + Math.sin(a) * r0 * 0.45); g.lineTo(x + Math.cos(a) * r1, y + 4 + Math.sin(a) * r1 * 0.45); g.stroke();
+  }
+  g.restore();
+  drawCharacterPose(g, x, y - 4, BODY_R, C.burnt, 1, false, 0, 'dead');
+  // 그을린 윗면 반점(조금 밝은 재)
+  g.save();
+  g.fillStyle = C.burntHi;
+  for (let i = 0; i < 4; i++) {
+    g.beginPath(); g.arc(x - BODY_R * 0.8 + seeded(id, i + 30) * BODY_R * 1.6, y - 2 + seeded(id, i + 40) * 6, 1.2 + seeded(id, i + 50) * 1.4, 0, Math.PI * 2); g.fill();
+  }
+  // 불씨: 아주 느리게 밝아졌다 어두워짐(주기 2초 이상)
+  g.fillStyle = C.ember;
+  for (let i = 0; i < 3; i++) {
+    g.globalAlpha = still ? 0.6 : 0.35 + 0.4 * (0.5 + 0.5 * Math.sin(time * 2.2 + i * 2.1));
+    g.beginPath(); g.arc(x - BODY_R + seeded(id, i + 60) * BODY_R * 2, y + 2 + seeded(id, i + 70) * 6, 1.3, 0, Math.PI * 2); g.fill();
+  }
+  g.restore();
+}
+
+export const BOOM_MS = 900;
+
+/** 폭발: 번쩍(작게, 한 번) → 퍼지는 충격 고리 + 사방으로 튀는 파편 + 남는 연기. bigFlash=false면 섬광 생략 */
+export function drawBoom(g, f, now, { particles = true, bigFlash = true } = {}) {
+  const C = colors();
+  const k = Math.min(1, (now - f.at) / BOOM_MS);
+  if (k >= 1 || f.x === undefined) return;
+  const ease = 1 - (1 - k) ** 3;
+  g.save();
+  if (bigFlash && k < 0.25) {
+    g.globalAlpha = (1 - k / 0.25) * 0.85;
+    g.fillStyle = C.bombFuse;
+    g.beginPath(); g.arc(f.x, f.y - 6, BODY_R * (1 + ease * 2.2), 0, Math.PI * 2); g.fill();
+  }
+  g.globalAlpha = (1 - k) * 0.9;
+  g.strokeStyle = C.ember;
+  g.lineWidth = 3 * (1 - k) + 1;
+  g.beginPath(); g.ellipse(f.x, f.y + 2, BODY_R * (1 + ease * 4.5), BODY_R * (0.5 + ease * 2), 0, 0, Math.PI * 2); g.stroke();
+  for (let i = 0; particles && i < 12; i++) {
+    const a = seeded(f.id, i) * Math.PI * 2, d = BODY_R * (1 + seeded(f.id, i + 20) * 3.8) * ease;
+    g.fillStyle = i % 2 ? C.burnt : C.ember;
+    g.beginPath(); g.arc(f.x + Math.cos(a) * d, f.y - 6 + Math.sin(a) * d * 0.6 + BODY_R * k * k, 2 + seeded(f.id, i + 40) * 2.5, 0, Math.PI * 2); g.fill();
+  }
+  g.globalAlpha = (1 - k) * 0.5;
+  g.fillStyle = C.burntHi;
+  for (let i = 0; i < 4; i++) {
+    g.beginPath(); g.arc(f.x - 10 + i * 7, f.y - 10 - ease * 20 - i * 3, 5 + ease * 7, 0, Math.PI * 2); g.fill();
+  }
+  g.restore();
+}
+
+/** 폭탄 표시(머리 위 작은 폭탄 + 심지 불꽃) — 심은 사람·유령에게 다른 사람 머리 위, 든 사람 본인 머리 위 */
+export function drawBombTag(g, x, y, time, still = false) {
+  const C = colors();
+  const cy = y - BODY_R * 3.75;
+  g.save();
+  g.fillStyle = C.bomb;
+  g.strokeStyle = C.bombFuse;
+  g.lineWidth = 1.2;
+  g.beginPath(); g.arc(x, cy, 5.5, 0, Math.PI * 2); g.fill(); g.stroke();
+  g.strokeStyle = C.text2;
+  g.beginPath(); g.moveTo(x + 3.5, cy - 4); g.quadraticCurveTo(x + 6, cy - 8, x + 8.5, cy - 7.5); g.stroke();
+  g.fillStyle = C.bombFuse;
+  g.globalAlpha = still ? 1 : 0.65 + 0.35 * Math.sin(time * 5);
+  g.beginPath(); g.arc(x + 8.5, cy - 7.5, 2, 0, Math.PI * 2); g.fill();
+  g.restore();
+}
+
 export const SPLAT_MS = 650;
 
 /** 킬 순간의 초록 튀김: 방울이 사방으로 튀었다가 떨어지며 사라진다 (0.65초). particles=false(저사양)면 가운데 단일 페이드만 */

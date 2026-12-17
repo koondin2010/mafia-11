@@ -106,6 +106,24 @@ test('역병의사: 킬은 한 번 · 시체 감염(표식은 마피아만) · �
   assert.deepEqual(game.meeting.plagueDeathIds, [rep.id]);
 });
 
+test('역병의사: 마피아 중 혼자 남으면 킬 제한이 풀려 기본 쿨타임으로 계속', () => {
+  const { game, clock, list: [pd, c1, c2, c3] } = playing({ roles: ['plague', 'citizen', 'citizen', 'citizen', 'citizen', 'citizen', 'citizen'], n: 7 });
+  readyKill(clock, game);
+  put(pd, 44.5, 28.5); put(c1, 45.5, 28.5);
+  assert.equal(game.useAbility(pd.id, { id: 'kill', targetId: c1.id }).ok, true);
+  assert.equal(game.buildSnapshot(pd).self.uses?.kill, undefined, '혼자면 무제한');
+  put(c2, pd.x / TS + 1, pd.y / TS);
+  assert.equal(game.useAbility(pd.id, { id: 'kill', targetId: c2.id }).reason, 'cooldown');
+  clock.advance(game.settings.killCooldown * 1000);
+  assert.equal(game.useAbility(pd.id, { id: 'kill', targetId: c2.id }).ok, true);
+  assert.ok(c3.alive);
+});
+
+test('아옵: 삼키기 사거리 +1타일', () => {
+  const pub = serializeRole(getRole('aop')).abilities.find((a) => a.id === 'eat');
+  assert.equal(pub.rangeBonus, 1);
+});
+
 test('역병: 마피아가 감염 시체를 신고하면 감염되지 않는다 · 역병 사망으로 승패가 나면 회의 대신 GAME_OVER', () => {
   const { game, clock, list: [pd, c, c2, c3] } = playing({ n: 4, roles: ['plague', 'citizen', 'citizen', 'citizen'] });
   readyKill(clock, game);

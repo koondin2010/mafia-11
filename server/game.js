@@ -34,6 +34,7 @@ import { assignLovers } from './systems/lovers.js';
 import { reportBody, callEmergency, beginMeeting, castVote, checkAllVoted, resolveMeeting, publicResult, requestSkipDiscuss, checkDiscussSkip, emitDiscussSkip, whistleOnVote } from './systems/meeting.js';
 import { ventAction, exitAllVents, pruneVentFx, enforceVentLimits, ventTimeLeft } from './systems/vents.js';
 import { checkGameEnd } from './systems/gameEnd.js';
+import { initBombs, plantBomb, passBomb, tickBombs, resumeBombs, bombSelf, bombVisibleOn, bombFxFor, bombHeldBy } from './systems/bombs.js';
 import { plagueDeaths, advanceInfections, infectionVisibleTo, isSick } from './systems/infection.js';
 import {
   assignMissions, startMission, submitMission, cancelMissionSession, tickMissionSessions,
@@ -223,10 +224,12 @@ export class Game extends EventEmitter {
         initAbilityCooldowns(this, now); // 킬은 killInitialCooldown부터
         initSabotage(this, now);
         initBoulders(this, now); // 돌 굴리기(사원)
+        initBombs(this); // 폭탄(폭탄마)
         assignMissions(this); // 진짜/가짜 목록 배정 + 각자에게 missionAssigned
       } else if (prev === PHASE.MEETING_RESULT) {
         onMeetingEnded(this, now); // 긴급 공용 쿨타임 시작 — 원인(신고/긴급) 무관
-        resumeCooldowns(this, now); // 회의 동안 멈춰 있던 능력 쿨타임을 이어서
+        const paused = resumeCooldowns(this, now); // 회의 동안 멈춰 있던 능력 쿨타임을 이어서
+        resumeBombs(this, paused, now); // 폭탄 시계도 이어서(5초 미만이면 5초로)
         resetAbilityCooldowns(this, { onlyAbility: 'kill' }, now); // 킬 쿨타임은 일반 쿨타임(killCooldown)으로 재시작
         advanceInfections(this); // 이번 회의에서 감염된 사람은 이제 발병(초록 연출)
         clearBodies(this);
@@ -457,6 +460,20 @@ export class Game extends EventEmitter {
     return performKill(this, killer, victim, ability);
   }
 
+  /** 폭탄 심기(능력 정의의 use에서 — systems/bombs.js). 쿨타임은 능력 시스템이 건다 */
+  plantBomb(bomber, target) {
+    return plantBomb(this, bomber, target);
+  }
+
+  holdsBomb(player) {
+    return !!bombHeldBy(this, player.id);
+  }
+
+  /** 폭탄 넘기기 요청 (C2S bombPass) */
+  passBomb(playerId, targetId) {
+    return passBomb(this, playerId, targetId);
+  }
+
   /** 삼키기 (능력 정의의 use에서 호출 — systems/belly.js). 쿨타임은 능력 시스템이 건다 */
   swallow(eater, victim) {
     const r = swallow(this, eater, victim);
@@ -531,6 +548,8 @@ export class Game extends EventEmitter {
     if (this.phase !== PHASE.PLAYING) return; // 사보타주 시간 초과로 게임이 끝났다
     tickBoulders(this, now); // 굴러가는 돌에 치이면 가루(사원)
     if (this.phase !== PHASE.PLAYING) return;
+    tickBombs(this, now); // 폭탄 폭발(폭탄마)
+    if (this.phase !== PHASE.PLAYING) return;
     enforceVentLimits(this, now); // 체류 제한(직업 ventMaxSec) — 시간이 다 되면 강제로 나온다
     pruneVentFx(this, now);
     if (this.shotFx.length) this.shotFx = this.shotFx.filter((f) => now - f.at < SHOT.FX_MS);
@@ -572,6 +591,7 @@ export class Game extends EventEmitter {
       if (isSick(p)) o.infected = true; // 역병 발병 — 모두에게 보이는 초록 연출
       const mark = markVisibleTo(this, viewer, p.id); // 표식은 붙인 사람과 유령에게만
       if (mark) o.mark = mark;
+      if (bombVisibleOn(this, viewer, p)) o.bomb = true; // 폭탄을 든 사람 — 심은 사람과 유령에게만
       others.push(o);
     }
     const bodies = [];
@@ -581,6 +601,7 @@ export class Game extends EventEmitter {
       // 방금 생긴 시체: 클라가 튀김 연출을 한다 (그 순간 시체가 보이는 사람에게만 — 시체와 같은 시야 규칙)
       if (now - (b.createdAt ?? -Infinity) < KILL_FX_MS) out.fresh = true;
       if (infectionVisibleTo(this, viewer, b)) out.infected = true; // 감염 표식은 감염시킨 팀에게만
+      if (b.burnt) out.burnt = true; // 폭탄에 탄 시체 — 신고 불가
       bodies.push(out);
     }
     // 모래 더미(질식 자리 — 장식): 시체와 같은 시야 규칙, 쌓이는 연출용 age
@@ -603,6 +624,8 @@ export class Game extends EventEmitter {
       if (seen) Object.assign(s, { x1: r1(f.x1), y1: r1(f.y1), x2: r1(f.x2), y2: r1(f.y2) });
       shots.push(s);
     }
+    const booms = bombFxFor(this, viewer, radius, now);
+    const bomb = bombSelf(this, viewer, now);
     const ventLeft = ventTimeLeft(this, viewer, now);
     const snap = {
       t: S2C.SNAPSHOT,
@@ -614,6 +637,7 @@ export class Game extends EventEmitter {
         x: r1(viewer.x), y: r1(viewer.y), roomId: viewer.roomId, alive: viewer.alive,
         cooldowns: cooldownRemaining(viewer, now, this.cooldownPausedAt), uses: usesLeft(this, viewer), vent: viewer.vent,
         ...(isSick(viewer) ? { infected: true } : {}),
+        ...(bomb ? { bomb } : {}), // 내가 든 폭탄(알아챈 뒤부터, 본인만)
         ...(ventLeft ? { ventLeft: ventLeft.left, ventTotal: ventLeft.total } : {}), // 벤트 체류 남은 시간(본인만 — 기계공)
         ...(viewer.eatenBy ? { eatenBy: viewer.eatenBy, visionTiles: baseRadius } : {}),
         ...(this.bellySizeOf(viewer.id) ? { belly: this.bellySizeOf(viewer.id) } : {}), // 삼킨 사람에게만: 배 속 인원 // 배 속 — 클라는 나를 그리지 않고 삼킨 사람을 따라간다
@@ -630,6 +654,7 @@ export class Game extends EventEmitter {
     if (sand.length) snap.sandPiles = sand;
     if (hatchFx.length) snap.hatchFx = hatchFx;
     if (shots.length) snap.shots = shots;
+    if (booms.length) snap.booms = booms;
     const progress = progressForSnapshot(this); // missionBarMode에 따라 (숨김이면 없음)
     if (progress) snap.progress = progress;
     return snap;

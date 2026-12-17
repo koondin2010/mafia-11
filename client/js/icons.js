@@ -50,6 +50,9 @@ const P = {
   roleUndertaker: '<path d="M7 21V9a5 5 0 0 1 10 0v12z"/><path d="M12 10.5v6M9.5 13h5"/>',
   rolePolitician: '<path d="M6 21h12M8 21l1-8h6l1 8"/><path d="M7 13h10"/><rect x="10" y="3.5" width="4" height="6" rx="2"/><path d="M12 9.5V13"/>',
   roleMedium: '<circle cx="12" cy="11" r="6.5"/><path d="M7 20h10M8.5 17.5l-1 2.5M15.5 17.5l1 2.5"/><path d="M9.5 9.5a3 3 0 0 1 2.5-2"/>',
+  bomb: '<circle cx="10.5" cy="14" r="6"/><path d="M14.6 9.6l1.9-1.9"/><path d="M16.5 7.7l1.3 1.3"/><path d="M17.2 6.8c.3-1.4 1.4-2.3 2.8-2.3"/><path d="M8 12.2a2.6 2.6 0 0 1 2-1.8"/>', // 둥근 폭탄 + 심지
+  bombPass: '<circle cx="8" cy="14" r="4.5"/><path d="M11.2 10.8l1.4-1.4"/><path d="M14 14h7M18 11l3 3-3 3"/>', // 폭탄 넘기기
+  roleBomber: '<circle cx="11" cy="14.5" r="5.5"/><path d="M14.9 10.6l2-2"/><path d="M16.9 8.6c.5-1.6 2-2.6 3.6-2.4"/><path d="M19 3.5v1.3M21.5 5.3l-1 .8M16.6 4.4l.8 1"/><path d="M8.6 12.6a2.4 2.4 0 0 1 1.8-1.6"/>',
   roleSpy: '<path d="M3 11h18M6 11l1.5-5.5h9L18 11"/><circle cx="8.5" cy="15.5" r="2.5"/><circle cx="15.5" cy="15.5" r="2.5"/><path d="M11 15.5h2"/>',
   roleDisciplinarian: '<path d="M4 9h12a4 4 0 0 1 0 8H9a5 5 0 0 1-5-5z"/><circle cx="10" cy="13" r="1.6"/><path d="M16 9V5.5h3"/>',
   magnifier: '<circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5.5 5.5"/>',

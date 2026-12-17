@@ -89,6 +89,7 @@ export function pickBody(ability, self, bodies, { grid, settings, examined }) {
   const range = abilityRangeTiles(ability, settings) * grid.ts;
   let best = null, bestD = Infinity;
   for (const b of bodies) {
+    if (b.burnt) continue; // 탄 시체는 조사·감염 대상이 아니다(서버도 막는다)
     if (ability.targetHint === 'uninfectedBody' && b.infected) continue;
     if (ability.targetHint === 'unexaminedBody' && examined?.has(b.id)) continue;
     const d = Math.hypot(b.x - self.x, b.y - self.y);

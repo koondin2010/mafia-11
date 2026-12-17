@@ -27,7 +27,7 @@ export default {
   hubRoomId: 'tp_hub',
   emergency: { x: 70, y: 45 },
   emergencyTable: [68, 43, 4, 4],
-  practiceRooms: ['tp_garden', 'tp_statue', 'tp_aqueduct', 'tp_gen', 'tp_camp', 'tp_tomb'],
+  practiceRooms: ['tp_garden', 'tp_statue', 'tp_aqueduct', 'tp_gen', 'tp_camp', 'tp_tomb', 'tp_oracle'],
 
   rooms: [
     // 태양 제단: 둥근 마당, 가운데 태양 원반 제단(긴급 징)
@@ -107,6 +107,25 @@ export default {
     },
 
     /* ── 가운데·남쪽 돌 신전 ── */
+    // 두루마리 서고: 북쪽 회랑과 석상 회랑 길 사이에 끼인 좁은 돌 서고(10.21)
+    {
+      id: 'tp_library', rect: { x: 46, y: 26, w: 11, h: 11 }, cut: 2, tint: '#C9A45A',
+      deco: { floor: 'flagstone', wall: ['relief', 'torch', 'glyphs'], items: [['scroll', 2, 8], ['scroll', 8, 2], ['urn', 8, 8], ['rubble', 1, 2]] },
+      props: [
+        { kind: 'chest', x: 1, y: 4, w: 2, h: 1, solid: true },
+        { kind: 'statuette', x: 8, y: 5, w: 1, h: 1, solid: true },
+      ],
+      stations: { 'tp_library_scroll:0': [5, 0], 'tp_prophecy:0': [3, 8] },
+    },
+    // 성수 연못: 수로 아래 둥근 연못 마당 — 수로·묘실 길로 이어진다(10.21)
+    {
+      id: 'tp_pool', rect: { x: 46, y: 64, w: 12, h: 11 }, shape: 'round', tint: '#5FA6B8',
+      deco: { floor: 'mossy', wall: [], items: [['flowers', 2, 3], ['fern', 9, 2], ['grass', 8, 7, 2, 2], ['mosspatch', 2, 7, 2, 1]] },
+      props: [
+        { kind: 'well', x: 5, y: 4, w: 2, h: 2, solid: true },
+      ],
+      stations: { 'tp_holy_water:0': [3, 5], 'tp_pool_lotus:0': [8, 5] },
+    },
     {
       id: 'tp_statue', rect: { x: 30, y: 31, w: 14, h: 13 }, cut: 0, tint: '#D9B05A',
       deco: { floor: 'flagstone', wall: ['torch', 'relief', 'torch'], items: [['urn', 6, 6], ['rubble', 10, 11]] },
@@ -147,6 +166,26 @@ export default {
     },
 
     /* ── 동쪽: 발굴대의 첨단 장비 ── */
+    // 통신 천막: 대신전 동쪽 처마 밑 — 북쪽 회랑과 발전기 길 사이(10.21)
+    {
+      id: 'tp_signal', rect: { x: 87, y: 26, w: 10, h: 9 }, cut: 0, tint: '#5FB8D9',
+      deco: { floor: 'techmat', wall: ['screen', 'lamp'], items: [['cables', 1, 7, 4, 1], ['case', 8, 7]] },
+      props: [
+        { kind: 'server', x: 7, y: 1, w: 2, h: 2, solid: true },
+        { kind: 'floodlight', x: 1, y: 1, w: 1, h: 1, solid: true },
+      ],
+      stations: { 'tp_signal_antenna:0': [4, 0], 'tp_signal_relay:0': [3, 5] },
+    },
+    // 신탁의 방: 제단 남동쪽 둥근 돌방 — 발전기 길·레이더실·남쪽 회랑으로 갈래가 난다(10.21)
+    {
+      id: 'tp_oracle', rect: { x: 88, y: 52, w: 15, h: 13 }, shape: 'round', tint: '#D9B05A',
+      deco: { floor: 'sunmosaic', wall: [], items: [['urn', 3, 3], ['urn', 11, 9], ['scroll', 3, 9]] },
+      props: [
+        { kind: 'brazier', x: 7, y: 6, w: 1, h: 1, solid: true },
+        { kind: 'idol', x: 10, y: 2, w: 2, h: 1, solid: true },
+      ],
+      stations: { 'tp_prophecy:1': [4, 6], 'tp_oracle_flame:0': [10, 6] },
+    },
     {
       id: 'tp_camp', rect: { x: 97, y: 4, w: 20, h: 13 }, cut: 0, tint: '#5FB8D9',
       deco: { floor: 'techmat', wall: ['screen', 'lamp', 'board', 'screen', 'lamp'], items: [['cables', 3, 9, 6, 1], ['case', 15, 10], ['case', 17, 10], ['mug', 9, 3]] },
@@ -164,7 +203,7 @@ export default {
         { kind: 'scanbed', x: 9, y: 8, w: 4, h: 2, solid: true },
         { kind: 'server', x: 12, y: 1, w: 2, h: 2, solid: true },
       ],
-      stations: { 'tp_relic:1': [2, 8], 'tp_lab_sort:0': [10, 12] },
+      stations: { 'tp_relic:1': [2, 8], 'tp_lab_sort:0': [10, 12], 'tp_holy_water:1': [5, 3] },
     },
     {
       id: 'tp_gen', rect: { x: 99, y: 35, w: 16, h: 12 }, cut: 0, tint: '#E8A23A',
@@ -234,5 +273,15 @@ export default {
     { id: 'aq-shrine', x: 38, y: 63, w: 3, h: 9 },
     { id: 'well-aq', x: 22, y: 58, w: 10, h: 3 },
     { id: 'garden-statue', x: 24, y: 36, w: 6, h: 3 },
+    // 10.21 — 새 방 네 곳과 갈래 길(곧게 대칭이 되지 않게 엇갈려 붙인다)
+    { id: 'library-n', x: 49, y: 23, w: 3, h: 3 }, // 북쪽 회랑 → 서고
+    { id: 'library-s', x: 52, y: 37, w: 3, h: 4 }, // 서고 → 석상 회랑 길
+    { id: 'signal-n', x: 91, y: 23, w: 3, h: 3 }, // 북쪽 회랑 → 통신 천막
+    { id: 'signal-s', x: 89, y: 35, w: 3, h: 6 }, // 통신 천막 → 발전기 길
+    { id: 'oracle-n', x: 94, y: 44, w: 3, h: 8 }, // 발전기 길 → 신탁의 방
+    { id: 'oracle-e', x: 103, y: 56, w: 14, h: 3 }, // 신탁의 방 → 지하 레이더실
+    { id: 'oracle-s', x: 91, y: 65, w: 3, h: 12 }, // 신탁의 방 → 남쪽 회랑
+    { id: 'pool-w', x: 41, y: 67, w: 5, h: 3 }, // 사당 길 → 성수 연못
+    { id: 'pool-e', x: 58, y: 65, w: 11, h: 3 }, // 성수 연못 → 묘실 길
   ],
 };

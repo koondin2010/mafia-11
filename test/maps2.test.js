@@ -321,12 +321,15 @@ test('협곡: 협곡 칸은 못 지나가도 건너편이 보인다 · 메사(�
   // 서쪽 승강장 끝에서 메사가 보인다(협곡 위로 시야가 열림)
   assert.equal(hasLineOfSight(game.grid, 58.5 * TS, 45.5 * TS, 69.5 * TS, 45.5 * TS), true);
   assert.equal(map.cables.length, 2);
-  // 메사 둘레는 남쪽 아랫길(x 74~76)만 빼고 협곡
+  // 메사 둘레는 남쪽 계단(x 71~73, 가운데보다 왼편)만 빼고 협곡
   const hub = map.rooms.find((r) => r.id === 'cn_hub');
   for (let x = hub.x - 1; x <= hub.x + hub.w; x++) {
     assert.equal(at(x, hub.y - 1), 5);
-    assert.equal(at(x, hub.y + hub.h), x >= 74 && x <= 76 ? 3 : 5, `메사 남쪽 ${x}`);
+    assert.equal(at(x, hub.y + hub.h), x >= 71 && x <= 73 ? 3 : 5, `메사 남쪽 ${x}`);
   }
+  // 아랫길은 곧은 T자가 아니다: 메사 바로 아래 가운데 줄과 옛 일자 길 자리는 협곡, 바닥 길(행 78~80)로 돌아간다
+  for (const [x, y] of [[75, 52], [70, 73], [85, 73]]) assert.equal(at(x, y), 5, `협곡 ${x},${y}`);
+  for (const [x, y] of [[63, 76], [70, 79], [81, 72], [76, 60]]) assert.equal(at(x, y), 3, `아랫길 ${x},${y}`);
   // 케이블 없이(지진) 걸어서 양쪽 승강장 → 메사 관제소까지 갈 수 있다
   const walk = (i) => { const t = map.tiles[i]; return t === 2 || t === 3; };
   const seen = new Uint8Array(map.width * map.height);

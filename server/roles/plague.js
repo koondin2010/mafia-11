@@ -11,7 +11,7 @@ export default {
   name: '역병의사',
   team: TEAM.MAFIA,
   countsAs: TEAM.MAFIA,
-  description: '킬은 한 번만 할 수 있지만, 시체에 역병을 감염시킵니다. 감염된 시체를 신고한 시민은 다음 회의 때 쓰러집니다.',
+  description: '킬은 한 번만 할 수 있지만, 시체에 역병을 감염시킵니다. 감염된 시체를 신고한 시민은 다음 회의 때 쓰러집니다. 마피아 중 혼자 남으면 킬을 기본 쿨타임으로 계속 쓸 수 있어요.',
   iconId: 'rolePlague',
   color: '#5f8f3e',
   hasMissions: false,
@@ -49,7 +49,7 @@ export default {
       key: 'Q',
       iconId: 'blade',
       face: 'kill',
-      description: '게임당 한 번, 사거리 안의 승무원을 제거합니다.',
+      description: '게임당 한 번, 사거리 안의 승무원을 제거합니다. 마피아 중 혼자 남으면 제한이 풀려요.',
       cooldown: 'killCooldown',
       initialCooldown: 'killInitialCooldown',
       range: 'killRange',
@@ -58,6 +58,7 @@ export default {
       slot: 'kill',
       phases: ['playing'],
       uses: 1,
+      unlimitedWhenAlone: true, // 마피아팀 중 혼자 남으면 횟수 제한 없이 기본 쿨타임으로
       canTarget(ctx, target) {
         return ctx.game.getRoleOf(target)?.team !== ctx.game.getRoleOf(ctx.player)?.team;
       },

@@ -144,6 +144,7 @@ export class Lobby {
       [C2S.DEBUG]: this.debug,
       [C2S.INPUT]: this.input,
       [C2S.USE_ABILITY]: this.useAbility,
+      [C2S.BOMB_PASS]: this.bombPass,
       [C2S.MISSION_START]: this.missionStart,
       [C2S.MISSION_SUBMIT]: this.missionSubmit,
       [C2S.MISSION_CANCEL]: this.missionCancel,
@@ -1007,6 +1008,15 @@ export class Lobby {
     if (!game) return false;
     const r = game.useAbility(client.id, msg);
     if (!r.ok) client.send({ t: S2C.ABILITY_DENIED, id: msg.id, reason: r.reason });
+    return r.ok;
+  }
+
+  /** 폭탄 넘기기: 실패하면 요청자에게만 abilityDenied {id:'bombPass', reason} */
+  bombPass(client, msg) {
+    const game = this.roomOf(client)?.game;
+    if (!game) return false;
+    const r = game.passBomb(client.id, msg.targetId);
+    if (!r.ok) client.send({ t: S2C.ABILITY_DENIED, id: 'bombPass', reason: r.reason });
     return r.ok;
   }
 
