@@ -311,7 +311,7 @@ test('미션 배정: 연계(단계 2개 이상) 미션은 정확히 floor(n/2)�
 /* ───────── 협곡 기지: 협곡 타일 · 케이블카 ───────── */
 const passRide = (clock, ms) => { for (let t = 0; t <= ms + 100; t += 50) clock.advance(50); };
 
-test('협곡: 협곡 칸은 못 지나가도 건너편이 보인다 · 메사(허브)는 케이블로만 · 북쪽 터널로 양쪽이 이어짐', async () => {
+test('협곡: 협곡 칸은 못 지나가도 건너편이 보인다 · 메사(허브)는 케이블 또는 남쪽 아랫길로 · 북쪽 터널로 양쪽이 이어짐', async () => {
   const { hasLineOfSight, isSolidTile } = await import('../shared/physics.js');
   const { game } = playing('canyon');
   const map = game.map;
@@ -321,9 +321,27 @@ test('협곡: 협곡 칸은 못 지나가도 건너편이 보인다 · 메사(�
   // 서쪽 승강장 끝에서 메사가 보인다(협곡 위로 시야가 열림)
   assert.equal(hasLineOfSight(game.grid, 58.5 * TS, 45.5 * TS, 69.5 * TS, 45.5 * TS), true);
   assert.equal(map.cables.length, 2);
-  // 메사 둘레는 전부 협곡(걸어서는 못 나간다)
+  // 메사 둘레는 남쪽 아랫길(x 74~76)만 빼고 협곡
   const hub = map.rooms.find((r) => r.id === 'cn_hub');
-  for (let x = hub.x - 1; x <= hub.x + hub.w; x++) { assert.equal(at(x, hub.y - 1), 5); assert.equal(at(x, hub.y + hub.h), 5); }
+  for (let x = hub.x - 1; x <= hub.x + hub.w; x++) {
+    assert.equal(at(x, hub.y - 1), 5);
+    assert.equal(at(x, hub.y + hub.h), x >= 74 && x <= 76 ? 3 : 5, `메사 남쪽 ${x}`);
+  }
+  // 케이블 없이(지진) 걸어서 양쪽 승강장 → 메사 관제소까지 갈 수 있다
+  const walk = (i) => { const t = map.tiles[i]; return t === 2 || t === 3; };
+  const seen = new Uint8Array(map.width * map.height);
+  const start = 53 + 45 * map.width; // 서쪽 승강장
+  const q = [start]; seen[start] = 1;
+  while (q.length) {
+    const i = q.pop(), x = i % map.width, y = (i - x) / map.width;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nx = x + dx, ny = y + dy, j = nx + ny * map.width;
+      if (nx < 0 || ny < 0 || nx >= map.width || ny >= map.height || seen[j] || !walk(j)) continue;
+      seen[j] = 1; q.push(j);
+    }
+  }
+  assert.equal(seen[70 + 45 * map.width], 1, '걸어서 메사 관제소(긴급 테이블 옆)');
+  assert.equal(seen[96 + 45 * map.width], 1, '걸어서 동쪽 승강장');
   // 터널은 협곡 위(바위 속)를 가로지른다
   for (let x = 60; x < 90; x++) assert.equal(at(x, 8), 3, `터널 ${x}`);
 });
