@@ -16,7 +16,7 @@ function playing({ n = 6, settings = {}, roles } = {}) {
   const clock = fakeClock(0);
   const game = new Game({
     players: Array.from({ length: n }, (_, i) => ({ id: `p${i}`, name: `p${i}`, color: 'sky' })),
-    settings: { ...DEFAULT_SETTINGS, ...settings }, clock, rand: seededRand(5), log: quietLog(),
+    settings: { ...DEFAULT_SETTINGS, roleDetail: true, ...settings }, clock, rand: seededRand(5), log: quietLog(),
   });
   const inbox = new Map();
   const events = [];
@@ -38,7 +38,7 @@ const toResult = (game, clock) => {
 
 test('배정: 스파이·군기반장은 마피아 자리, 장의사·정치인·영매사는 시민 자리', () => {
   const players = Array.from({ length: 9 }, (_, i) => ({ id: `p${i}` }));
-  const a = assignRoles(players, { ...DEFAULT_SETTINGS, mafiaCount: 2, roleSpy: 1, roleDisciplinarian: 1, roleUndertaker: 1, rolePolitician: 1, roleMedium: 1 }, { rand: seededRand(1) });
+  const a = assignRoles(players, { ...DEFAULT_SETTINGS, roleDetail: true, mafiaCount: 2, roleSpy: 1, roleDisciplinarian: 1, roleUndertaker: 1, rolePolitician: 1, roleMedium: 1 }, { rand: seededRand(1) });
   assert.deepEqual([...a.values()].sort(), ['citizen', 'citizen', 'disciplinarian', 'medium', 'politician', 'spy', 'undertaker'].concat(['citizen', 'citizen']).sort());
 });
 
@@ -78,7 +78,7 @@ test('장의사: 시체 조사 → 본인에게만 직업 + 감염 여부, 감�
   assert.equal(game.useAbility(u.id, { id: 'autopsy', targetId: body.id }).reason, 'invalidTarget');
 });
 
-test('영매사: 시작 15초 쿨타임 · 유령 수를 본인에게만', () => {
+test('영매사: 시작 10초 쿨타임 · 유령 수를 본인에게만', () => {
   const { game, clock, list: [m, md, c], last } = playing({ roles: ['mafia', 'medium', 'citizen', 'citizen', 'citizen', 'citizen'] });
   assert.equal(game.useAbility(md.id, { id: 'seance' }).reason, 'cooldown');
   readyKill(clock, game);
@@ -88,7 +88,7 @@ test('영매사: 시작 15초 쿨타임 · 유령 수를 본인에게만', () =>
   assert.equal(game.useAbility(md.id, { id: 'seance' }).ok, true);
   assert.equal(last(md.id, (x) => x.ability === 'seance').ghosts, 1);
   assert.equal(game.useAbility(md.id, { id: 'seance' }).reason, 'cooldown');
-  assert.equal(md.cooldowns.seance - game.now(), 15000);
+  assert.equal(md.cooldowns.seance - game.now(), 10000);
 });
 
 test('스파이: 가짜 미션 +2 · 처음엔 킬 잠김 · 가짜 미션을 다 끝내면 쿨타임 절반 골드건', () => {

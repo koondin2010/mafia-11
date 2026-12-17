@@ -112,7 +112,7 @@ function playing(mapId, { n = 6 } = {}) {
   const clock = fakeClock(0);
   const game = new Game({
     players: Array.from({ length: n }, (_, i) => ({ id: `p${i}`, name: `p${i}`, color: 'sky' })),
-    settings: { ...DEFAULT_SETTINGS, map: mapId, emergencyInitialCooldown: 0 }, clock, rand: seededRand(5), log: quietLog(),
+    settings: { ...DEFAULT_SETTINGS, roleDetail: true, map: mapId, emergencyInitialCooldown: 0 }, clock, rand: seededRand(5), log: quietLog(),
   });
   game.start();
   const list = game.playerList();

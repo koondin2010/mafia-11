@@ -8,7 +8,7 @@ import { DEFAULT_SETTINGS, PHASE, MEETING_CAUSE, TIMING } from '../shared/consta
 import { fakeClock, quietLog, seededRand } from './_helpers.js';
 
 const S = 1000;
-const settings = { ...DEFAULT_SETTINGS, emergencyInitialCooldown: 15, emergencyCooldown: 30 };
+const settings = { ...DEFAULT_SETTINGS, roleDetail: true, emergencyInitialCooldown: 15, emergencyCooldown: 30 };
 
 /* ───── 순수 함수 단위 테스트 ───── */
 

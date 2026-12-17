@@ -21,6 +21,7 @@ function reconnect(lobby, oldClient) {
 function startedRoom(n = 5, seed = 3) {
   const clock = fakeClock();
   const env = setupRoom(Lobby, n, { clock, rand: seededRand(seed) });
+  env.lobby.handle(env.host, { t: 'setSettings', settings: { roleDetail: true } });
   env.lobby.handle(env.host, { t: 'startGame' });
   return env;
 }
@@ -369,6 +370,7 @@ test('방 단위 치명 오류: 그 방만 정리하고 알림, 다른 방은 �
   const lobby = a.lobby;
   const h2 = fakeClient(); lobby.connect(h2);
   lobby.handle(h2, { t: 'createRoom', name: '다른방' });
+  lobby.handle(a.host, { t: 'setSettings', settings: { roleDetail: true } });
   lobby.handle(a.host, { t: 'startGame' });
   const game = a.room.game;
   game.timer.start(10, () => { throw new Error('일부러 낸 오류'); });

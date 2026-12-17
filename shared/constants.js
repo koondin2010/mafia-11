@@ -31,6 +31,7 @@ export const C2S = Object.freeze({
   RESUME: 'resume', // { token } — 재접속: 연결 직후 먼저 보낸다 (서버가 발급한 세션 토큰)
   PING: 'ping', // { c } — 왕복 지연 측정 (서버가 pong {c}로 그대로 돌려준다)
   KICK: 'kick', // { playerId } — 대기실에서 방장이 강퇴
+  TRANSFER_HOST: 'transferHost', // { playerId } — 대기실에서 방장이 다른 사람에게 방장을 넘김
   SET_LOCK: 'setLock', // { locked } — 방장이 방 잠금(신규 입장 불가)
   CREATE_PRACTICE: 'createPractice', // { name, token? } — 체험 모드: 혼자 + 가만히 있는 봇, 대기실 없이 바로 시작
   PRACTICE_ROLE: 'practiceRole', // { roleId } — 체험 모드: 내 직업 바꾸기 (PLAYING)
@@ -434,6 +435,7 @@ export const SETTINGS_SCHEMA = Object.freeze({
   revealRoleOnEject: { type: 'bool', default: true, label: '추방 시 마피아 여부 공개', hint: '마피아였는지 + 남은 마피아 수' },
   showBodyRoom: { type: 'bool', default: true, label: '시체 발견 장소 표시', hint: '신고 회의 때 방 이름' },
   anonymousVotes: { type: 'bool', default: false, label: '익명 투표', hint: '결과에 득표 수만' },
+  roleDetail: { type: 'bool', default: false, label: '직업 세부 설정', hint: '끄면 마피아·시민 자리마다 그 팀 직업이 같은 확률로 나와요 · 켜면 직업마다 인원을 정해요' },
   roleGoose: { type: 'int', default: 0, min: 0, max: 3, step: 1, label: '캐나다 거위', unit: '명', hint: '죽으면 죽인 사람이 즉시 신고' },
   roleMechanic: { type: 'int', default: 0, min: 0, max: 3, step: 1, label: '기계공', unit: '명', hint: '벤트 사용' },
   roleVigilante: { type: 'int', default: 0, min: 0, max: 3, step: 1, label: '자경단', unit: '명', hint: '게임당 킬 1번' },
@@ -467,13 +469,16 @@ export const SETTINGS_SCHEMA = Object.freeze({
 export const SETTINGS_GROUPS = Object.freeze([
   { id: 'flow', label: '진행', keys: ['map', 'maxPlayers', 'missionsPerPlayer', 'missionWinPercent', 'missionBarMode', 'ghostSeesRoles'] },
   {
-    id: 'roles', label: '직업', keys: ['mafiaCount', 'roleGunner', 'rolePlague', 'roleSpy', 'roleDisciplinarian', 'roleBomber', 'roleGoose', 'roleMechanic', 'roleVigilante', 'roleUndertaker', 'rolePolitician', 'roleMedium', 'roleWhistle', 'rolePsycho', 'roleAop', 'loversPairs'],
-    // 탭 안 소제목. 팀 특수 직업을 채우고 남은 자리는 일반 마피아 / 일반 시민. 중립은 시민팀 자리에서 뽑는다
+    id: 'roles', label: '직업', keys: ['mafiaCount', 'rolePsycho', 'roleAop', 'loversPairs', 'roleDetail', 'roleGunner', 'rolePlague', 'roleSpy', 'roleDisciplinarian', 'roleBomber', 'roleGoose', 'roleMechanic', 'roleVigilante', 'roleUndertaker', 'rolePolitician', 'roleMedium', 'roleWhistle'],
+    // 탭 안 소제목. 기본 = 마피아 수·중립·연인만, 나머지 직업은 자리마다 같은 확률(randomRoleCounts).
+    // detail: true인 칸은 '직업 세부 설정'(roleDetail)을 켰을 때만 보인다 — 팀 특수 직업을 채우고 남은 자리는 일반 마피아 / 일반 시민
     sections: [
-      { label: '마피아팀', team: 'mafia', keys: ['mafiaCount', 'roleGunner', 'rolePlague', 'roleSpy', 'roleDisciplinarian', 'roleBomber'], note: ' ' },
-      { label: '시민팀', team: 'citizen', keys: ['roleGoose', 'roleMechanic', 'roleVigilante', 'roleUndertaker', 'rolePolitician', 'roleMedium', 'roleWhistle'], note: '나머지 자리는 일반 시민' },
+      { label: '기본', team: 'mafia', keys: ['mafiaCount'], note: ' ' },
       { label: '중립', team: 'neutral', keys: ['rolePsycho', 'roleAop'], note: '시민팀 자리에서 뽑아요' },
       { label: '특수', team: 'lovers', keys: ['loversPairs'], note: '직업과 따로 붙는 관계' },
+      { label: '세부', team: 'detail', keys: ['roleDetail'] },
+      { label: '마피아팀', team: 'mafia', detail: true, keys: ['roleGunner', 'rolePlague', 'roleSpy', 'roleDisciplinarian', 'roleBomber'], note: '나머지 자리는 일반 마피아' },
+      { label: '시민팀', team: 'citizen', detail: true, keys: ['roleGoose', 'roleMechanic', 'roleVigilante', 'roleUndertaker', 'rolePolitician', 'roleMedium', 'roleWhistle'], note: '나머지 자리는 일반 시민' },
     ],
   },
   { id: 'mafia', label: '마피아', keys: ['killCooldown', 'killInitialCooldown', 'killRange', 'mafiaWinMode', 'sabotageTime', 'sabotageCooldown', 'sabotageInitialCooldown'] },

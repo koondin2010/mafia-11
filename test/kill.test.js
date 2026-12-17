@@ -18,7 +18,7 @@ function playing({ n = 6, settings = {}, roles } = {}) {
   const clock = fakeClock(0);
   const game = new Game({
     players: Array.from({ length: n }, (_, i) => ({ id: `p${i}`, name: `p${i}`, color: 'sky' })),
-    settings: { ...DEFAULT_SETTINGS, ...settings }, clock, rand: seededRand(3), log: quietLog(),
+    settings: { ...DEFAULT_SETTINGS, roleDetail: true, ...settings }, clock, rand: seededRand(3), log: quietLog(),
   });
   const snaps = new Map();
   game.on('snapshot', ({ playerId, msg }) => snaps.set(playerId, msg));
@@ -223,6 +223,7 @@ test('로비: youDied는 피해자에게만, 직업이 담긴 갱신은 유령�
   const { lobby, clients, host, room } = setupRoom(Lobby, 6, { clock, rand: seededRand(5) });
   lobby.handle(host, { t: 'setSettings', settings: { ghostSeesRoles: true } });
   for (const c of clients.slice(1)) lobby.handle(c, { t: 'setReady', ready: true });
+  lobby.handle(host, { t: 'setSettings', settings: { roleDetail: true } });
   lobby.handle(host, { t: 'startGame' });
   clock.advance(START);
   const game = room.game;
@@ -254,6 +255,7 @@ test('로비: youDied는 피해자에게만, 직업이 담긴 갱신은 유령�
 test('승패: 킬로 마피아 ≥ 시민이 되면 GAME_OVER + 마피아 승 + 전원 공개 메시지', () => {
   const clock = fakeClock();
   const { lobby, clients, host, room } = setupRoom(Lobby, 4, { clock, rand: seededRand(9) });
+  lobby.handle(host, { t: 'setSettings', settings: { roleDetail: true } });
   lobby.handle(host, { t: 'startGame' });
   clock.advance(START);
   const game = room.game;
@@ -280,6 +282,7 @@ test('승패: 킬로 마피아 ≥ 시민이 되면 GAME_OVER + 마피아 승 + 
 test('승패: 마피아가 전원 퇴장하면 시민 승', () => {
   const clock = fakeClock();
   const { lobby, clients, host, room } = setupRoom(Lobby, 5, { clock, rand: seededRand(2) });
+  lobby.handle(host, { t: 'setSettings', settings: { roleDetail: true } });
   lobby.handle(host, { t: 'startGame' });
   clock.advance(START);
   const m = room.game.playerList().find((p) => p.roleId === 'mafia');

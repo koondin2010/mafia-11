@@ -13,7 +13,7 @@ function playing(roles, settings = {}) {
   const clock = fakeClock(0);
   const game = new Game({
     players: roles.map((_, i) => ({ id: `p${i}`, name: `p${i}`, color: 'sky' })),
-    settings: { ...DEFAULT_SETTINGS, emergencyInitialCooldown: 0, ...settings }, clock, rand: seededRand(5), log: quietLog(),
+    settings: { ...DEFAULT_SETTINGS, roleDetail: true, emergencyInitialCooldown: 0, ...settings }, clock, rand: seededRand(5), log: quietLog(),
   });
   game.start();
   const list = game.playerList();

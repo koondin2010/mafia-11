@@ -16,7 +16,7 @@ function playing({ n = 6, settings = {}, roles } = {}) {
   const clock = fakeClock(0);
   const game = new Game({
     players: Array.from({ length: n }, (_, i) => ({ id: `p${i}`, name: `p${i}`, color: 'sky' })),
-    settings: { ...DEFAULT_SETTINGS, ...settings }, clock, rand: seededRand(5), log: quietLog(),
+    settings: { ...DEFAULT_SETTINGS, roleDetail: true, ...settings }, clock, rand: seededRand(5), log: quietLog(),
   });
   const inbox = new Map();
   game.on('private', ({ playerId, msg }) => { if (!inbox.has(playerId)) inbox.set(playerId, []); inbox.get(playerId).push(msg); });
@@ -174,7 +174,7 @@ test('아옵 vs 마피아: 마피아가 아옵을 죽이면 나온 사람과 1:1
 
 test('배정: 휘슬블로어는 시민 자리, 아옵은 중립(시민 자리)', () => {
   const players = Array.from({ length: 7 }, (_, i) => ({ id: `p${i}` }));
-  const a = assignRoles(players, { ...DEFAULT_SETTINGS, mafiaCount: 1, roleWhistle: 1, roleAop: 1 }, { rand: seededRand(2) });
+  const a = assignRoles(players, { ...DEFAULT_SETTINGS, roleDetail: true, mafiaCount: 1, roleWhistle: 1, roleAop: 1 }, { rand: seededRand(2) });
   assert.deepEqual([...a.values()].sort(), ['aop', 'citizen', 'citizen', 'citizen', 'citizen', 'mafia', 'whistleblower']);
 });
 
@@ -185,7 +185,7 @@ test('연인: 설정하면 한 쌍(마피아끼리·중립 없음) · 서로만 
     const clock = fakeClock(0);
     const game = new Game({
       players: Array.from({ length: 8 }, (_, i) => ({ id: `p${i}`, name: `p${i}`, color: 'sky' })),
-      settings: { ...DEFAULT_SETTINGS, loversPairs: 1, mafiaCount: 2, rolePsycho: 1 }, clock, rand: seededRand(seed), log: quietLog(),
+      settings: { ...DEFAULT_SETTINGS, roleDetail: true, loversPairs: 1, mafiaCount: 2, rolePsycho: 1 }, clock, rand: seededRand(seed), log: quietLog(),
     });
     game.start();
     const lovers = game.playerList().filter((p) => p.loverId);

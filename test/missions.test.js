@@ -17,7 +17,7 @@ function playing({ n = 6, settings = {}, roles } = {}) {
   const clock = fakeClock(0);
   const game = new Game({
     players: Array.from({ length: n }, (_, i) => ({ id: `p${i}`, name: `p${i}`, color: 'sky' })),
-    settings: { ...DEFAULT_SETTINGS, ...settings }, clock, rand: seededRand(7), log: quietLog(),
+    settings: { ...DEFAULT_SETTINGS, roleDetail: true, ...settings }, clock, rand: seededRand(7), log: quietLog(),
   });
   const inbox = new Map(); // playerId → private 메시지들
   const snaps = new Map();
@@ -317,6 +317,7 @@ test('퇴장: 미완료 진짜 단계만 total에서 빠지고 완료분은 유�
   const { lobby, clients, host, room } = setupRoom(Lobby, 5, { clock, rand: seededRand(11) });
   lobby.handle(host, { t: 'setSettings', settings: { missionsPerPlayer: 2 } });
   for (const c of clients.slice(1)) lobby.handle(c, { t: 'setReady', ready: true });
+  lobby.handle(host, { t: 'setSettings', settings: { roleDetail: true } });
   lobby.handle(host, { t: 'startGame' });
   clock.advance(START);
   const game = room.game;
@@ -340,6 +341,7 @@ test('퇴장: 미완료 진짜 단계만 total에서 빠지고 완료분은 유�
 test('누출: 스냅샷·메시지에 타인의 미션/가짜 여부/secret 없음, busy는 진짜·가짜 동일', () => {
   const clock = fakeClock();
   const { lobby, clients, host, room } = setupRoom(Lobby, 6, { clock, rand: seededRand(4) });
+  lobby.handle(host, { t: 'setSettings', settings: { roleDetail: true } });
   lobby.handle(host, { t: 'startGame' });
   clock.advance(START);
   const game = room.game;

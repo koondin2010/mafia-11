@@ -27,7 +27,7 @@ test('반경 밖이면 직선이 트여 있어도 안 보인다', () => {
 });
 
 test('시야 반경은 직업의 visionSetting 속성으로 결정 (직업 ID 분기 없음)', () => {
-  const s = { ...DEFAULT_SETTINGS, visionCrew: 4, visionMafia: 11 };
+  const s = { ...DEFAULT_SETTINGS, roleDetail: true, visionCrew: 4, visionMafia: 11 };
   assert.equal(getRole('citizen').visionSetting, 'visionCrew');
   assert.equal(getRole('mafia').visionSetting, 'visionMafia');
   assert.equal(visionRadiusTiles(getRole('citizen'), s), 4);
@@ -35,7 +35,7 @@ test('시야 반경은 직업의 visionSetting 속성으로 결정 (직업 ID �
   assert.equal(visionRadiusTiles({ visionSetting: 'visionCrew' }, s), 4); // 새 직업도 속성만으로 동작
 });
 
-function playingGame(settings = DEFAULT_SETTINGS) {
+function playingGame(settings = { ...DEFAULT_SETTINGS, roleDetail: true }) {
   const clock = fakeClock(0);
   const game = new Game({
     players: ['a', 'b', 'c', 'd', 'e', 'f'].map((id) => ({ id, name: id, color: 'sky' })),
@@ -49,7 +49,7 @@ function playingGame(settings = DEFAULT_SETTINGS) {
 }
 
 test('스냅샷: 반경 밖/벽 뒤 플레이어는 빠지고, 시야 안은 포함', () => {
-  const { game, clock, snaps } = playingGame({ ...DEFAULT_SETTINGS, visionCrew: 8, visionMafia: 8 });
+  const { game, clock, snaps } = playingGame({ ...DEFAULT_SETTINGS, roleDetail: true, visionCrew: 8, visionMafia: 8 });
   const [a, b, c, d, e, f] = game.playerList();
   const put = (p, tx, ty) => { p.x = (tx + 0.5) * TS; p.y = (ty + 0.5) * TS; };
   put(a, 59, 29); // 허브 오른쪽 위
@@ -67,7 +67,7 @@ test('스냅샷: 반경 밖/벽 뒤 플레이어는 빠지고, 시야 안은 포
 });
 
 test('마피아 시야가 더 크면 같은 거리의 대상을 마피아만 본다', () => {
-  const { game, clock, snaps } = playingGame({ ...DEFAULT_SETTINGS, visionCrew: 3, visionMafia: 9 });
+  const { game, clock, snaps } = playingGame({ ...DEFAULT_SETTINGS, roleDetail: true, visionCrew: 3, visionMafia: 9 });
   const mafia = game.playList?.() ?? game.playerList().find((p) => p.roleId === 'mafia');
   const crew = game.playerList().find((p) => p.roleId === 'citizen');
   const target = game.playerList().find((p) => p !== mafia && p !== crew);

@@ -15,7 +15,7 @@ function playing({ n = 6, settings = {}, roles } = {}) {
   const clock = fakeClock(0);
   const game = new Game({
     players: Array.from({ length: n }, (_, i) => ({ id: `p${i}`, name: `p${i}`, color: 'sky' })),
-    settings: { ...DEFAULT_SETTINGS, ...settings }, clock, rand: seededRand(3), log: quietLog(),
+    settings: { ...DEFAULT_SETTINGS, roleDetail: true, ...settings }, clock, rand: seededRand(3), log: quietLog(),
   });
   const deaths = [];
   game.on('death', (d) => deaths.push(d));
@@ -35,11 +35,11 @@ const finishMeeting = (game, clock) => {
 
 test('배정: 총잡이·역병의사는 마피아팀 자리, 사이코패스는 시민팀 자리에서', () => {
   const players = Array.from({ length: 8 }, (_, i) => ({ id: `p${i}` }));
-  const a = assignRoles(players, { ...DEFAULT_SETTINGS, mafiaCount: 2, roleGunner: 1, rolePlague: 1, rolePsycho: 1 }, { rand: seededRand(1) });
+  const a = assignRoles(players, { ...DEFAULT_SETTINGS, roleDetail: true, mafiaCount: 2, roleGunner: 1, rolePlague: 1, rolePsycho: 1 }, { rand: seededRand(1) });
   const ids = [...a.values()].sort();
   assert.deepEqual(ids, ['citizen', 'citizen', 'citizen', 'citizen', 'citizen', 'gunner', 'plague', 'psycho']);
   // 마피아 자리가 모자라면 앞에서부터
-  const b = assignRoles(players, { ...DEFAULT_SETTINGS, mafiaCount: 1, roleGunner: 1, rolePlague: 1 }, { rand: seededRand(1) });
+  const b = assignRoles(players, { ...DEFAULT_SETTINGS, roleDetail: true, mafiaCount: 1, roleGunner: 1, rolePlague: 1 }, { rand: seededRand(1) });
   assert.deepEqual([...b.values()].filter((r) => getRole(r).team === 'mafia'), ['gunner']);
 });
 

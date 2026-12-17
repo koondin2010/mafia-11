@@ -162,16 +162,18 @@ async function main() {
   const idOf = (c) => c.last(S2C.ROOM_STATE)?.you;
   const playerCount = () => host.last(S2C.ROOM_STATE).players.length;
 
-  await check('권한', '방장이 아닌 사람의 방장 전용 동작(kick · setLock · setSettings · startGame)', '전부 NOT_HOST · 상태 그대로', async () => {
+  await check('권한', '방장이 아닌 사람의 방장 전용 동작(kick · transferHost · setLock · setSettings · startGame)', '전부 NOT_HOST · 상태 그대로', async () => {
     const i = p1.mark();
     p1.send(C2S.KICK, { playerId: idOf(host) });
+    p1.send(C2S.TRANSFER_HOST, { playerId: idOf(p1) });
     p1.send(C2S.SET_LOCK, { locked: true });
     p1.send(C2S.SET_SETTINGS, { settings: { killCooldown: 10 } });
     p1.send(C2S.START_GAME);
     await sleep(400);
     const n = p1.since(i).filter(isErr(ERR.NOT_HOST)).length;
     const st = host.last(S2C.ROOM_STATE);
-    return { ok: n === 4 && st.players.length === 5 && !st.locked, detail: `${n}/4 거부 · 인원 ${st.players.length}` };
+    const stillHost = st.players.find((x) => x.isHost)?.id === idOf(host);
+    return { ok: n === 5 && st.players.length === 5 && !st.locked && stillHost, detail: `${n}/5 거부 · 인원 ${st.players.length} · 방장 그대로 ${stillHost}` };
   });
   await check('권한', '없는 사람·자기 자신 강퇴(방장)', 'ACTION_DENIED', async () => {
     const i = host.mark();

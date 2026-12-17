@@ -136,17 +136,33 @@ function syncMusic() {
 /* ───── 서버 메시지 ───── */
 
 let loadedVersion = null;
+let staleVersion = false;
+const RELOAD_MSG_KEY = 'mafia11.reloadMsg';
+
+/**
+ * 배포로 서버가 바뀌었는데 이 페이지가 옛 코드면, 방에 없을 때(첫 화면)만 조용히 새로고침한다.
+ * 배포 = 서버 재시작이라 방이 사라져 모두 첫 화면으로 오는데, 그대로 두면 새 기능(예: 회의 직업 목록)이
+ * 새로고침한 사람에게만 보인다. 게임·대기실 중엔 절대 새로고침하지 않는다(띠 알림만).
+ */
+function reloadIfStale(msg) {
+  if (!staleVersion || state.room) return false;
+  try { if (msg) sessionStorage.setItem(RELOAD_MSG_KEY, msg); } catch { /* 저장 못 해도 새로고침은 한다 */ }
+  location.reload();
+  return true;
+}
+
 net.on(S2C.WELCOME, (m) => {
   state.dev = !!m.dev;
   state.clockOffset = m.serverNow - Date.now();
-  // 이 페이지를 연 뒤 서버가 새 버전으로 바뀌었으면 알림만(진행 중인 게임을 강제로 새로고침하지 않는다)
+  // 이 페이지를 연 뒤 서버가 새 버전으로 바뀌었으면: 방 안이면 알림 띠, 첫 화면이면 새로고침
   if (m.serverVersion) {
     if (!loadedVersion) loadedVersion = m.serverVersion;
-    else if (m.serverVersion !== loadedVersion) show($('version-bar'), true);
+    else if (m.serverVersion !== loadedVersion) { staleVersion = true; show($('version-bar'), true); }
   }
-  // 재접속: 저장된 세션이 있으면 다른 무엇보다 먼저 resume
+  // 재접속: 저장된 세션이 있으면 다른 무엇보다 먼저 resume (실패하면 backToTitle에서 새로고침)
   const sess = loadSession();
   if (sess) net.send(C2S.RESUME, { token: sess.token });
+  else reloadIfStale();
 });
 
 /** 방에 들어가면 서버가 재접속 토큰을 준다 */
@@ -188,9 +204,16 @@ function backToTitle(msg) {
   state.missions = [];
   meeting.close(true);
   hideConnBanner(); // 돌아올 방이 없어졌으면 "다시 연결 중" 띠도 끝 — 연결 자체는 살아 있다
+  if (reloadIfStale(msg ? '새 버전으로 업데이트되면서 방이 닫혔어요. 다시 모여 주세요.' : null)) return;
   route();
   if (msg) { title.showMessage(msg, 'RESUME'); toast(msg); }
 }
+
+// 새 버전으로 새로고침되기 전에 받았던 안내(예: "방이 사라졌어요")를 다시 보여 준다
+try {
+  const msg = sessionStorage.getItem(RELOAD_MSG_KEY);
+  if (msg) { sessionStorage.removeItem(RELOAD_MSG_KEY); setTimeout(() => { title.showMessage(msg, 'RESUME'); toast(msg); }, 0); }
+} catch { /* sessionStorage 없음 */ }
 
 net.on(S2C.RESUME_FAILED, (m) => backToTitle(m.msg));
 net.on(S2C.KICKED, (m) => backToTitle(m.msg ?? '방장이 강퇴했어요.'));
@@ -321,6 +344,7 @@ net.on(S2C.LEFT_ROOM, () => {
   state.chat = [];
   state.gameOver = null;
   state.missions = [];
+  if (reloadIfStale()) return;
   route();
 });
 

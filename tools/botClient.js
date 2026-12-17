@@ -127,7 +127,7 @@ function solvePuzzle(type, pz) {
 function randomRoleSettings() {
   const r = (n) => Math.floor(Math.random() * (n + 1));
   return {
-    mafiaCount: 1 + r(1), roleGunner: r(1), rolePlague: r(1), roleSpy: r(1), roleDisciplinarian: r(1), roleBomber: r(1),
+    roleDetail: r(1) === 1, mafiaCount: 1 + r(1), roleGunner: r(1), rolePlague: r(1), roleSpy: r(1), roleDisciplinarian: r(1), roleBomber: r(1),
     roleGoose: r(1), roleMechanic: r(1), roleVigilante: r(1), roleUndertaker: r(1), rolePolitician: r(1), roleMedium: r(1), rolePsycho: r(1),
     roleWhistle: r(1), roleAop: r(1), loversPairs: r(1),
   };
@@ -271,7 +271,7 @@ function startBot(i, { host = false, onRoom } = {}) {
             const rs = randomRoleSettings();
             console.log(`직업 구성: ${JSON.stringify(rs)}`);
             send(C2S.SET_SETTINGS, { settings: rs });
-          } else if (flag('roles')) send(C2S.SET_SETTINGS, { settings: { mafiaCount: 2, roleGunner: 0, rolePlague: 1, roleBomber: 1, rolePsycho: 1 } });
+          } else if (flag('roles')) send(C2S.SET_SETTINGS, { settings: { roleDetail: true, mafiaCount: 2, roleGunner: 0, rolePlague: 1, roleBomber: 1, rolePsycho: 1 } });
         }
         const me = m.players.find((p) => p.id === m.you);
         // 준비: 방 상태가 몰려 와도 1초에 한 번만 (레이트리밋)

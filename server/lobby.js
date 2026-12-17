@@ -157,6 +157,7 @@ export class Lobby {
       [C2S.RESUME]: this.resume,
       [C2S.PING]: this.ping,
       [C2S.KICK]: this.kick,
+      [C2S.TRANSFER_HOST]: this.transferHost,
       [C2S.SET_LOCK]: this.setLock,
       [C2S.CREATE_PRACTICE]: this.createPractice,
       [C2S.PRACTICE_ROLE]: this.practiceRole,
@@ -697,6 +698,22 @@ export class Lobby {
     target.client.send({ t: S2C.KICKED, msg: '방장이 강퇴했어요.' });
     this.removeFromRoom(room, target.id, { reason: 'kicked' });
     this.log.info?.('[lobby] 강퇴', { room: room.code });
+    return true;
+  }
+
+  /** 방장 넘기기: 대기실에서만, 방에 있고 연결된 사람(봇 제외)에게. 넘긴 사람은 일반 참가자(준비 안 함)가 된다. */
+  transferHost(client, msg) {
+    const room = this.requireRoom(client, { host: true, phase: PHASE.LOBBY });
+    if (!room) return false;
+    const target = room.players.get(msg.playerId);
+    if (!target || target.id === client.id || target.bot || target.offline) return this.error(client, ERR.ACTION_DENIED);
+    const from = room.players.get(client.id);
+    room.hostId = target.id;
+    target.ready = false;
+    if (from) from.ready = false;
+    this.systemChat(room, `${from?.name ?? '방장'}님이 ${target.name}님에게 방장을 넘겼습니다.`);
+    this.sendRoomState(room);
+    this.log.info?.('[lobby] 방장 넘김', { room: room.code });
     return true;
   }
 

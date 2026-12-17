@@ -74,7 +74,7 @@ test('마피아 수: 자동 표 + 항상 절반 미만', () => {
 
 test('인원별 구성: 모두에게 직업, 마피아 N + 나머지 시민', () => {
   for (let n = 4; n <= 15; n++) {
-    const map = assignRoles(players(n), DEFAULT_SETTINGS);
+    const map = assignRoles(players(n), { ...DEFAULT_SETTINGS, roleDetail: true });
     assert.equal(map.size, n);
     const m = resolveMafiaCount(n, 0);
     assert.equal(count(map, 'mafia'), m);
@@ -83,14 +83,14 @@ test('인원별 구성: 모두에게 직업, 마피아 N + 나머지 시민', ()
 });
 
 test('수동 마피아 수 반영', () => {
-  const map = assignRoles(players(10), { ...DEFAULT_SETTINGS, mafiaCount: 4 });
+  const map = assignRoles(players(10), { ...DEFAULT_SETTINGS, roleDetail: true, mafiaCount: 4 });
   assert.equal(count(map, 'mafia'), 4);
 });
 
 test('랜덤성: 여러 번 돌리면 모든 자리가 한 번 이상 마피아가 된다', () => {
   const seen = new Set();
   for (let i = 0; i < 300; i++) {
-    for (const [pid, r] of assignRoles(players(6), DEFAULT_SETTINGS)) if (r === 'mafia') seen.add(pid);
+    for (const [pid, r] of assignRoles(players(6), { ...DEFAULT_SETTINGS, roleDetail: true })) if (r === 'mafia') seen.add(pid);
   }
   assert.equal(seen.size, 6);
 });
@@ -103,7 +103,7 @@ test('구성표(데이터)만 바꿔서 특수 직업을 끼워 넣을 수 있�
   assert.deepEqual(buildRoleList({ playerCount: 5, slots: { mafia: 1, citizen: 4 } }, table).filter((r) => r === 'police'), []);
   assert.deepEqual(buildRoleList({ playerCount: 6, slots: { mafia: 1, citizen: 5 } }, table).filter((r) => r === 'police'), ['police']);
   // 등록되지 않은 직업이 구성표에 있으면 배정 단계에서 막힌다
-  assert.throws(() => assignRoles(players(6), DEFAULT_SETTINGS, { table }), /등록되지 않은/);
+  assert.throws(() => assignRoles(players(6), { ...DEFAULT_SETTINGS, roleDetail: true }, { table }), /등록되지 않은/);
 });
 
 /* ───── 정보 노출 ───── */
@@ -135,6 +135,7 @@ function findRoleObjects(node, out = [], parent = null) {
 test('누수 없음: 실제 로비 흐름에서 시민은 자기 직업만, 마피아는 동료까지만 받는다', () => {
   const { lobby, clients, host, clock } = setupRoom(Lobby, 8, { rand: seededRand(7) });
   clients.forEach((c) => c.clear());
+  lobby.handle(host, { t: 'setSettings', settings: { roleDetail: true } });
   lobby.handle(host, { t: 'startGame' });
   clock.advance(12_000); // ROLE_REVEAL → PLAYING
   const game = lobby.roomOf(host).game;
@@ -174,4 +175,34 @@ test('누수 없음: 실제 로비 흐름에서 시민은 자기 직업만, 마�
     assert.equal(rs.phase, 'GAME_OVER');
     assert.ok(rs.players.every((p) => p.role), '게임 종료 후 전원 공개');
   }
+});
+
+test('기본 모드(세부 설정 끔): 팀 자리마다 그 팀 직업이 같은 확률 · 특수 직업은 한 번만 · 중립은 설정 수대로', async () => {
+  const { randomRoleCounts, assignRoles: assign } = await import('../server/roles/index.js');
+  const settings = { ...DEFAULT_SETTINGS, roleDetail: false, rolePsycho: 1, roleAop: 0, roleGunner: 3, roleGoose: 3 };
+  const seen = new Map();
+  const rand = seededRand(9);
+  for (let i = 0; i < 3000; i++) {
+    const counts = randomRoleCounts(settings, { mafia: 2, citizen: 8 }, rand);
+    const ids = Object.values(counts).flat();
+    // 특수 직업은 판마다 한 명씩만(세부 인원 설정 3은 무시)
+    for (const { roleId, count } of ids) {
+      if (roleId !== 'psycho') assert.equal(count, 1);
+      seen.set(roleId, (seen.get(roleId) ?? 0) + 1);
+    }
+    assert.equal(ids.filter((x) => x.roleId === 'psycho').length, 1, '중립은 설정 수대로');
+    assert.equal(ids.filter((x) => x.roleId === 'aop').length, 0);
+    assert.equal(new Set(ids.map((x) => x.roleId)).size, ids.length, '같은 특수 직업 중복 없음');
+    const mafiaN = (counts.mafia ?? []).reduce((a, x) => a + x.count, 0);
+    assert.ok(mafiaN <= 2);
+  }
+  // 마피아팀 특수 직업끼리는 비슷하게 나온다(같은 확률)
+  const mafiaSpecials = ['gunner', 'plague', 'spy', 'disciplinarian', 'bomber'].map((id) => seen.get(id) ?? 0);
+  assert.ok(Math.min(...mafiaSpecials) > 0);
+  assert.ok(Math.max(...mafiaSpecials) / Math.min(...mafiaSpecials) < 1.4, `편차 ${mafiaSpecials}`);
+  // 실제 배정: 인원·진영 수는 그대로
+  const map = assign(players(10), settings, { rand });
+  assert.equal(map.size, 10);
+  const mafiaTeam = [...map.values()].filter((r) => getRole(r).team === 'mafia').length;
+  assert.equal(mafiaTeam, 2);
 });

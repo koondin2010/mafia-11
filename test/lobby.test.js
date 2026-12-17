@@ -292,3 +292,29 @@ test('디버그: 긴급 버튼은 쿨타임 안내, 시체 신고는 즉시 회�
   assert.equal(lobby.emergencyRemaining(room), room.settings.emergencyCooldown * 1000);
   clock.advance(1);
 });
+
+test('방장 넘기기: 대기실에서 방장만, 받은 사람이 방장 · 넘긴 사람은 일반 참가자', () => {
+  const lobby = newLobby();
+  const host = join(lobby, '방장');
+  const code = host.last('roomState').code;
+  const b = join(lobby, '둘째', code);
+  const c = join(lobby, '셋째', code);
+  // 방장이 아닌 사람은 못 넘긴다
+  lobby.handle(b, { t: 'transferHost', playerId: c.id });
+  assert.equal(b.last('error')?.code, 'NOT_HOST');
+  // 자기 자신·없는 사람은 거부
+  lobby.handle(host, { t: 'transferHost', playerId: host.id });
+  assert.equal(host.last('error')?.code, 'ACTION_DENIED');
+  lobby.handle(host, { t: 'transferHost', playerId: 'nobody' });
+  assert.equal(host.last('error')?.code, 'ACTION_DENIED');
+  lobby.handle(host, { t: 'transferHost', playerId: b.id });
+  const rs = c.last('roomState');
+  assert.equal(rs.players.find((p) => p.isHost).id, b.id);
+  // 이제 둘째가 방장 권한(설정 변경)을 갖고, 옛 방장은 못 한다
+  host.clear();
+  lobby.handle(host, { t: 'setSettings', settings: { discussTime: 30 } });
+  assert.equal(host.last('error')?.code, 'NOT_HOST');
+  lobby.handle(b, { t: 'setSettings', settings: { discussTime: 30 } });
+  assert.equal(b.last('settings').settings.discussTime, 30);
+  assert.ok(c.all('chatMsg').some((m) => /방장을 넘겼습니다/.test(JSON.stringify(m))));
+});

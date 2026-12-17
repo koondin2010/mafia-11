@@ -17,7 +17,7 @@ function playing({ n = 6, settings = {}, roles, timeScale } = {}) {
   const clock = fakeClock(0);
   const game = new Game({
     players: Array.from({ length: n }, (_, i) => ({ id: `p${i}`, name: `p${i}`, color: 'sky' })),
-    settings: { ...DEFAULT_SETTINGS, ...settings }, clock, rand: seededRand(3), log: quietLog(), timeScale,
+    settings: { ...DEFAULT_SETTINGS, roleDetail: true, ...settings }, clock, rand: seededRand(3), log: quietLog(), timeScale,
   });
   const events = [];
   for (const ev of ['meetingStart', 'voteStatus', 'meetingResult', 'death']) game.on(ev, (d) => events.push({ ev, ...d }));
@@ -223,7 +223,7 @@ test('추방 직업 공개 / 비공개 · 익명 투표면 voteMap 없음', () =
 
 test('MAFIA_TIME_SCALE: 페이즈 타이머·쿨타임이 배속', () => {
   const clock = fakeClock(0);
-  const game = new Game({ players: Array.from({ length: 5 }, (_, i) => ({ id: `p${i}`, name: `p${i}`, color: 'sky' })), settings: { ...DEFAULT_SETTINGS }, clock, rand: seededRand(1), log: quietLog(), timeScale: 10 });
+  const game = new Game({ players: Array.from({ length: 5 }, (_, i) => ({ id: `p${i}`, name: `p${i}`, color: 'sky' })), settings: { ...DEFAULT_SETTINGS, roleDetail: true, roleDetail: true }, clock, rand: seededRand(1), log: quietLog(), timeScale: 10 });
   game.start();
   clock.advance(START / 10);
   assert.equal(game.phase, PHASE.PLAYING);
@@ -329,7 +329,7 @@ test('자경단: 한 번만 처단 가능 (팀 무관) · 남은 횟수 스냅�
 test('직업 인원 설정: 마피아 → 설정된 직업 → 나머지 일반 시민', async () => {
   const { assignRoles } = await import('../server/roles/index.js');
   const players = Array.from({ length: 8 }, (_, i) => ({ id: `p${i}` }));
-  const settings = { ...DEFAULT_SETTINGS, mafiaCount: 2, roleGoose: 1, roleMechanic: 2, roleVigilante: 1 };
+  const settings = { ...DEFAULT_SETTINGS, roleDetail: true, mafiaCount: 2, roleGoose: 1, roleMechanic: 2, roleVigilante: 1 };
   const ids = [...assignRoles(players, settings, { rand: seededRand(5) }).values()];
   const count = (id) => ids.filter((r) => r === id).length;
   assert.equal(count('mafia'), 2);

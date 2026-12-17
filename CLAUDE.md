@@ -20,7 +20,7 @@ node tools/botClient.js --create --count 7 --aggressive   # 브라우저 없이 
 node tools/botClient.js --create --count 7 --missions     # 시민 봇이 BFS로 스테이션까지 가서 미션을 풀어 시민 미션 승리까지 (마피아 봇은 가짜 미션 2개)
 node tools/botClient.js --create --count 7 --aggressive --missions   # 킬 + 미션이 섞인 게임이 끝까지 가는지
 node tools/botClient.js --create --count 7 --aggressive --missions --meetings   # + 보이는 시체 신고 · 회의에서 토론 건너뛰기 요청(70%)·무작위 투표(가끔 건너뛰기)·채팅
-node tools/botClient.js --create --count 7 --aggressive --missions --meetings --roles   # + 역병의사·폭탄마·사이코패스 각 1명 (방장 봇이 설정)
+node tools/botClient.js --create --count 7 --aggressive --missions --meetings --roles   # + 역병의사·폭탄마·사이코패스 각 1명 (방장 봇이 직업 세부 설정을 켜고 설정)
 node tools/botClient.js --create --count 7 --missions --map desert   # 맵 고르기(ship·greenhouse·desert·canyon·temple) — 봇이 새 미니게임도 풀고 케이블카도 탄다
 npm run soak         # 서버를 띄우고 7봇(--aggressive --missions --meetings, 짝수 판은 --roles 추가) 게임 20판(4판씩 동시) — 전부 GAME_OVER에 도달해야 통과
 npm run soak -- --flaky --random-roles   # + 봇이 무작위로 끊겼다가 세션 토큰으로 resume · 판마다 직업 인원 무작위 (끝나면 /stats로 메모리·남은 방 출력)
@@ -168,7 +168,7 @@ mafia-11/
 ```
 
 ### 메시지 흐름
-- C→S: `resume{token}, ping{c}, kick{playerId}, setLock{locked}, createPractice{name}, practiceRole{roleId}, practiceReset{}, createRoom, joinRoom, leaveRoom, setSettings, setReady, setColor, chat, startGame, backToLobby, debug, input{seq,dx,dy}, useAbility{id,targetId?}, missionStart{missionId}, missionSubmit{answer}, missionCancel{}, report{}, emergency{}, vote{target}, skipDiscuss{on}, vent{action,ventId?}, bombPass{targetId}, sabotage{kind:<위기 id>|'doors'|'boulder', doorId?, trackId?}` (net.js가 `SABOTAGE.CRISES` 키·doors·boulder만 통과)
+- C→S: `resume{token}, ping{c}, kick{playerId}, transferHost{playerId}, setLock{locked}, createPractice{name}, practiceRole{roleId}, practiceReset{}, createRoom, joinRoom, leaveRoom, setSettings, setReady, setColor, chat, startGame, backToLobby, debug, input{seq,dx,dy}, useAbility{id,targetId?}, missionStart{missionId}, missionSubmit{answer}, missionCancel{}, report{}, emergency{}, vote{target}, skipDiscuss{on}, vent{action,ventId?}, bombPass{targetId}, sabotage{kind:<위기 id>|'doors'|'boulder', doorId?, trackId?}` (net.js가 `SABOTAGE.CRISES` 키·doors·boulder만 통과)
 - S→C (체험 모드: `roomState.practice`, `roleReveal.replay: 'role'|'reset'`): `welcome{dev,serverNow,serverVersion}, session{token,roomCode}, resumed{fullState}, resumeFailed{reason:expired|roomGone|kicked,msg}, replaced, kicked, roomClosed, pong{c,serverNow}, roomState, settings, chatMsg, roleReveal, phaseChange, leftRoom, error{code,msg}, snap, abilityDenied{id,reason}(요청자만), youDied{}(본인만), gameOver{winner,reason,reasonText,players[{id,name,color,role,alive}]}, missionAssigned{list}·missionListUpdate{list}·missionPuzzle{missionId,stepIndex,type,puzzle}·missionResult{ok,reason?,closed?,stage?,missionId?,stepIndex?,missionDone?}`(전부 본인만), `meetingStart · voteStatus · discussSkip{ids,needed} · meetingResult · reportDenied · emergencyDenied · ventDenied · abilityResult · sabotageDenied{kind,reason,remainingMs?}`
 - HTTP(계정, 9단계·10.8): `/api/config` · `/api/auth/register|password|google|dev|logout` · `/api/me` · `/api/me/title` · `/api/me/password` · `/api/admin/reset-password`(ADMIN_TOKEN). S→C `accountResult`(로그인한 본인만, GAME_OVER).
 - HTTP: `GET /healthz`(`{ok,version}`) · `GET /stats`(STATS_TOKEN이 맞을 때만, 아니면 404) · `GET /diag` · `GET /api/roles`(공개 직업 정보) · `GET /api/map/:id` → 직렬화된 맵(타일·방 룩업 문자열, 방, 오브젝트, `stations`). 스폰 좌표는 보내지 않는다. `GET /api/rooms` → 열린 방 목록.
@@ -254,7 +254,7 @@ PLAYING ──report / emergency──▶ MEETING_DISCUSS ──discussTime(0이
 - **감염 흐름** (`systems/infection.js`): ① 시체에 `body.infection = {team, by}` — 표식은 감염시킨 팀 스냅샷에만(`bodies[].infected`) ② **다른 팀**이 그 시체를 신고하면 신고자 감염(stage `incubating`, `meeting.js beginMeeting` → `spreadOnReport`) ③ 그 회의가 끝나 PLAYING으로 돌아올 때 `advanceInfections` → `sick` — 모두에게 초록 연출(`others[].infected`, `self.infected`) ④ 다음 `callMeeting`(신고·긴급 무관) 때 `plagueDeaths`가 시체 없이 사망(cause `'plague'`, `onDeath` 훅) → 게임이 끝나면 회의 대신 GAME_OVER, 아니면 `meetingStart.plagueDeaths[{id,name}]`로 회의 채팅에 시스템 줄. 사망 시 감염 상태는 지워진다.
 - **사이코패스**(`psycho`, 중립): `team: 'neutral'`, `countsAs: 'citizen'`(마피아 승리 계산·자리는 시민), 능력 없음, 가짜 미션. 투표로 추방되면 `onDeath{cause:'eject'}`에서 `game.declareWin({winner:'neutral', reason:'psychoEjected', winnerIds, winnerName})` → 결과 화면 뒤 GAME_OVER(`evaluateWin`이 `declaredWin`을 먼저 본다). 시민이 마피아를 다 잡아 이기면 사이코패스는 패배. `gameOver`에 `winnerIds`·`winnerName`이 있으면 클라는 그 사람만 승리로 처리. 직업 공개 화면·회의 추방 문구는 `--neutral`(노랑).
 - **능력 속성 추가** (`validateRoleDef`가 검증): `rangeBonus`(0~10타일) · `cooldownScale`(0 초과 10 이하) · `teleport`(기본 `KILL.TELEPORT`) · `fx: 'shot'` · `slot`(같은 slot = HUD 버튼 하나) · target `'nearbyBody'`(range 필수). 사거리·쿨타임은 서버·클라·봇 모두 `abilityRangeTiles`/`abilityCooldownMs`(shared/constants.js)로 계산한다.
-- **인원 설정**: 직업 탭 마피아팀(`mafiaCount`, `roleGunner`, `rolePlague` 0~3) / 시민팀 / 중립(`rolePsycho` 0~1, 시민 자리에서 뽑음). `roleCountsFromSettings`는 `countsAs` 기준으로 자리를 나눈다 — 특수 마피아가 마피아 자리를 먼저 채우고 남으면 일반 마피아.
+- **인원 설정**(10.22에서 바뀜 — 아래 "10.22"): 직업 탭 마피아팀(`mafiaCount`, `roleGunner`, `rolePlague` 0~3) / 시민팀 / 중립(`rolePsycho` 0~1, 시민 자리에서 뽑음). `roleCountsFromSettings`는 `countsAs` 기준으로 자리를 나눈다 — 특수 마피아가 마피아 자리를 먼저 채우고 남으면 일반 마피아.
 - **직업 아이콘**: 직업 정의의 `iconId`(icons.js `roleMafia`·`roleGunner`·`rolePlague`·`roleCitizen`·`roleGoose`·`roleMechanic`·`roleVigilante`·`rolePsycho`). 인게임 왼쪽 아래 `#hud-role` 버튼은 이름 대신 아이콘(팀 색). 처음엔 "!"가 깜빡이고, 누르면 "(직업 이름) : (설명)" 팝업 + "!" 사라짐, 바깥을 누르면 닫힘(`hud.js setRoleBadge`). 결과 화면 표에도 아이콘.
 - **토큰·소리 추가**: `--neutral(-soft)`, `--shot`, `--infect`, 맵 꾸밈 `--map-lamp/-screen/-deco-dark/-deco-light/-hazard/-cross`. 효과음 `gunshot`(거리별 `sfx(name,{volume})`), `infect`, `plague`, `rolePop`.
 
@@ -268,7 +268,7 @@ PLAYING ──report / emergency──▶ MEETING_DISCUSS ──discussTime(0이
 - **제한값** (env로 변경): `MAX_ROOMS` 40 · ws `maxPayload` 4KB · Origin 검사(`ALLOWED_ORIGINS`, 비우면 같은 호스트만, Origin 없는 비브라우저는 허용) · IP당 연결 `MAX_CONN_PER_IP` 80(학교는 반 전체가 IP 하나라 넉넉하게) · 방 코드 오입력 IP당 분당 20번 · `perMessageDeflate` 끔. 방 코드 문자에서 O·0·I·1 제외(`ROOM_CODE_CHARS`). 30분 동안 아무 일 없는 LOBBY 방은 삭제(`housekeep`, 1분마다).
 - **로그·지표**: `server/log.js` JSON 한 줄(채팅 내용 기록 금지). 틱 시간 측정 → 25ms 넘으면 10초에 한 번 경고. `/stats`는 STATS_TOKEN이 설정되고 맞을 때만(헤더 `x-stats-token` 또는 `?token=`, `?reset=1`로 지표 초기화).
 - **HTTP**: `X-Content-Type-Options`·`Referrer-Policy`·`X-Frame-Options` + CSP(`script-src 'self'` — **인라인 스크립트·인라인 이벤트 핸들러 금지**, 스타일·폰트는 Pretendard CDN `cdn.jsdelivr.net` 허용, `connect-src`는 같은 호스트 ws/wss). index.html·JS·CSS는 `no-cache`(+ETag, 배포 즉시 반영), `?v=` 붙은 파일은 1년 immutable, 아이콘 하루. `compression`(gzip).
-- **방장 도구**: 강퇴(`kick`, 대기실, 확인창, 그 기기는 그 방 재입장 불가) · 잠금(`setLock`, 새 입장 차단, 방 목록에 "잠김") · 초대 링크 복사(`/?room=ABCD` → 첫 화면이 코드를 채우고 닉네임만 넣으면 입장). 게임 중인 방에 들어오면 "게임이 진행 중이에요. 끝나면 들어올 수 있어요."
+- **방장 도구**: 강퇴(`kick`, 대기실, 확인창, 그 기기는 그 방 재입장 불가) · 방장 넘기기(`transferHost`, 10.22 — 대기실, 확인창, 연결된 사람(봇 제외)에게만, 넘긴 사람은 준비 해제된 일반 참가자) · 잠금(`setLock`, 새 입장 차단, 방 목록에 "잠김") · 초대 링크 복사(`/?room=ABCD` → 첫 화면이 코드를 채우고 닉네임만 넣으면 입장). 게임 중인 방에 들어오면 "게임이 진행 중이에요. 끝나면 들어올 수 있어요."
 - **버전 알림**: `welcome.serverVersion`(package 버전 + 커밋 해시 또는 부팅 시각)이 처음 받은 값과 다르면 "새 버전이 있어요 · 새로고침" 띠(강제 새로고침 없음). PWA manifest는 유지, 서비스 워커는 쓰지 않는다.
 - **소리·연출** (`docs/AUDIO_AUDIT.md`): 소리·연출은 **그 클라가 이미 받을 자격이 있는 정보로만** 낸다(예외: 총소리 거리 — 의도됨). `client/js/audio.js`가 잠금 해제·마스터/효과음 음량(설정 메뉴 슬라이더, prefs)·음소거·탭 숨김 일시정지·같은 소리 60ms 간격·동시 8개 상한을 맡는다. `prefers-reduced-motion`이면 화면 흔들림·큰 섬광·추방 회전 등 큰 움직임을 끄고, 초당 3회 넘게 깜빡이는 연출은 없다. 저사양 모드는 파티클·흔들림 끔 + 게임 캔버스 0.6배 해상도(`prefs.LOW_SPEC_SCALE`).
 - **운영 모드**(`NODE_ENV=production`): debug 메시지 거부(`DEBUG_DISABLED`), 디버그 패널 숨김, 시간 배속 무시. 클라에 `console.log` 없음.
@@ -289,7 +289,7 @@ PLAYING ──report / emergency──▶ MEETING_DISCUSS ──discussTime(0이
 - **새 직업**
   - 장의사(`undertaker`, 시민): 조사(Q, `nearbyBody`, 15초) → 본인에게만 `abilityResult{ability:'autopsy', name, roleName, team, infected}` → 화면 가운데 표시. 패시브 `seesInfection: true`(감염 시체 표식이 보임).
   - 정치인(`politician`, 시민): `ejectImmune: true`.
-  - 영매사(`medium`, 시민): 교령(Q, target `none`, 초기·재사용 15초 — 10.21 전엔 30) → `abilityResult{ability:'seance', ghosts}` → "현재 n명의 유령이 있습니다."
+  - 영매사(`medium`, 시민): 교령(Q, target `none`, 초기·재사용 10초 — 10.21에서 30 → 15, 10.22에서 10) → `abilityResult{ability:'seance', ghosts}` → "현재 n명의 유령이 있습니다."
   - 스파이(`spy`, 마피아): `extraMissions: 2`(가짜 미션 +2). 킬은 `locked`·`gold`(골드건, `cooldownScale 0.5`) — 훅 `onFakeMissionComplete{allDone}`에서 `game.unlockAbility(player,'kill',5000)` → 스냅샷 `self.unlocked[]` → 버튼이 나타남 + 가운데 알림.
   - 군기반장(`disciplinarian`, 마피아): 기본 킬 + 군기(F, `nearbyPlayer`, 25초, 다른 팀·표식 없는 사람). `setMark(kind:'discipline', mutes:true)` — 한 사람에게만(새로 걸면 옮겨 감). 표식은 건 사람·유령에게만(스냅샷 `others[].mark`, 회의 카드 `players[].mark`), 걸린 사람은 그 회의 채팅 불가(`ERR.CHAT_MUTED`, 입력창 비활성), 회의가 끝나면 사라짐.
 - **새 직업·능력 속성**: 직업 `ejectImmune` · `canSabotage` · `seesInfection` · `extraMissions(0~10)`, 능력 `locked`(해금 전 사용 불가, 버튼 숨김) · `gold`(황금 버튼) · target `'none'`, `targetHint` `unmarked`·`unexaminedBody`·`uninfectedBody`. 훅 `onFakeMissionComplete`. 시스템 코드는 이 속성만 본다.
@@ -357,7 +357,7 @@ PLAYING ──report / emergency──▶ MEETING_DISCUSS ──discussTime(0이
 - **긴급 버튼 잠금**: 위기(정전·산소)가 진행 중이면 긴급 버튼 불가(`crisisBlocksEmergency` = 위기 있음, 문 닫기는 해당 없음, 시체 신고는 가능). 클라는 HUD 칩 "긴급 회의 잠김"(`.is-locked`, `--alarm`) — "가능"을 띄우지 않음, 버튼 앞 안내 "긴급 회의 · 사보타주 중", 버튼 위에 유리 상자(`sabotageUi.drawEmergencyGlass`, 매 프레임, 3/4 시점 윗면·정면·뒷모서리·반사광).
 - **산소 경보음**: 제한 시간 위기 중 2초마다 `crisisSiren`("빰 빰" — 220Hz 톱니 + 110Hz 사각·사인, 0.27초 두 번, 끝이 살짝 처짐). 첫 경보는 시작 알림 0.7초 뒤. `sabotageUi.updateCrisisHud`가 낸다.
 - **속도·시야**: `BASE_SPEED_TILES` 4.2 → 3.7. `visionCrew`/`visionMafia`는 `float`(0.5 단위) 5.5/6.5.
-- **패치 내역 창**: 새 소식은 열 때 설정 창 내용으로 높이를 재서 고정(`openSheet(..., {heightOf})`, `offsetHeight`라 강제 회전과 무관) → 안쪽 목록만 스크롤. 줄 높이 38px. 작은 패치는 묶어서 한 버전으로, **표시 버전은 빈 번호 없이 이어서** 붙인다(문서의 단계 번호와 다름): 10.2 = 10.2~10.3 · 10.3 = 10.4~10.5 · 10.4 = 10.6~10.7 · 10.5 = 10.8 · 10.6 = 10.9 · 10.7 = 10.10. 10.8 = 10.11 · 10.9 = 10.12 · 10.10 = 온실 로고 TIMES · 10.11 = 10.13 · 10.12 = 에어록 안내 · 10.13 = 10.15 · 10.14 = 10.16 · 10.15 = 10.17 · 10.16 = 10.18 · 10.17 = 10.19 · 10.18 = 10.20 · 10.19 = 10.21 · 10.20 = 폭탄 그림·배포 대기. 다음 배포는 표시 10.21부터.
+- **패치 내역 창**: 새 소식은 열 때 설정 창 내용으로 높이를 재서 고정(`openSheet(..., {heightOf})`, `offsetHeight`라 강제 회전과 무관) → 안쪽 목록만 스크롤. 줄 높이 38px. 작은 패치는 묶어서 한 버전으로, **표시 버전은 빈 번호 없이 이어서** 붙인다(문서의 단계 번호와 다름): 10.2 = 10.2~10.3 · 10.3 = 10.4~10.5 · 10.4 = 10.6~10.7 · 10.5 = 10.8 · 10.6 = 10.9 · 10.7 = 10.10. 10.8 = 10.11 · 10.9 = 10.12 · 10.10 = 온실 로고 TIMES · 10.11 = 10.13 · 10.12 = 에어록 안내 · 10.13 = 10.15 · 10.14 = 10.16 · 10.15 = 10.17 · 10.16 = 10.18 · 10.17 = 10.19 · 10.18 = 10.20 · 10.19 = 10.21 · 10.20 = 폭탄 그림·배포 대기 · 10.21 = 10.22. 다음 배포는 표시 10.22부터.
 
 ### 10.11 — 새 맵: 외계 온실 · 사막 기지 (표시 버전 10.8)
 - **맵 고르기**: 방 설정 `map`(enum `ship`|`greenhouse`|`desert`, 대기실 설정 "진행" 탭 첫 줄). 체험 모드는 첫 화면 "혼자 체험하기" 옆 맵 칩(`createPractice{map}`, localStorage `mafia11.practiceMap`). 맵마다 장소·미션·위기(사보타주)·`minOutdoor`가 `shared/theme*.js`·`SABOTAGE.CRISES[*].mapId`로 갈린다. 장소·미션 id는 맵 사이에서도 겹치지 않는다(`gh_`·`ds_`).
@@ -439,6 +439,15 @@ PLAYING ──report / emergency──▶ MEETING_DISCUSS ──discussTime(0이
 - **사원 방 4곳**: 두루마리 서고(`tp_library`)·성수 연못(`tp_pool`, 이끼)·통신 천막(`tp_signal`, 첨단)·신탁의 방(`tp_oracle`) + 통로 9개로 기존 방들과 고리처럼 이음. 새 연계 미션 `tp_prophecy`(서고 → 신탁)·`tp_holy_water`(연못 → 연구실), 단일 5개.
 - **협곡 아랫길**: 곧은 한 줄을 꺾이고 높낮이가 다른 둑길로(위 10.16).
 
+### 10.22 — 직업 설정 간소화 · 방장 넘기기 · 자동 새 버전 · 영매사 10초 (표시 10.21)
+- **직업 설정 두 단계**(사용자 의도: 맵·방마다 직업을 하나하나 정하지 않게): 직업 탭 = 기본(`mafiaCount`) · 중립(`rolePsycho`·`roleAop`) · 특수(`loversPairs`) · 세부(`roleDetail`, bool, 기본 **끔**). 끔이면 `assignRoles`가 `randomRoleCounts(settings, slots, rand)`를 쓴다: 중립(team neutral + countSetting)은 설정 수대로 `countsAs` 자리에 먼저 넣고, 마피아·시민 자리마다 "그 팀 특수 직업(team === countsAs === 진영, countSetting 있음) + 일반 직업(null = 구성표 filler)" 중 하나를 같은 확률로 뽑는다. 특수 직업은 뽑히면 후보에서 빠져 한 판에 한 번, 일반 직업은 계속 후보. 켜면 예전처럼 `roleCountsFromSettings`(직업마다 인원). 설정 판은 `SETTINGS_GROUPS` 섹션의 `detail: true`(마피아팀·시민팀 직업)를 세부가 켜졌을 때만 보여 주고, 기본 줄에 "지금 N명 기준 · 마피아 M명 · 시민 K명 (직업은 무작위)". 직업 ID 분기 없음(속성만).
+- 테스트는 정확한 구성이 필요한 곳에서 `roleDetail: true`(로비 흐름은 시작 전 setSettings). 봇 `--roles`는 세부 켬, `--random-roles`는 세부 켬/끔도 무작위.
+- **방장 넘기기**: `transferHost{playerId}`(net.js 스키마, `lobby.transferHost`) — LOBBY · 방장만(NOT_HOST) · 대상이 방에 있고 자기 자신·봇·연결 끊김이 아님(ACTION_DENIED). 시스템 채팅 "A님이 B님에게 방장을 넘겼습니다." 클라는 승무원 카드 오른쪽 위 왕관 버튼(`.host-btn`, 강퇴 버튼 옆 `.player-actions`) + 확인창. 테스트 `lobby.test.js`, cheat-test 권한 항목에 포함.
+- **자동 새 버전**(`main.js reloadIfStale`): `welcome.serverVersion`이 처음 값과 다르면 `staleVersion`. 방에 없을 때(첫 화면 · resume 실패 · 방 나감)만 `location.reload()` — 배포 = 서버 재시작이라 방이 사라져 다들 첫 화면으로 오는데, 새로고침 없이 옛 코드가 남아 새 기능(회의 직업 목록 등)이 일부에게만 보였다. 안내 문구는 sessionStorage로 넘겨 새로고침 뒤 보여 준다("새 버전으로 업데이트되면서 방이 닫혔어요. 다시 모여 주세요."). 게임·대기실 중엔 절대 새로고침하지 않는다(띠만).
+- 회의 [직업 목록]: 신고·긴급 회의 모두, 방장(PC)·참가자(폰) 모두 보이고 열리는 것을 실제 여러 명 방에서 확인. 안 보였던 원인은 위 옛 코드 문제로 본다.
+- 영매사 교령 쿨타임 15 → 10초(시작도 10). 영매사 "버그"는 체험·여러 명 방(킬 후 교령 → 유령 수 정확, 재사용 정상)에서 재현되지 않음 — 증상을 받으면 다시 본다.
+- 대기실 폰(844×390): 맵 선택 줄(6개)이 설정 판을 화면 밖으로 밀던 문제 → `.room-side` 열 `minmax(0,1fr)` + 설정 `.seg` 줄바꿈. 낮은 화면 카드의 넘기기·강퇴 버튼은 세로로 쌓음.
+
 ### 10.17 — 맵 이름 로고 바로잡기 (표시 10.15)
 - 사용자 의도: "알가모토"는 온실(TIMES 자리), 사막은 MINDS 그대로. `mapTitles.js TEXT` = 온실 `ALGAMOTO` · 사막 `MINDS`(한국어 맵 이름 외계 온실·사막 기지는 그대로).
 - **ALGAMOTO(온실)**: 슬래브 세리프 글자를 **온실 유리**로 — 초록 철 틀(옆면 두께, 유리 면 바로 뒤엔 칠하지 않아 배경이 비침) + 반투명 유리 면(`--ttl-alg-glass*`) + 창살(가로 2줄·세로) + 반사 줄 · O 두 개 속 수정(`gem`) · 왼쪽 흙에서 솟은 수정 기둥 · 오른쪽 선인장(꽃) · A·M·O를 타고 오르는 덩굴 잎 · 흙 화단(이끼 윗줄)과 풀 · 유리 이슬 · 떠도는 포자. 흙에서 솟아오르며 유리가 차오르고(115ms 간격), 다 서면 덩굴·선인장이 자라고 5초마다 유리에 빛이 지나감. 시작 소리 글자마다 유리 '팅'.
@@ -502,7 +511,7 @@ PLAYING ──report / emergency──▶ MEETING_DISCUSS ──discussTime(0이
 5. `npm test`를 돌린다. 정의가 잘못되었으면 서버가 부팅 중에 에러를 낸다.
 6. 시야는 `visionSetting: 'visionCrew' | 'visionMafia'`(어느 방 설정 값을 쓸지)로 정한다. 시스템은 이 속성만 본다. (1단계의 `visionCitizen` 설정은 `visionCrew`로 이름이 바뀌었다.)
 7. **하지 말 것:** `game.js`, `lobby.js`, `winCheck.js`, `vision.js`, `meeting.js`, `vents.js`에 `if (roleId === '...')`를 추가하지 말 것. 시스템 코드는 직업의 속성(`team`, `countsAs`, `seesTeammates`, `hasMissions`, `canVent`, `voteWeight`, `countSetting`, `iconId`, `ejectImmune`, `canSabotage`, `seesInfection`, `extraMissions`, `soloKiller`, `whistleOnReport`, 능력의 `rangeBonus`·`cooldownScale`·`teleport`·`fx`·`slot`·`locked`·`gold`·`face`·`sound`·`unlimitedWhenAlone`·`resetWithKill`)과 훅만 참조한다. 중립 승리처럼 판정을 바꿔야 하면 훅에서 `game.declareWin`을 부른다.
-8. 방 설정으로 인원을 정하려면 `shared/constants.js`의 `SETTINGS_SCHEMA`에 int 키를 추가하고, `SETTINGS_GROUPS`의 `roles` 탭 시민팀/마피아팀 `sections`에 키를 넣은 뒤 직업 정의에 `countSetting: '<키>'`.
+8. 방 설정으로 인원을 정하려면 `shared/constants.js`의 `SETTINGS_SCHEMA`에 int 키를 추가하고, `SETTINGS_GROUPS`의 `roles` 탭 시민팀/마피아팀 `sections`(세부 설정 섹션, `detail: true`)에 키를 넣은 뒤 직업 정의에 `countSetting: '<키>'`. 그러면 기본 모드(세부 끔)에서도 그 팀 무작위 후보에 자동으로 들어간다. 중립 직업은 `중립` 섹션(세부와 무관하게 늘 보임).
 
 **정의 형태**
 ```js
@@ -604,6 +613,7 @@ citizen: { filler: 'citizen', special: [{ roleId: 'police', minPlayers: 6 }] },
 - [x] **10.19 — 고대 사원 마인즈**(표시 10.17): 5번째 맵(노랑 사원·이끼 구역·첨단 구역), 돌 굴리기 사보타주(길 따라 굴러옴·치이면 가루), 횃불 소등, 미니게임 6종, 로고 MINDS·장면·음악, 사막 로고 SOULS, 다른 맵 위기가 거부되던 net.js 버그 수정
 - [x] **10.20 — 협곡 아랫길**(표시 10.18): 메사 관제소까지 걸어서 가는 남쪽 바위 둑길(지진 중에도 회의 테이블에 갈 수 있게)
 - [x] **10.21 — 폭탄마·직업 조정·회의 직업 목록·사원 방 추가·협곡 아랫길 다시**(표시 10.19): 폭탄마(달기 → 5초 뒤 알림 → 7~10초 폭발, 넘기기, 회의 중 정지·최소 5초, 탄 시체 신고 불가), 영매사 15초·아옵 사거리 +1·역병의사 혼자 남으면 킬 계속, 회의 중 [직업 목록], 사원 방 4곳, 협곡 아랫길 굽은 둑길로
+- [x] **10.22 — 직업 설정 간소화·방장 넘기기·자동 새 버전**(표시 10.21): 기본은 마피아 수·중립·연인만 정하고 팀 직업은 같은 확률 무작위(세부 설정을 켜면 직업별 인원), 방장 넘기기, 배포 뒤 첫 화면이면 자동 새로고침, 영매사 10초, 폰 대기실 설정 판 넘침 수정
 - [x] **8.1 — 아옵 판정·능력 버튼**: 배 속 사람을 소화 전까지 산 사람으로 집계(마피아는 소화시키거나 아옵을 잡고 나온 사람까지), 능력 버튼 = KILL 글자 / 권총·금색 권총 + 작은 KILL / 아이콘, 횟수 xN, 스파이 킬 이름 골드건, 휘슬 화살 다시 그림·팝업 문구 줄임
 
 ### 문서

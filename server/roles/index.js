@@ -1,7 +1,7 @@
 // 직업 레지스트리.
 // 새 직업 추가 = 파일 1개 + 아래 ROLE_DEFS에 한 줄. 시스템 코드는 수정하지 않는다.
 import { randomInt } from 'node:crypto';
-import { TEAMS, PHASE, ABILITY_PHASES, SETTINGS_SCHEMA } from '../../shared/constants.js';
+import { TEAM, TEAMS, PHASE, ABILITY_PHASES, SETTINGS_SCHEMA } from '../../shared/constants.js';
 import { resolveMafiaCount } from '../settings.js';
 import { buildRoleList, DISTRIBUTION_TABLE } from './distribution.js';
 import mafia from './mafia.js';
@@ -224,13 +224,40 @@ export function assignRoles(players, settings, opts = {}) {
   const n = players.length;
   const mafiaCount = resolveMafiaCount(n, settings.mafiaCount);
   const roleIds = buildRoleList(
-    { playerCount: n, slots: { mafia: mafiaCount, citizen: n - mafiaCount }, counts: roleCountsFromSettings(settings) },
+    { playerCount: n, slots: { mafia: mafiaCount, citizen: n - mafiaCount }, counts: settings.roleDetail === false ? randomRoleCounts(settings, { mafia: mafiaCount, citizen: n - mafiaCount }, rand) : roleCountsFromSettings(settings) },
     opts.table ?? DISTRIBUTION_TABLE,
   );
   for (const id of roleIds) getRole(id); // 구성표에 미등록 직업이 있으면 여기서 에러
   shuffle(roleIds, rand);
   const order = shuffle(players.map((p) => p.id), rand);
   return new Map(order.map((pid, i) => [pid, roleIds[i]]));
+}
+
+/**
+ * 기본 모드(설정 roleDetail 꺼짐): 중립(team neutral)만 설정한 수대로 넣고,
+ * 마피아팀·시민팀은 자리마다 그 팀 직업(일반 직업 = 구성표 filler 포함) 중 하나를 같은 확률로 뽑는다.
+ * 특수 직업은 한 판에 한 번만(뽑히면 후보에서 빠짐), 일반 마피아·시민은 몇 번이든.
+ * 직업 ID로 분기하지 않는다: team·countsAs·countSetting 속성만 본다.
+ */
+export function randomRoleCounts(settings, slots, rand) {
+  const out = {};
+  const used = {};
+  for (const r of registry.values()) {
+    if (!r.countSetting || r.team !== TEAM.NEUTRAL) continue;
+    const count = settings?.[r.countSetting] ?? 0;
+    if (count > 0) { (out[r.countsAs] ??= []).push({ roleId: r.id, count }); used[r.countsAs] = (used[r.countsAs] ?? 0) + count; }
+  }
+  for (const [camp, total] of Object.entries(slots)) {
+    const pool = [...registry.values()].filter((r) => r.countSetting && r.team === camp && r.countsAs === camp).map((r) => r.id);
+    pool.push(null); // null = 일반 직업(filler) — 뽑혀도 후보에 남는다
+    for (let i = (used[camp] ?? 0); i < total; i++) {
+      const k = rand(pool.length);
+      if (pool[k] === null) continue;
+      (out[camp] ??= []).push({ roleId: pool[k], count: 1 });
+      pool.splice(k, 1);
+    }
+  }
+  return out;
 }
 
 /**

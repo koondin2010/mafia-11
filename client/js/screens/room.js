@@ -104,16 +104,17 @@ function buildSettings(ctx) {
     const sections = group.sections ?? [{ keys: group.keys }];
     for (const sec of sections) {
       if (sec.label) {
-        const head = el('div', { class: `setting-section is-${sec.team ?? 'none'}`, 'data-group': group.id },
+        const noteKind = sec.keys.includes('mafiaCount') ? 'base' : sec.detail ? sec.team : 'static';
+        const head = el('div', { class: `setting-section is-${sec.team ?? 'none'}`, 'data-group': group.id, 'data-detail': sec.detail ? '1' : '' },
           el('span', {}, sec.label),
-          sec.note ? el('small', { class: 'setting-section-note', 'data-team': sec.team }, sec.note) : null);
+          sec.note ? el('small', { class: 'setting-section-note', 'data-team': noteKind }, sec.note) : null);
         form.append(head);
         sectionHeads.push(head);
       }
       for (const key of sec.keys) {
         const s = SETTINGS_SCHEMA[key];
         const control = buildControl(ctx, key, s);
-        const row = el('div', { class: 'setting-row', 'data-group': group.id },
+        const row = el('div', { class: 'setting-row', 'data-group': group.id, 'data-detail': sec.detail ? '1' : '' },
           el('div', { class: 'setting-label' }, s.label, s.hint ? el('small', {}, s.hint) : null),
           control.node);
         form.append(row);
@@ -132,30 +133,41 @@ function roleSummary(state) {
   const mafia = resolveMafiaCount(Math.max(n, 3), st.mafiaCount ?? 0);
   const citizenSlots = Math.max(0, Math.max(n, 3) - mafia);
   // 특수 직업 인원은 설정 탭의 소제목(sections)에서 읽는다 — 마피아팀은 mafiaCount 제외, 시민팀 자리는 시민 + 중립
+  // 세부 설정이 꺼져 있으면 팀 직업은 무작위라 중립만 센다
+  const detailOn = st.roleDetail === true;
   const sum = (team) => (SETTINGS_GROUPS.find((g) => g.id === 'roles')?.sections ?? [])
-    .filter((sec) => sec.team === team).flatMap((sec) => sec.keys).filter((k) => k !== 'mafiaCount')
+    .filter((sec) => sec.team === team && (!sec.detail || detailOn)).flatMap((sec) => sec.keys).filter((k) => k !== 'mafiaCount')
     .reduce((a, k) => a + (st[k] ?? 0), 0);
-  const special = sum('citizen') + sum('neutral');
+  const neutral = sum('neutral');
+  const special = sum('citizen') + neutral;
   const plain = Math.max(0, citizenSlots - special);
   const over = special > citizenSlots;
   const mafiaSpecial = sum('mafia');
-  return { n, mafia, citizenSlots, plain, over, plainMafia: Math.max(0, mafia - mafiaSpecial), mafiaOver: mafiaSpecial > mafia };
+  return { n, mafia, neutral, detailOn, citizenSlots, plain, over, plainMafia: Math.max(0, mafia - mafiaSpecial), mafiaOver: mafiaSpecial > mafia };
 }
 
 function renderSettings(state) {
   const editable = isHost(state);
   $('settings-owner').textContent = editable ? '' : '방장만 변경';
   for (const tab of $('settings-tabs').children) tab.setAttribute('aria-selected', String(tab.dataset.group === activeGroup));
+  const detailOn = state.settings?.roleDetail === true;
+  const visible = (node) => node.dataset.group === activeGroup && (!node.dataset.detail || detailOn);
   for (const [key, { row, render }] of Object.entries(rows)) {
-    show(row, row.dataset.group === activeGroup);
+    show(row, visible(row));
     if (state.settings?.[key] !== undefined) render(state.settings[key], editable);
   }
   const sum = roleSummary(state);
   for (const head of sectionHeads) {
-    show(head, head.dataset.group === activeGroup);
+    show(head, visible(head));
     const note = head.querySelector('.setting-section-note');
     if (!note) continue;
-    if (note.dataset.team === 'citizen') {
+    if (note.dataset.team === 'base') {
+      const crew = Math.max(0, sum.citizenSlots - sum.neutral);
+      note.textContent = sum.detailOn
+        ? `지금 ${sum.n}명 기준 · 마피아 ${sum.mafia}명`
+        : `지금 ${sum.n}명 기준 · 마피아 ${sum.mafia}명 · 시민 ${crew}명 (직업은 무작위)`;
+      note.classList.remove('is-warn');
+    } else if (note.dataset.team === 'citizen') {
       note.textContent = sum.over
         ? `시민팀 자리 ${sum.citizenSlots}개보다 많아요 · 앞에서부터 채워요`
         : `지금 ${sum.n}명 기준 · 일반 시민 ${sum.plain}명`;
@@ -206,11 +218,18 @@ function renderPlayers(ctx) {
     const stateText = p.offline ? ['연결 끊김 · 기다리는 중', 'is-offline'] : p.isHost ? ['방장', 'is-host'] : p.ready ? ['준비 완료', 'is-ready'] : ['대기 중', ''];
     let kick = null;
     if (host && p.id !== state.you) {
-      kick = el('button', {
+      const btn = el('button', {
         type: 'button', class: 'icon-btn kick-btn', 'aria-label': `${p.name} 강퇴`, title: '강퇴',
         onclick: () => { if (confirm(`${p.name}님을 강퇴할까요? 이 방에 다시 들어올 수 없어요.`)) ctx.send(C2S.KICK, { playerId: p.id }); },
       });
-      kick.innerHTML = iconSvg('kick');
+      btn.innerHTML = iconSvg('kick');
+      // 방장 넘기기 — 연결이 끊긴 사람에게는 넘길 수 없다(서버도 막음)
+      const give = p.offline ? null : el('button', {
+        type: 'button', class: 'icon-btn host-btn', 'aria-label': `${p.name}에게 방장 넘기기`, title: '방장 넘기기',
+        onclick: () => { if (confirm(`${p.name}님에게 방장을 넘길까요?`)) ctx.send(C2S.TRANSFER_HOST, { playerId: p.id }); },
+      });
+      if (give) give.innerHTML = iconSvg('host');
+      kick = el('span', { class: 'player-actions' }, give, btn);
     }
     if (p.id === state.you) name.append(el('span', { class: 'me-tag' }, '나'));
     return el('li', { class: `player-item${p.id === state.you ? ' is-me' : ''}${p.offline ? ' is-offline' : ''}${p.ready || p.isHost ? ' is-ready' : ''}` },
