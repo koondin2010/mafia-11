@@ -23,6 +23,7 @@ export default {
       name: '휘슬',
       key: 'F',
       iconId: 'whistle',
+      sound: 'whistlePeep',
       description: '가까운 한 명에게 휘슬을 겁니다(마지막 한 명만 기억).',
       cooldown: 15,
       initialCooldown: 10,

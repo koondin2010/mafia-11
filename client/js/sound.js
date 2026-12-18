@@ -188,6 +188,28 @@ function whistle(a, at = 0) {
   noise(a, { dur, v: 0.07, freq: 1700, sweep: 3300, q: 3, at, attack: 0.03 }); // 입김
 }
 
+/** 짧은 "삐익" 호루라기(휘슬블로어): 3.1kHz 콩알 떨림 40Hz, 끝이 살짝 올라감 */
+function peep(a, at = 0) {
+  const t = a.currentTime + at, dur = 0.42, v = 0.2 * gainMul;
+  const o = a.createOscillator(); o.type = 'sine';
+  o.frequency.setValueAtTime(2900, t);
+  o.frequency.exponentialRampToValueAtTime(3150, t + 0.05);
+  o.frequency.setValueAtTime(3150, t + dur - 0.12);
+  o.frequency.exponentialRampToValueAtTime(3450, t + dur);
+  const lfo = a.createOscillator(); lfo.frequency.value = 40;
+  const fDepth = a.createGain(); fDepth.gain.value = 110; lfo.connect(fDepth).connect(o.frequency);
+  const am = a.createGain(); am.gain.value = 1;
+  const aDepth = a.createGain(); aDepth.gain.value = 0.45; lfo.connect(aDepth).connect(am.gain);
+  const env = a.createGain();
+  env.gain.setValueAtTime(0.0001, t);
+  env.gain.exponentialRampToValueAtTime(v, t + 0.015);
+  env.gain.setValueAtTime(v, t + dur - 0.04);
+  env.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(am).connect(env).connect(dest());
+  [o, lfo].forEach((x) => { x.start(t); x.stop(t + dur + 0.02); });
+  noise(a, { dur, v: 0.05, freq: 3000, q: 4, at, attack: 0.01 }); // 입김
+}
+
 /** 총소리 앞의 "탁": 단단한 파열 — 14ms 꽉 유지했다가 70ms에 걸쳐 끊김(지수 감쇠보다 덩어리가 있어 또렷하게 들림) */
 function crack(a, at = 0) {
   const t = a.currentTime + at, v = gainMul;
@@ -387,6 +409,7 @@ const SOUNDS = {
   }),
   // 군기(군기반장 본인에게만): 호루라기 "휘이익!!" — 낮게 시작해 빠르게 치솟고, 알갱이 떨림(트릴)으로 길게 끌다가 위로 꺾이며 뚝
   disciplineWhistle: (a) => whistle(a),
+  whistlePeep: (a) => peep(a),
   infect: (a) => { [0, 0.07, 0.15].forEach((at, i) => tone(a, { f0: 180 + i * 60, f1: 90, dur: 0.12, type: 'sine', v: 0.14, at })); noise(a, { dur: 0.3, v: 0.12, freq: 500, sweep: 250, q: 3, type: 'lowpass' }); },
   plague: (a) => { tone(a, { f0: 220, f1: 110, dur: 0.8, type: 'sawtooth', v: 0.08 }); tone(a, { f0: 233, f1: 104, dur: 0.8, type: 'sawtooth', v: 0.08 }); noise(a, { dur: 0.6, v: 0.1, freq: 400, q: 2, type: 'lowpass' }); },
   // ── 게임 시작 ~ 인게임 들어가기 사이 전환 ──

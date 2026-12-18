@@ -663,7 +663,7 @@ export function onAbilityResult(_c, msg) {
     sfx('rolePop');
     return true;
   }
-  if (msg.ability === 'whistle') { showCenter(`${msg.name}에게 휘슬을 걸었어요`, '내가 죽으면 이 사람에게 범인이 알려져요'); return true; }
+  if (msg.ability === 'whistle') return true; // 글자 없이 — 소리(whistlePeep) + 발밑 파란 표시만
   if (msg.ability === 'stalk') { showCenter(`${msg.name} 추적 시작`, '화살표가 계속 따라가요'); return true; }
   if (msg.ability === 'inspect') {
     showCenter(msg.name, msg.killed ? '이번 라운드에 사람을 죽였어요' : '이번 라운드엔 아무도 죽이지 않았어요', { ms: 4200 });
@@ -837,6 +837,7 @@ function frame(t) {
     const cr = ex ? crouch('exit', (now - ex.at) / VENT_ANIM_MS) : null;
     const gon = e.cable && !e.ghost ? nearestCable(e.x) : null; // 곤돌라에 탄 사람
     if (gon) drawGondolaBack(g, world.map, gon, e.x, e.y, ts, C, time, reducedMotion());
+    if (p && id === world.whistleTo && !e.ghost && !gon) drawWhistleMark(g, e.x, e.y, time, C, reducedMotion()); // 휘슬 건 사람 발밑(나만 보임)
     if (p) drawPlayer(g, e.x, e.y, p.color, e.facing, gon ? false : e.moving, e.walk, p.name, { pose: e.ghost ? 'ghost' : 'alive', time, nameColor: nameColor(p, C), squash: cr?.squash, sink: cr?.sink });
     if (gon) drawGondolaFront(g, world.map, gon, e.x, e.y, ts, C, time, reducedMotion());
     g.globalAlpha = 1;
@@ -929,8 +930,8 @@ function frame(t) {
     lastInfected = world.infected;
     if (world.infected) { ctx.toast('역병에 감염됐어요. 다음 회의가 열리면 쓰러집니다'); sfx('plague'); }
   }
+  if (!ghostView && !world.eatenBy && playing) drawPointers(g, selfX, selfY, world.pointers, C, time, reducedMotion()); // 월드 좌표(카메라 변환 그대로) — 내 캐릭터 바로 옆
   g.setTransform(1, 0, 0, 1, 0, 0);
-  if (!ghostView && !world.eatenBy && playing) drawPointers(g, cam, selfX, selfY, world.pointers, C, time, ts, reducedMotion());
   drawTransitShade(g, canvas.width, canvas.height, onCable ? null : world.transit, now, C); // 해치를 지나는 순간 어두워졌다 밝아짐(에어록만)
   cam.x -= shx; cam.y -= shy;
   cam.scale /= sway.zoom;
@@ -1072,6 +1073,20 @@ export function onAccountResult() {
 /* ───── 표식 ───── */
 
 /** 군기 표식: 머리 위 주황 호루라기 배지 (서버가 붙인 사람·유령에게만 보낸다) */
+/** 휘슬 건 사람 발밑: 파란 원판 + 테두리, 1초에 한 번 천천히 숨쉼(reduced-motion이면 고정) */
+function drawWhistleMark(g, x, y, time, C, still) {
+  const k = still ? 0.5 : 0.5 + 0.5 * Math.sin(time * Math.PI * 2 * 0.8);
+  const rx = 19 + k * 3, ry = 7.5 + k * 1.2, cy = y + 12;
+  g.save();
+  g.globalAlpha = 0.28 + k * 0.12;
+  g.fillStyle = C.whistleMark;
+  g.beginPath(); g.ellipse(x, cy, rx, ry, 0, 0, Math.PI * 2); g.fill();
+  g.globalAlpha = 0.9;
+  g.strokeStyle = C.whistleMark; g.lineWidth = 2;
+  g.beginPath(); g.ellipse(x, cy, rx, ry, 0, 0, Math.PI * 2); g.stroke();
+  g.restore();
+}
+
 function drawMark(g, x, y, C) {
   markPath ??= new Path2D('M3 10h11a4.5 4.5 0 1 1-4.5 4.5M3 10v4.5h6.5M14 10V6.5');
   const cx = x + 14, cy = y - 40, r = 8;

@@ -654,6 +654,7 @@ export class Game extends EventEmitter {
         x: r1(viewer.x), y: r1(viewer.y), roomId: viewer.roomId, alive: viewer.alive,
         cooldowns: cooldownRemaining(viewer, now, this.cooldownPausedAt), uses: usesLeft(this, viewer), vent: viewer.vent,
         ...(isSick(viewer) ? { infected: true } : {}),
+        ...(viewer.alive && viewer.whistleTo ? { whistleTo: viewer.whistleTo } : {}), // 휘슬 건 사람(본인만 — 발밑 파란 표시)
         ...(pointers ? { pointers } : {}), // 능력 화살표(본인만 — 장의사 추적·영매사 유령·스토커)
         ...(waiting.length ? { waiting } : {}), // 대기 중인 능력(화살표가 끝나야 쿨타임이 돈다)
         ...(bomb ? { bomb } : {}), // 내가 든 폭탄(알아챈 뒤부터, 본인만)

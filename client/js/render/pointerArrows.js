@@ -1,39 +1,39 @@
-// 능력 화살표(장의사 추적 · 영매사 유령 위치 · 스토커) — 서버 스냅샷 self.pointers를 내 캐릭터 둘레의 작은 화살촉으로.
-// 표시 전용(본인 정보만). 깜빡임 없음 — 살짝 앞뒤로 밀리는 움직임만(reduced-motion이면 정지).
-import { worldToScreen } from './camera.js';
+// 능력 화살표(장의사 추적 · 영매사 유령 위치 · 스토커) — 서버 스냅샷 self.pointers를 내 캐릭터 바로 옆의 큰 화살표로.
+// 월드 좌표로 그린다(카메라·DPR 변환은 호출하는 쪽 applyCamera 그대로). 표시 전용(본인 정보만).
+// 색은 능력마다(포인터 키): 추적 = --ptr-track, 교령 = --ptr-seance, 스토킹 = --ptr-stalk. 깜빡임 없음 — 앞뒤로 살짝 밀리는 움직임만(reduced-motion이면 정지).
+const TILE = 32;
+const COLOR_KEY = { track: 'ptrTrack', seance: 'ptrSeance', stalk: 'ptrStalk' };
 
 /**
- * @param {CanvasRenderingContext2D} g  화면 좌표(setTransform 1)
- * @param {{x:number,y:number,kind:'body'|'player'|'ghost'}[]} pointers
+ * @param {CanvasRenderingContext2D} g  월드 좌표(applyCamera 적용 상태)
+ * @param {{k:string,x:number,y:number,kind:'body'|'player'|'ghost'}[]} pointers
  */
-export function drawPointers(g, cam, selfX, selfY, pointers, C, time, ts, still = false) {
+export function drawPointers(g, selfX, selfY, pointers, C, time, still = false) {
   if (!pointers?.length) return;
-  const c = worldToScreen(cam, selfX, selfY);
-  const unit = ts * cam.scale;
-  const size = Math.max(7, unit * 0.26);
+  const cx = selfX, cy = selfY - 6; // 몸통 가운데쯤
+  const L = TILE * 0.62; // 화살표 길이
   for (const p of pointers) {
     const dx = p.x - selfX, dy = p.y - selfY;
-    const d = Math.hypot(dx, dy);
-    if (d < ts * 1.1) continue; // 거의 닿았으면 화살표 없이
+    if (Math.hypot(dx, dy) < TILE * 1.1) continue; // 거의 닿았으면 화살표 없이
     const a = Math.atan2(dy, dx);
-    const bob = still ? 0 : Math.sin(time * 3.2) * unit * 0.06;
-    const R = unit * 1.55 + bob;
-    const x = c.x + Math.cos(a) * R, y = c.y + Math.sin(a) * R;
+    const bob = still ? 0 : Math.sin(time * 2 * Math.PI * 0.9) * 3;
+    const R = TILE * 0.95 + bob; // 캐릭터 몸통(반지름 13) 바로 바깥
     g.save();
-    g.translate(x, y);
+    g.translate(cx + Math.cos(a) * R, cy + Math.sin(a) * R);
     g.rotate(a);
-    g.globalAlpha = p.kind === 'ghost' ? 0.78 : 0.95;
     g.beginPath();
-    g.moveTo(size, 0);
-    g.lineTo(-size * 0.75, -size * 0.72);
-    g.lineTo(-size * 0.35, 0);
-    g.lineTo(-size * 0.75, size * 0.72);
+    g.moveTo(L * 0.62, 0); // 뾰족한 끝
+    g.lineTo(-L * 0.38, -L * 0.48);
+    g.lineTo(-L * 0.16, 0);
+    g.lineTo(-L * 0.38, L * 0.48);
     g.closePath();
-    g.fillStyle = p.kind === 'body' ? C.warn : p.kind === 'ghost' ? C.text2 : C.accent;
-    g.strokeStyle = C.void;
-    g.lineWidth = Math.max(1.5, size * 0.18);
     g.lineJoin = 'round';
+    g.lineWidth = 4;
+    g.strokeStyle = C.ptrEdge;
+    g.globalAlpha = 0.9;
     g.stroke();
+    g.globalAlpha = 1;
+    g.fillStyle = C[COLOR_KEY[p.k]] || C.accent;
     g.fill();
     g.restore();
   }
