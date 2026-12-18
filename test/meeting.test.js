@@ -308,20 +308,21 @@ test('벤트 안 마피아는 킬 불가, 벤트 안 사람은 킬 대상도 아
   assert.equal(mech.alive, true);
 });
 
-test('자경단: 한 번만 처단 가능 (팀 무관) · 남은 횟수 스냅샷 · 다 쓰면 쿨타임 없음', () => {
-  const { game, clock, list: [m, v, c, c2] } = playing({ roles: ['mafia', 'vigilante', 'citizen', 'citizen', 'citizen', 'citizen'] });
+test('보안관: 쿨타임마다 사격 · 마피아를 쏘면 살고 · 시민을 쏘면 함께 죽는다', () => {
+  const { game, clock, list: [m, v, c, c2, m2] } = playing({ n: 7, settings: { mafiaCount: 2 }, roles: ['mafia', 'vigilante', 'citizen', 'citizen', 'mafia', 'citizen', 'citizen'] });
   readyKill(clock, game);
-  assert.deepEqual(game.buildSnapshot(v).self.uses, { kill: 1 });
-  put(v, 46.5, 28.5); put(c, 47.5, 28.5);
-  assert.equal(game.useAbility(v.id, { id: 'kill', targetId: c.id }).ok, true);
-  assert.equal(c.alive, false);
-  assert.equal(v.stats.kills, 1);
-  assert.deepEqual(game.buildSnapshot(v).self.uses, { kill: 0 });
-  assert.equal(game.buildSnapshot(v).self.cooldowns?.kill ?? 0, 0, '다 쓴 1회용 능력은 쿨타임을 돌리지 않는다');
+  assert.deepEqual(game.buildSnapshot(v).self.uses, {}, '횟수 제한 없음');
+  put(v, 46.5, 28.5); put(m2, 47.5, 28.5);
+  assert.equal(game.useAbility(v.id, { id: 'kill', targetId: m2.id }).ok, true);
+  assert.equal(m2.alive, false);
+  assert.equal(v.alive, true, '마피아를 쏘면 산다');
+  assert.ok(game.buildSnapshot(v).self.cooldowns.kill > 0, '쿨타임');
   clock.advance(game.settings.killCooldown * 1000 + 1);
   put(c2, 47.5, 29.5);
-  assert.equal(game.useAbility(v.id, { id: 'kill', targetId: c2.id }).reason, 'noUses');
-  assert.equal(c2.alive, true);
+  assert.equal(game.useAbility(v.id, { id: 'kill', targetId: c2.id }).ok, true);
+  assert.equal(c2.alive, false);
+  assert.equal(v.alive, false, '시민을 쏘면 나도 죽는다');
+  assert.equal(c.alive, true);
   // 마피아의 킬은 횟수 제한 없음
   assert.deepEqual(game.buildSnapshot(m).self.uses, {});
 });

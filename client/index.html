@@ -391,6 +391,7 @@
               <h2 id="meeting-title"></h2>
               <p id="meeting-where" class="hint"></p>
             </div>
+            <button id="meeting-map-btn" type="button" class="btn btn-secondary btn-sm meeting-roles-btn">지도</button>
             <button id="meeting-roles-btn" type="button" class="btn btn-secondary btn-sm meeting-roles-btn" aria-expanded="false" aria-controls="meeting-roles">직업 목록</button>
             <span id="meeting-phase" class="meeting-phase"></span>
             <span id="meeting-timer" class="meeting-timer num"></span>
@@ -413,8 +414,13 @@
             <div class="meeting-roles-head"><b>직업 목록</b><button id="meeting-roles-close" type="button" class="btn btn-secondary btn-sm" aria-label="닫기">닫기</button></div>
             <div id="meeting-roles-body" class="meeting-roles-body"></div>
           </div>
+          <div id="snipe-pick" class="snipe-pick hidden" role="dialog" aria-label="직업 맞히기">
+            <div class="snipe-pick-head"><b id="snipe-pick-title">직업을 맞히세요</b><button id="snipe-pick-close" type="button" class="btn btn-secondary btn-sm" data-quiet>취소</button></div>
+            <div id="snipe-pick-list" class="snipe-pick-list"></div>
+          </div>
           <footer class="meeting-foot">
             <p id="meeting-hint" class="meeting-hint"></p>
+            <button id="snipe-btn" type="button" class="btn btn-secondary snipe-btn hidden" aria-pressed="false" data-quiet><span class="snipe-label">저격</span><span id="snipe-bullets" class="snipe-bullets"></span></button>
             <button id="discuss-skip" type="button" class="btn btn-secondary hidden" aria-pressed="false" data-quiet>토론 건너뛰기</button>
             <button id="vote-skip" type="button" class="btn btn-secondary hidden" data-quiet>건너뛰기</button>
             <button id="vote-confirm" type="button" class="btn btn-primary hidden" disabled data-quiet>투표</button>
@@ -548,6 +554,7 @@
     </div>
 
     <div id="toast" class="toast hidden" role="status"></div>
+    <div id="presence" class="presence" aria-live="polite"></div>
   </div>
 
   <script type="module" src="/js/main.js"></script>

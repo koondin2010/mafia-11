@@ -204,6 +204,8 @@ export function applySnapshot(world, snap, now, moveSpeed) {
     world.booms.push({ ...f, at: now - f.age, fresh: true });
   }
   world.bomb = snap.self.bomb ?? null;
+  world.pointers = snap.self.pointers ?? null; // 능력 화살표(본인만)
+  world.waiting = new Set(snap.self.waiting ?? []); // 화살표가 끝나야 쿨타임이 도는 능력
   world.bombAt = now;
   world.infected = !!snap.self.infected;
   world.unlocked = new Set(snap.self.unlocked ?? []);

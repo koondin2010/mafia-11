@@ -1,13 +1,17 @@
-// 자경단 — 게임 전체에서 딱 한 번 킬을 할 수 있는 승무원. 대상 팀은 가리지 않는다(잘못 쏘면 시민이 죽는다).
-// 킬 판정은 마피아와 같은 파이프라인(systems/kill.js)을 쓴다. 횟수 제한은 능력의 uses 속성을 시스템이 본다.
-import { TEAM } from '../../shared/constants.js';
+// 보안관(예전 자경단 — id·설정 키는 그대로 vigilante·roleVigilante) — 시민팀.
+//   킬을 쿨타임마다 쓸 수 있다(킬 쿨타임·사거리 설정). 대신 시민팀을 직접 죽이면 자기도 죽는다(오발).
+//   연인이 따라 죽는 것은 직접 죽인 것이 아니라 상관없다 — 직접 쏜 대상의 팀만 본다. 중립은 시민이 아니다.
+import { PHASE, TEAM } from '../../shared/constants.js';
+import { killPlayer } from '../systems/kill.js';
+import { callRoleHook } from './index.js';
+import { checkGameEnd } from '../systems/gameEnd.js';
 
 export default {
   id: 'vigilante',
-  name: '자경단',
+  name: '보안관',
   team: TEAM.CITIZEN,
   countsAs: TEAM.CITIZEN,
-  description: '딱 한 번, 가까이 있는 사람을 제거할 수 있습니다. 신중하게 고르세요.',
+  description: '쿨타임마다 가까운 사람을 쏠 수 있습니다. 하지만 시민을 쏘면 나도 죽습니다.',
   iconId: 'roleVigilante', // 직업 아이콘 (client/js/icons.js)
   color: '#8e4ec6',
   hasMissions: true,
@@ -18,20 +22,28 @@ export default {
   abilities: [
     {
       id: 'kill',
-      name: '처단',
+      name: '사격',
       key: 'Q',
       iconId: 'blade',
-      description: '게임당 한 번, 사거리 안의 한 명을 제거합니다.',
+      description: '사거리 안의 한 명을 쏩니다. 시민이면 나도 죽어요.',
       cooldown: 'killCooldown',
       initialCooldown: 'killInitialCooldown',
       range: 'killRange',
       target: 'nearbyPlayer',
       targetHint: 'any',
       phases: ['playing'],
-      uses: 1,
+      uses: null,
       canUse() { return true; },
       use(ctx, target, ability) {
-        return ctx.game.kill(ctx.player, target, ability);
+        const { game, player } = ctx;
+        const misfire = game.getRoleOf(target)?.team === TEAM.CITIZEN;
+        const r = game.kill(player, target, ability);
+        if (r.ok && misfire && player.alive && game.phase === PHASE.PLAYING) {
+          const body = killPlayer(game, player, { cause: 'misfire' });
+          callRoleHook(player.roleId, 'onDeath', game.ctxFor(player, { killer: null, cause: 'misfire', body }));
+          checkGameEnd(game);
+        }
+        return r;
       },
     },
   ],

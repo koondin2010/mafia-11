@@ -86,10 +86,10 @@ test('폭탄마: 카운트다운은 3초부터 · 회의 중엔 멈추고 5초 �
 });
 
 test('폭탄마: 이미 폭탄을 든 사람에겐 못 단다 · 든 사람이 다른 이유로 죽으면 폭탄도 끝', () => {
-  const { game, clock, list: [b, c1] } = playing(['bomber', 'citizen', 'citizen', 'citizen', 'citizen', 'citizen', 'citizen'], { killCooldown: 10 });
+  const { game, list: [b, c1] } = playing(['bomber', 'citizen', 'citizen', 'citizen', 'citizen', 'citizen', 'citizen'], { killCooldown: 10 });
   put(b, 44.5, 28.5); put(c1, 45.5, 28.5);
   assert.equal(game.useAbility(b.id, { id: 'bomb', targetId: c1.id }).ok, true);
-  clock.advance(game.settings.killCooldown * 1000);
+  b.cooldowns.bomb = 0; // 쿨타임은 건너뛴다(기다리면 폭탄이 먼저 터진다)
   assert.equal(game.useAbility(b.id, { id: 'bomb', targetId: c1.id }).reason, 'invalidTarget');
   c1.alive = false; c1.ghost = true;
   game.tick();

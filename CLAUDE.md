@@ -93,7 +93,7 @@ mafia-11/
 │  ├─ roles/
 │  │  ├─ index.js       레지스트리, 스키마 검증, assignRoles, getVisibleRoleInfo, serializeRole, callRoleHook
 │  │  ├─ distribution.js 직업 구성표(데이터)
-│  │  ├─ mafia.js / gunner.js(총잡이) / plague.js(역병의사) / spy.js(스파이) / disciplinarian.js(군기반장) / bomber.js(폭탄마) / citizen.js / goose.js(캐나다 거위) / mechanic.js(기계공) / vigilante.js(자경단) / undertaker.js(장의사) / politician.js(정치인) / medium.js(영매사) / whistleblower.js(휘슬블로어) / psycho.js(사이코패스, 중립) / aop.js(아옵, 중립)
+│  │  ├─ mafia.js / gunner.js(총잡이) / plague.js(역병의사) / spy.js(스파이) / disciplinarian.js(군기반장) / bomber.js(폭탄마) / citizen.js / goose.js(캐나다 거위) / mechanic.js(기계공) / vigilante.js(보안관) / sniper.js(저격수) / detective.js(탐정) / stalker.js(스토커) / undertaker.js(장의사) / politician.js(정치인) / medium.js(영매사) / whistleblower.js(휘슬블로어) / psycho.js(사이코패스, 중립) / aop.js(아옵, 중립)
 │  │  └─ _example_police.js  등록 안 된 샘플 직업 (회의 중 1회 조사 · phases·uses·voteWeight 예시)
 │  └─ systems/
 │     ├─ winCheck.js    진영 카운트 + 미션 진행도만 보는 승패 판정 순수 함수
@@ -111,6 +111,7 @@ mafia-11/
 │     ├─ marks.js       표식(군기): 대상별 {kind, by, mutes} — 건 사람·유령에게만 보임, 회의 끝나면 지움
 │     ├─ infection.js   역병: 시체 감염(infectBody)·신고 전파(spreadOnReport)·발병(advanceInfections)·회의 시 사망(plagueDeaths)
 │     ├─ cable.js       케이블카(협곡): 승강 지점 E → 곤돌라 transit · 지진 중 멈춤 · 스냅샷 self.transit/others[].cable
+│     ├─ pointers.js    화살표 포인터(장의사 추적·영매사 유령·스토커): set/clear/setWaiting(조사할 때까지 쿨타임 대기)·tickPointers·pointersFor → 스냅샷 self.pointers
 │     ├─ bombs.js       폭탄(폭탄마): 달기·5초 뒤 알림·7~10초 퓨즈·넘기기·회의 중 정지(끝나면 최소 5초)·폭발 = 탄 시체(신고 불가)
 │     ├─ boulders.js    돌 굴리기(사원): 트랙별 경고→굴러감→부서짐 · 치이면 가루 더미(신고 불가) · 스냅샷 rolling/boulderReadyMs
 │     ├─ air.js         바깥 공기(사막): 에어록 통과(transit)·산소통 100초·질식(느려짐 → 사망 + 모래 더미)·스냅샷 self.air/outdoor/suffocate/transit/speedMul
@@ -149,7 +150,7 @@ mafia-11/
 │     ├─ practice.js    체험 모드 HUD: [체험] [직업](목록 → practiceRole) [봇 리셋] [나가기]
 │     ├─ music.js       배경 음악(WebAudio 실시간 연주) setMusic({active, mode})
 │     ├─ mapIntro.js    맵별 게임 시작 연출(장면 + 맵 이름 로고 → 페이드아웃) playMapIntro/endMapIntro
-│     ├─ render/        logo.js(MAFIA 11 철판 글자 로고), mapTitles.js(맵 이름 로고 SPACE·ALGAMOTO·SOULS·POWER FALAISE·MINDS), mapScenes.js(대기실·시작 연출 맵 장면), mapFx.js(인게임 맵별 움직이는 요소), mapLooks.js(맵별 바깥·벽·바닥·고유 소품·스테이션 그림) + mapLooksCanyon.js(협곡 기지) + mapLooksTemple.js(고대 사원: 정글·사암·이끼·첨단 장비 구역·돌 길), mapDecor.js(벽 생활 소품·바닥 소품·테이블 위 잡동사니·방 이름 자리), character.js, playerRender.js, mapRender.js(청크), camera.js, fog.js, minimap.js, stars.js, palette.js, ventAnim.js(벤트 뚜껑·웅크리기)
+│     ├─ render/        pointerArrows.js(내 주변 고리에 화살표), logo.js(MAFIA 11 철판 글자 로고), mapTitles.js(맵 이름 로고 SPACE·ALGAMOTO·SOULS·POWER FALAISE·MINDS), mapScenes.js(대기실·시작 연출 맵 장면), mapFx.js(인게임 맵별 움직이는 요소), mapLooks.js(맵별 바깥·벽·바닥·고유 소품·스테이션 그림) + mapLooksCanyon.js(협곡 기지) + mapLooksTemple.js(고대 사원: 정글·사암·이끼·첨단 장비 구역·돌 길), mapDecor.js(벽 생활 소품·바닥 소품·테이블 위 잡동사니·방 이름 자리), character.js, playerRender.js, mapRender.js(청크), camera.js, fog.js, minimap.js, stars.js, palette.js, ventAnim.js(벤트 뚜껑·웅크리기)
 │     └─ screens/       title.js, room.js, roleReveal.js, game.js, meeting.js(게임 화면 위 회의 오버레이), victory.js(결과: 승리한 사람 줄 세우기 + 도전과제)
 ├─ shared/              서버·클라 공용 ES 모듈
 │  ├─ constants.js      메시지 타입, 페이즈·전환표, 설정 스키마(기본/최소/최대), 색상, 에러 코드, 제한값, WORLD(타일·속도·틱)
@@ -167,8 +168,8 @@ mafia-11/
 ```
 
 ### 메시지 흐름
-- C→S: `resume{token}, ping{c}, kick{playerId}, transferHost{playerId}, setLock{locked}, createPractice{name}, practiceRole{roleId}, practiceReset{}, createRoom, joinRoom, leaveRoom, setSettings, setReady, setColor, chat, startGame, backToLobby, debug, input{seq,dx,dy}, useAbility{id,targetId?}, missionStart{missionId}, missionSubmit{answer}, missionCancel{}, report{}, emergency{}, vote{target}, skipDiscuss{on}, vent{action,ventId?}, bombPass{targetId}, sabotage{kind:<위기 id>|'doors'|'boulder', doorId?, trackId?}` (net.js가 `SABOTAGE.CRISES` 키·doors·boulder만 통과)
-- S→C (체험 모드: `roomState.practice`, `roleReveal.replay: 'role'|'reset'`): `welcome{dev,serverNow,serverVersion}, session{token,roomCode}, resumed{fullState}, resumeFailed{reason:expired|roomGone|kicked,msg}, replaced, kicked, roomClosed, pong{c,serverNow}, roomState, settings, chatMsg, roleReveal, phaseChange, leftRoom, error{code,msg}, snap, abilityDenied{id,reason}(요청자만), youDied{}(본인만), gameOver{winner,reason,reasonText,players[{id,name,color,role,alive}]}, missionAssigned{list}·missionListUpdate{list}·missionPuzzle{missionId,stepIndex,type,puzzle}·missionResult{ok,reason?,closed?,stage?,missionId?,stepIndex?,missionDone?}`(전부 본인만), `meetingStart · voteStatus · discussSkip{ids,needed} · meetingResult · reportDenied · emergencyDenied · ventDenied · abilityResult · sabotageDenied{kind,reason,remainingMs?}`
+- C→S: `resume{token}, ping{c}, kick{playerId}, transferHost{playerId}, setLock{locked}, createPractice{name}, practiceRole{roleId}, practiceReset{}, createRoom, joinRoom, leaveRoom, setSettings, setReady, setColor, chat, startGame, backToLobby, debug, input{seq,dx,dy}, useAbility{id,targetId?,guess?}, missionStart{missionId}, missionSubmit{answer}, missionCancel{}, report{}, emergency{}, vote{target}, skipDiscuss{on}, vent{action,ventId?}, bombPass{targetId}, sabotage{kind:<위기 id>|'doors'|'boulder', doorId?, trackId?}` (net.js가 `SABOTAGE.CRISES` 키·doors·boulder만 통과)
+- S→C (체험 모드: `roomState.practice`, `roleReveal.replay: 'role'|'reset'`): `welcome{dev,serverNow,serverVersion}, session{token,roomCode}, resumed{fullState}, resumeFailed{reason:expired|roomGone|kicked,msg}, replaced, kicked, roomClosed, pong{c,serverNow}, roomState, settings, chatMsg, roleReveal, phaseChange, leftRoom, error{code,msg}, snap, abilityDenied{id,reason}(요청자만), youDied{}(본인만), gameOver{winner,reason,reasonText,players[{id,name,color,role,alive}]}, missionAssigned{list}·missionListUpdate{list}·missionPuzzle{missionId,stepIndex,type,puzzle}·missionResult{ok,reason?,closed?,stage?,missionId?,stepIndex?,missionDone?}`(전부 본인만), `meetingStart · voteStatus · discussSkip{ids,needed} · meetingResult · reportDenied · emergencyDenied · ventDenied · abilityResult · sabotageDenied{kind,reason,remainingMs?}`, `snipe{ok,deadId}`(전원) · `presence{name,kind:left|back|gone}`(게임 중 다른 사람에게)
 - HTTP(계정, 9단계·10.8): `/api/config` · `/api/auth/register|password|google|dev|logout` · `/api/me` · `/api/me/title` · `/api/me/password` · `/api/admin/reset-password`(ADMIN_TOKEN). S→C `accountResult`(로그인한 본인만, GAME_OVER).
 - HTTP: `GET /healthz`(`{ok,version}`) · `GET /stats`(STATS_TOKEN이 맞을 때만, 아니면 404) · `GET /diag` · `GET /api/roles`(공개 직업 정보) · `GET /api/map/:id` → 직렬화된 맵(타일·방 룩업 문자열, 방, 오브젝트, `stations`). 스폰 좌표는 보내지 않는다. `GET /api/rooms` → 열린 방 목록.
 - 검증은 두 층이다. `net.js`가 모양(타입·필수 필드·크기)을 보고, `lobby.js`가 값의 범위·권한(방장)·페이즈를 본다.
@@ -242,7 +243,7 @@ PLAYING ──report / emergency──▶ MEETING_DISCUSS ──discussTime(0이
 - `vent {action:'enter'|'move'|'exit', ventId?}` (`systems/vents.js`): PLAYING · 생존 · `canVent` · 동작 간격 350ms. enter = 1.3타일 이내 · 벽 없음 · 미션 중 아님. move = 지금 벤트와 연결된 벤트로만. 안에 있으면 다른 사람 스냅샷에서 빠지고(유령에겐 `inVent`로 흐리게), 이동·킬·신고·긴급·미션 불가, 킬 대상도 아님. 회의·사망 시 자동으로 나온다. 스냅샷 `self.vent`, 시야 안 출입 연출 `ventFx[{x,y,age}]` + 소리. 실패는 `ventDenied {action, reason}`.
 - **클라**: 근처에서 "E 벤트 들어가기"(터치: 사용 버튼). 안에서는 연결된 벤트 방향 화살표(방 이름 표시)를 누르거나 방향키/조이스틱을 그쪽으로 밀면 이동, E로 나오기.
 - **캐나다 거위**(`goose`, 시민): 킬로 직접 죽으면 죽인 사람이 즉시 그 시체를 신고한 것으로 회의가 열린다(`onDeath` → `game.afterAction(() => game.forceReport(killer, body))`). 추방으로 죽으면 아무 일 없음.
-- **기계공**(`mechanic`, 시민): `canVent: true` + `ventCooldown: 15`·`ventMaxSec: 10`, 능력 `vent`(Q, 10.18). **자경단**(`vigilante`, 시민): `처단`(Q) 게임당 1회(`uses: 1`), 팀 무관, 쿨타임·사거리는 킬 설정을 쓴다. 남은 횟수는 스냅샷 `self.uses` → 버튼 왼쪽 위 "xN".
+- **기계공**(`mechanic`, 시민): `canVent: true` + `ventCooldown: 15`·`ventMaxSec: 10`, 능력 `vent`(Q, 10.18). **자경단**(`vigilante`, 시민 — 10.24에서 보안관으로 바뀜): `처단`(Q) 게임당 1회(`uses: 1`), 팀 무관, 쿨타임·사거리는 킬 설정을 쓴다. 남은 횟수는 스냅샷 `self.uses` → 버튼 왼쪽 위 "xN".
 - **인원 설정**: 대기실 설정 "직업" 탭 = 마피아팀(마피아 수) / 시민팀(캐나다 거위·기계공·자경단 0~3명). 직업 정의의 `countSetting: 'roleGoose'`가 설정 키를 가리키고, 배정은 마피아 → 설정된 직업(앞에서부터, 자리가 모자라면 자름) → 남은 자리 일반 시민. 탭에 "지금 N명 기준 · 일반 시민 M명"을 보여 준다.
 - **효과음** (`client/js/sound.js`, 이름별 60ms 스로틀, `sfx(name, {volume, i, last})`): (10.5) 게임 시작 전환 — `launch`(카운트다운 시작) → `lineup`(실루엣마다, 순서대로 높아짐) → `count`(3·2·1, 마지막 높게) → `reveal` + 팀 화음 `stingCrew/Mafia/Neutral`(본인 직업) → `mate`(동료 카드) → `enterGame`(게임 화면으로, 에어록), 대기실 입장 `dock`·인원 `join/leave`, 지도·첫 화면 시트·도움말 `slideIn/slideOut`, 체험 직업 바꿈 `slideIn`+화음 / 봇 리셋 `powerDown→powerUp`, 결과 무대 `stand`(한 명씩), 직업 팝업 닫기, 전역 클릭음 대상에 메뉴 타일·링크·색 화살표·방 목록·체험 버튼·미션 목록 머리·채팅 버튼 추가. 재접속 복구는 조용히. 이전부터: 킬·사망·신고·긴급 사이렌·투표 시작/선택/해제/확정·표 들어옴·추방·무추방·토론 건너뛰기(요청/취소/다른 사람)·미션 모달 열기/닫기·미니게임(hold 압력 틱, wires 잡기/맞음/틀림, 스위치 딸깍, 필터 뽑기)·미션 단계/완료·벤트(내 들어가기/이동/나오기, 남의 출입)·능력·신고/긴급 버튼·상호작용 프롬프트·발소리·버튼 클릭(전역, `data-quiet`가 붙은 버튼은 자기 소리만)·준비·채팅 전송/수신·직업 공개·거부·승리/패배. 상단 스피커 버튼(음소거)을 따른다. 첫 입력 전에는 브라우저 정책상 소리가 나지 않는다. **잠금 해제는 `touchend`·`pointerup`·`click`·`keydown`에서도 시도한다** — 모바일 크롬·iOS 사파리는 손가락 `pointerdown`/`touchstart`를 사용자 동작으로 치지 않아 거기서만 열면 몇 분씩 소리가 안 났다(10.6). 상태가 `running`이 아니면(`suspended`·iOS `interrupted`) 입력마다 다시 깨운다.
 - **배경 음악** (`client/js/music.js`, 파일 없이 WebAudio 실시간 연주, A단조 4마디 96 BPM): `main.js route()`가 페이즈마다 `setMusic` — PLAYING은 `play`(베이스 펄스·아르페지오·하이햇), DISCUSS·RESULT는 `meeting`(낮고 조용하게), **VOTE·대기실·직업 공개·GAME_OVER·첫 화면에서는 페이드아웃 후 정지**. 음소거, 설정 메뉴 "배경 음악" 끔(prefs `music`), 탭 숨김이면 소리 없음. 킬 순간 화면이 짧게 흔들린다(저사양 모드 제외).
@@ -309,7 +310,7 @@ PLAYING ──report / emergency──▶ MEETING_DISCUSS ──discussTime(0이
   - 배 속(`channel:'belly'`): 삼킨 사람 + 지금 배 속에 있는 사람만. `game.bellyChat`(삼킨 사람별), 소화·탈출 때 비운다.
   - 서버가 보낸 사람 상태로 채널을 정한다(클라 선택 없음). fullState에 `ghostChat`·`bellyChat`.
 - **새 직업·관계**
-  - 휘슬블로어(`whistleblower`, 시민, 속성 `whistleOnReport`): 이 사람의 시체가 신고된 회의에서 투표가 시작되면(`whistleOnVote`) **신고한 사람에게만**(진영 무관, 10.15) `whistle{killerId, victimId}` → 휘파람 소리 + 휘슬 팝업 + 범인 카드에 초록 피 화살. 시체의 `killerId`는 서버만 안다.
+  - 휘슬블로어(`whistleblower`, 시민 — 10.24에서 휘슬 걸기로 바뀜, 속성 `whistleOnReport`): 이 사람의 시체가 신고된 회의에서 투표가 시작되면(`whistleOnVote`) **신고한 사람에게만**(진영 무관, 10.15) `whistle{killerId, victimId}` → 휘파람 소리 + 휘슬 팝업 + 범인 카드에 초록 피 화살. 시체의 `killerId`는 서버만 안다.
   - 연인(특수, 설정 `loversPairs` 0~1): 직업과 따로 붙는 관계(`p.loverId`). 시민+시민 또는 시민+마피아. 서로를 분홍(`--lover`)으로 알아본다(직업 공개·이름표·회의 카드 하트). 한 명이 죽으면(어떤 이유든) 다른 한 명도 죽는다(cause `'lover'`). 팀 승리는 그대로 따르고, 둘 다 살아서 산 사람이 3명 이하가 되면 즉시 연인 승리(`loversFinal`).
   - 아옵(`aop`, 중립, `soloKiller`): 삼키기(Q, 킬 사거리·쿨타임) — 시체 없이 배 속으로(`game.swallow`). 삼켜진 사람(`p.eatenBy`)은 살아 있지만 판에서 빠진다(`isActive` false: 움직임·능력·미션·신고·투표 제외, 다른 사람 화면에서 사라짐). **승패 집계에서는 소화되기 전까지 자기 직업 진영의 산 사람으로 센다** — 그래서 아옵이 삼킨 순간 마피아가 동수 승리하지 않고, 마피아는 회의를 열어 소화시키거나 아옵을 죽이고 나온 사람까지 잡아야 한다. 아옵도 혼자 이기려면 소화(회의)가 필요하다. 카메라·시야는 삼킨 사람 기준. 회의가 열리면 소화(시체 없는 사망, `digest`), 아옵이 죽으면 그 자리에서 모두 나온다. 배 속까지 포함해 아옵 혼자 남으면 즉시 승리(`soloSurvivor`). 살아 있는 `soloKiller`가 있으면 마피아 전멸만으로는 시민 승리가 아니고, **마피아 동수 승리도 없다**(마피아와 1:1이어도 계속).
 - **새 속성**: 직업 `soloKiller` · `whistleOnReport`, 미니게임 유형(`MINIGAME_TYPES`) `wall`. 시스템은 이 속성만 본다.
@@ -356,7 +357,7 @@ PLAYING ──report / emergency──▶ MEETING_DISCUSS ──discussTime(0이
 - **긴급 버튼 잠금**: 위기(정전·산소)가 진행 중이면 긴급 버튼 불가(`crisisBlocksEmergency` = 위기 있음, 문 닫기는 해당 없음, 시체 신고는 가능). 클라는 HUD 칩 "긴급 회의 잠김"(`.is-locked`, `--alarm`) — "가능"을 띄우지 않음, 버튼 앞 안내 "긴급 회의 · 사보타주 중", 버튼 위에 유리 상자(`sabotageUi.drawEmergencyGlass`, 매 프레임, 3/4 시점 윗면·정면·뒷모서리·반사광).
 - **산소 경보음**: 제한 시간 위기 중 2초마다 `crisisSiren`("빰 빰" — 220Hz 톱니 + 110Hz 사각·사인, 0.27초 두 번, 끝이 살짝 처짐). 첫 경보는 시작 알림 0.7초 뒤. `sabotageUi.updateCrisisHud`가 낸다.
 - **속도·시야**: `BASE_SPEED_TILES` 4.2 → 3.7. `visionCrew`/`visionMafia`는 `float`(0.5 단위) 5.5/6.5.
-- **패치 내역 창**: 새 소식은 열 때 설정 창 내용으로 높이를 재서 고정(`openSheet(..., {heightOf})`, `offsetHeight`라 강제 회전과 무관) → 안쪽 목록만 스크롤. 줄 높이 38px. 작은 패치는 묶어서 한 버전으로, **표시 버전은 빈 번호 없이 이어서** 붙인다(문서의 단계 번호와 다름): 10.2 = 10.2~10.3 · 10.3 = 10.4~10.5 · 10.4 = 10.6~10.7 · 10.5 = 10.8 · 10.6 = 10.9 · 10.7 = 10.10. 10.8 = 10.11 · 10.9 = 10.12 · 10.10 = 온실 로고 TIMES · 10.11 = 10.13 · 10.12 = 에어록 안내 · 10.13 = 10.15 · 10.14 = 10.16 · 10.15 = 10.17 · 10.16 = 10.18 · 10.17 = 10.19 · 10.18 = 10.20 · 10.19 = 10.21 · 10.20 = 폭탄 그림·배포 대기 · 10.21 = 10.22 · 10.22 = 10.23. 다음 배포는 표시 10.23부터.
+- **패치 내역 창**: 새 소식은 열 때 설정 창 내용으로 높이를 재서 고정(`openSheet(..., {heightOf})`, `offsetHeight`라 강제 회전과 무관) → 안쪽 목록만 스크롤. 줄 높이 38px. 작은 패치는 묶어서 한 버전으로, **표시 버전은 빈 번호 없이 이어서** 붙인다(문서의 단계 번호와 다름): 10.2 = 10.2~10.3 · 10.3 = 10.4~10.5 · 10.4 = 10.6~10.7 · 10.5 = 10.8 · 10.6 = 10.9 · 10.7 = 10.10. 10.8 = 10.11 · 10.9 = 10.12 · 10.10 = 온실 로고 TIMES · 10.11 = 10.13 · 10.12 = 에어록 안내 · 10.13 = 10.15 · 10.14 = 10.16 · 10.15 = 10.17 · 10.16 = 10.18 · 10.17 = 10.19 · 10.18 = 10.20 · 10.19 = 10.21 · 10.20 = 폭탄 그림·배포 대기 · 10.21 = 10.22 · 10.22 = 10.23 · 10.23 = 10.24. 다음 배포는 표시 10.24부터.
 
 ### 10.11 — 새 맵: 외계 온실 · 사막 기지 (표시 버전 10.8)
 - **맵 고르기**: 방 설정 `map`(enum `ship`|`greenhouse`|`desert`, 대기실 설정 "진행" 탭 첫 줄). 체험 모드는 첫 화면 "혼자 체험하기" 옆 맵 칩(`createPractice{map}`, localStorage `mafia11.practiceMap`). 맵마다 장소·미션·위기(사보타주)·`minOutdoor`가 `shared/theme*.js`·`SABOTAGE.CRISES[*].mapId`로 갈린다. 장소·미션 id는 맵 사이에서도 겹치지 않는다(`gh_`·`ds_`).
@@ -454,6 +455,24 @@ PLAYING ──report / emergency──▶ MEETING_DISCUSS ──discussTime(0이
 - `emergencyCooldown` 기본 30 → 40, `sabotageCooldown` 기본 60 → 50.
 - **아옵 추방 문구**: 직업 속성 `revealNameOnEject`(아옵만 true) — `revealRoleOnEject`가 켜져 있으면 `meetingResult.ejectedRoleName`을 보내고, 클라는 "마피아가 아니었습니다" 대신 "OO은 아옵이었습니다."(받침에 따라 이었/였).
 
+### 10.24 — 직업 손질·새 직업·회의 중 지도·입퇴장 알림 (표시 10.23)
+- **입퇴장 알림**: `lobby.presence(room, p, kind)` — 게임 중(대기실·GAME_OVER·체험·봇 제외) 끊김 `left`·재접속 `back`·방에서 빠짐 `gone`을 다른 사람에게 `presence{name,kind}`. 클라는 상단 가운데 아래 작은 줄(`#presence`, 최대 3줄, 3.5초 뒤 흐려짐).
+- **온실 포자 폭발**: 이동 느려짐(`slow`) 삭제 — 제한 시간 위기만 남음.
+- **중립 추방**: `publicResult`가 `revealNameOnEject`이거나 team neutral이면 `ejectedRoleName` → "OO은 (직업)이었습니다."
+- **회의 중 지도**: 회의 머리 [지도](`#meeting-map-btn`) → 전체 지도(`#map-overlay.in-meeting`, 회의 위). 회의 중엔 미션 마커·사보타주 버튼 없이 맵과 내 위치만. Esc로 닫힘.
+- **화살표 포인터**(`server/systems/pointers.js`, 클라 `render/pointerArrows.js`): 플레이어 `pointers{key: {kind:'body'|'player'|'points', …}}` → 스냅샷 `self.pointers[{k,kind,x,y}]`(살아 있을 때만). 내 주변 1.55타일 고리에 화살촉(시체 `--warn`·유령 회색·사람 `--accent`), 1.1타일 안이면 숨김. 사람 포인터 대상이 죽으면 그 시체를 가리킨다. `setWaiting`은 쿨타임 대신 "대기"(`self.waiting`, 버튼 흐림 · `useAbility` 거부 `waiting`) — 끝날 때 `onEndCooldown`만큼 쿨타임 시작.
+- **장의사**: 능력 `track`(F, 아이콘 arrowFar) — 조사 안 한·신고 가능한 시체 중 가장 먼 것에 화살표, 그 시체를 조사(`autopsy` → `endPointersToBody`)하거나 시체가 사라지면 끝나고 30초 쿨타임. 시체가 없으면 "시체가 없어요"(쿨타임 없음).
+- **정치인**: `voteWeight: 2`(추방 면역 그대로).
+- **폭탄마**: 폭탄 능력 `cooldownScale: 2`, `BOMB.COUNTDOWN_MS` 5000(마지막 5초 숫자), 넘기면 `explodeAt = max(explodeAt, now + PASS_MIN_LEFT_MS 5초)`.
+- **휘슬블로어**: 속성 `whistleToMarked`(`whistleOnReport` 대체). 능력 `whistle`(F, 2.5타일, 15초) → `player.whistleTo`(마지막 한 명). 휘슬블로어가 죽은 뒤 첫 투표 시작 때(`whistleOnVote`) 그 사람이 살아 있으면 `whistle{killerId: victim.killedBy}`. `killedBy`는 킬·폭탄·삼키기·저격에서 서버만 기록.
+- **보안관**(자경단 → 이름 변경, id `vigilante` 그대로): 사격(Q, 킬 쿨타임·무제한). 쏜 대상이 시민팀이면 본인도 죽음(cause `misfire`, 시체 생김). 연인 연쇄 사망은 해당 없음(대상이 시민일 때만).
+- **영매사**: 교령 때 유령 위치에 3초 화살표(`points`).
+- **저격수**(`sniper`, 마피아, `roleSniper`): 기본 킬 + 능력 `snipe`(S, 투표 중만, `uses: 2`, 능력 속성 `guessRoles`) — 회의 하단 [저격 ●●] → 마피아 아닌 카드 고르기 → 이번 판 마피아 아닌 직업 목록(`meetingStart.guessRoles` = `game.guessableRoles()`)에서 고르기 → `useAbility{id, targetId, guess}`. 맞으면 대상이 시체 없이 사망(cause `snipe`), 틀리면 저격수 사망(cause `snipeFail`). 둘 다 전원에게 `snipe{ok, deadId}` → 카드에 깨진 유리 자국 + 총소리 + 채팅 줄("OO님이 저격당했습니다." / "저격수가 저격에 실패했습니다..."). 그 뒤 `checkAllVoted`.
+- **탐정**(`detective`, 시민): 조사(Q, 20초, 2.5타일) → 그 라운드에 사람을 죽였는지(`roundKills`, 회의 뒤 PLAYING에서 0). 훅 `onVoteResolved`: 본인 표가 마피아팀이면 "추리에 성공했습니다" 알림.
+- **스토커**(`stalker`, 시민): 추적(Q, 5초, 2.5타일) → 마지막 대상 하나에 계속 화살표(죽으면 시체로).
+- **쿨타임 0 회의 능력 버그**: `useAbility` 기본 쿨타임을 `cdMs > 0`일 때만, 회의 중이면 멈춘 시각 기준으로.
+- 테스트 `test/roles5.test.js`.
+
 ### 10.17 — 맵 이름 로고 바로잡기 (표시 10.15)
 - 사용자 의도: "알가모토"는 온실(TIMES 자리), 사막은 MINDS 그대로. `mapTitles.js TEXT` = 온실 `ALGAMOTO` · 사막 `MINDS`(한국어 맵 이름 외계 온실·사막 기지는 그대로).
 - **ALGAMOTO(온실)**: 슬래브 세리프 글자를 **온실 유리**로 — 초록 철 틀(옆면 두께, 유리 면 바로 뒤엔 칠하지 않아 배경이 비침) + 반투명 유리 면(`--ttl-alg-glass*`) + 창살(가로 2줄·세로) + 반사 줄 · O 두 개 속 수정(`gem`) · 왼쪽 흙에서 솟은 수정 기둥 · 오른쪽 선인장(꽃) · A·M·O를 타고 오르는 덩굴 잎 · 흙 화단(이끼 윗줄)과 풀 · 유리 이슬 · 떠도는 포자. 흙에서 솟아오르며 유리가 차오르고(115ms 간격), 다 서면 덩굴·선인장이 자라고 5초마다 유리에 빛이 지나감. 시작 소리 글자마다 유리 '팅'.
@@ -516,7 +535,7 @@ PLAYING ──report / emergency──▶ MEETING_DISCUSS ──discussTime(0이
 4. 능력 로직은 직업 파일의 `abilities[].canTarget/canUse/use`에, 이벤트 반응은 `hooks`에 쓴다. 공통 검증(페이즈·생존·쿨타임·사거리·벽)은 시스템이 하므로 직업은 직업만의 조건만 쓴다.
 5. `npm test`를 돌린다. 정의가 잘못되었으면 서버가 부팅 중에 에러를 낸다.
 6. 시야는 `visionSetting: 'visionCrew' | 'visionMafia'`(어느 방 설정 값을 쓸지)로 정한다. 시스템은 이 속성만 본다. (1단계의 `visionCitizen` 설정은 `visionCrew`로 이름이 바뀌었다.)
-7. **하지 말 것:** `game.js`, `lobby.js`, `winCheck.js`, `vision.js`, `meeting.js`, `vents.js`에 `if (roleId === '...')`를 추가하지 말 것. 시스템 코드는 직업의 속성(`team`, `countsAs`, `seesTeammates`, `hasMissions`, `canVent`, `voteWeight`, `countSetting`, `iconId`, `ejectImmune`, `revealNameOnEject`, `canSabotage`, `seesInfection`, `extraMissions`, `soloKiller`, `whistleOnReport`, 능력의 `rangeBonus`·`cooldownScale`·`teleport`·`fx`·`slot`·`locked`·`gold`·`face`·`sound`·`unlimitedWhenAlone`·`resetWithKill`)과 훅만 참조한다. 중립 승리처럼 판정을 바꿔야 하면 훅에서 `game.declareWin`을 부른다.
+7. **하지 말 것:** `game.js`, `lobby.js`, `winCheck.js`, `vision.js`, `meeting.js`, `vents.js`에 `if (roleId === '...')`를 추가하지 말 것. 시스템 코드는 직업의 속성(`team`, `countsAs`, `seesTeammates`, `hasMissions`, `canVent`, `voteWeight`, `countSetting`, `iconId`, `ejectImmune`, `revealNameOnEject`, `canSabotage`, `seesInfection`, `extraMissions`, `soloKiller`, `whistleToMarked`, 능력의 `rangeBonus`·`cooldownScale`·`teleport`·`fx`·`slot`·`locked`·`gold`·`face`·`sound`·`unlimitedWhenAlone`·`resetWithKill`·`guessRoles`)과 훅만 참조한다. 중립 승리처럼 판정을 바꿔야 하면 훅에서 `game.declareWin`을 부른다.
 8. 방 설정으로 인원을 정하려면 `shared/constants.js`의 `SETTINGS_SCHEMA`에 int 키를 추가하고, `SETTINGS_GROUPS`의 `roles` 탭 시민팀/마피아팀 `sections`(세부 설정 섹션, `detail: true`)에 키를 넣은 뒤 직업 정의에 `countSetting: '<키>'`. 그러면 기본 모드(세부 끔)에서도 그 팀 무작위 후보에 자동으로 들어간다. 중립 직업은 `중립` 섹션(세부와 무관하게 늘 보임).
 
 **정의 형태**
@@ -621,6 +640,7 @@ citizen: { filler: 'citizen', special: [{ roleId: 'police', minPlayers: 6 }] },
 - [x] **10.21 — 폭탄마·직업 조정·회의 직업 목록·사원 방 추가·협곡 아랫길 다시**(표시 10.19): 폭탄마(달기 → 5초 뒤 알림 → 7~10초 폭발, 넘기기, 회의 중 정지·최소 5초, 탄 시체 신고 불가), 영매사 15초·아옵 사거리 +1·역병의사 혼자 남으면 킬 계속, 회의 중 [직업 목록], 사원 방 4곳, 협곡 아랫길 굽은 둑길로
 - [x] **10.22 — 직업 설정 간소화·방장 넘기기·자동 새 버전**(표시 10.21): 기본은 마피아 수·중립·연인만 정하고 팀 직업은 같은 확률 무작위(세부 설정을 켜면 직업별 인원), 방장 넘기기, 배포 뒤 첫 화면이면 자동 새로고침, 영매사 10초, 폰 대기실 설정 판 넘침 수정
 - [x] **10.23 — 긴급 회의 횟수·쿨타임**(표시 10.22): 사람당 긴급 회의 기본 3회(0 = 무제한), 긴급 쿨타임 40초, 사보타주 쿨타임 50초
+- [x] **10.24 — 직업 손질·새 직업·회의 중 지도·입퇴장 알림**(표시 10.23): 저격수·탐정·스토커, 보안관(자경단), 장의사 추적·영매사 유령 화살표·휘슬 걸기·정치인 2표·폭탄마 조정, 중립 추방 직업 공개, 회의 중 지도, 입퇴장 알림, 포자 느려짐 삭제
 - [x] **8.1 — 아옵 판정·능력 버튼**: 배 속 사람을 소화 전까지 산 사람으로 집계(마피아는 소화시키거나 아옵을 잡고 나온 사람까지), 능력 버튼 = KILL 글자 / 권총·금색 권총 + 작은 KILL / 아이콘, 횟수 xN, 스파이 킬 이름 골드건, 휘슬 화살 다시 그림·팝업 문구 줄임
 
 ### 문서

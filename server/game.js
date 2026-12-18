@@ -34,6 +34,7 @@ import { assignLovers } from './systems/lovers.js';
 import { reportBody, callEmergency, emergencyLeft, beginMeeting, castVote, checkAllVoted, resolveMeeting, publicResult, requestSkipDiscuss, checkDiscussSkip, emitDiscussSkip, whistleOnVote } from './systems/meeting.js';
 import { ventAction, exitAllVents, pruneVentFx, enforceVentLimits, ventTimeLeft } from './systems/vents.js';
 import { checkGameEnd } from './systems/gameEnd.js';
+import { tickPointers, pointersFor } from './systems/pointers.js';
 import { initBombs, plantBomb, passBomb, tickBombs, resumeBombs, bombSelf, bombVisibleOn, bombFxFor, bombHeldBy } from './systems/bombs.js';
 import { plagueDeaths, advanceInfections, infectionVisibleTo, isSick } from './systems/infection.js';
 import {
@@ -233,6 +234,8 @@ export class Game extends EventEmitter {
         resetAbilityCooldowns(this, { onlyAbility: 'kill' }, now); // 킬 쿨타임은 일반 쿨타임(killCooldown)으로 재시작
         advanceInfections(this); // 이번 회의에서 감염된 사람은 이제 발병(초록 연출)
         clearBodies(this);
+        tickPointers(this, now); // 시체가 사라졌으니 시체 화살표는 끝(장의사 추적 쿨타임 시작)
+        for (const p of this.players.values()) p.roundKills = 0; // 탐정: "이번 라운드에 죽였나"는 회의마다 새로
         afterMeetingSabotage(this, now); // 사보타주 공용 쿨타임 다시
         afterMeetingBoulders(this, now);
         clearMarks(this); // 표식은 "다음 회의까지" — 회의가 끝나면 사라진다
@@ -478,8 +481,19 @@ export class Game extends EventEmitter {
   swallow(eater, victim) {
     const r = swallow(this, eater, victim);
     eater.stats.kills += 1;
+    eater.roundKills = (eater.roundKills ?? 0) + 1;
     checkGameEnd(this);
     return r;
+  }
+
+  /** 이번 판에 있는 마피아팀이 아닌 직업(중복 없이, 죽은 사람 포함) — 저격수가 고르는 목록 */
+  guessableRoles() {
+    const seen = new Map();
+    for (const p of this.players.values()) {
+      const r = this.getRoleOf(p);
+      if (r && r.team !== 'mafia' && !seen.has(r.id)) seen.set(r.id, { id: r.id, name: r.name, team: r.team, iconId: r.iconId ?? null });
+    }
+    return [...seen.values()].sort((a, b) => a.name.localeCompare(b.name, 'ko')); // 이름순 — 자리 순서가 새지 않게
   }
 
   bellySizeOf(id) {
@@ -549,6 +563,7 @@ export class Game extends EventEmitter {
     tickBoulders(this, now); // 굴러가는 돌에 치이면 가루(사원)
     if (this.phase !== PHASE.PLAYING) return;
     tickBombs(this, now); // 폭탄 폭발(폭탄마)
+    tickPointers(this, now); // 화살표 대상이 사라졌나(장의사 추적·영매사 유령 위치)
     if (this.phase !== PHASE.PLAYING) return;
     enforceVentLimits(this, now); // 체류 제한(직업 ventMaxSec) — 시간이 다 되면 강제로 나온다
     pruneVentFx(this, now);
@@ -627,6 +642,8 @@ export class Game extends EventEmitter {
     const booms = bombFxFor(this, viewer, radius, now);
     const bomb = bombSelf(this, viewer, now);
     const ventLeft = ventTimeLeft(this, viewer, now);
+    const pointers = pointersFor(this, viewer, now);
+    const waiting = viewer.waiting ? Object.keys(viewer.waiting) : [];
     const snap = {
       t: S2C.SNAPSHOT,
       tick: this.tickNo,
@@ -637,6 +654,8 @@ export class Game extends EventEmitter {
         x: r1(viewer.x), y: r1(viewer.y), roomId: viewer.roomId, alive: viewer.alive,
         cooldowns: cooldownRemaining(viewer, now, this.cooldownPausedAt), uses: usesLeft(this, viewer), vent: viewer.vent,
         ...(isSick(viewer) ? { infected: true } : {}),
+        ...(pointers ? { pointers } : {}), // 능력 화살표(본인만 — 장의사 추적·영매사 유령·스토커)
+        ...(waiting.length ? { waiting } : {}), // 대기 중인 능력(화살표가 끝나야 쿨타임이 돈다)
         ...(bomb ? { bomb } : {}), // 내가 든 폭탄(알아챈 뒤부터, 본인만)
         ...(emergencyLeft(this, viewer) !== null ? { emergencyLeft: emergencyLeft(this, viewer) } : {}), // 남은 긴급 회의 횟수(본인만, 무제한이면 없음)
         ...(ventLeft ? { ventLeft: ventLeft.left, ventTotal: ventLeft.total } : {}), // 벤트 체류 남은 시간(본인만 — 기계공)
@@ -718,6 +737,7 @@ export class Game extends EventEmitter {
     this.removeAllListeners('phase');
     this.removeAllListeners('rolesAssigned');
     this.removeAllListeners('private');
+    this.removeAllListeners('broadcast');
     this.removeAllListeners('ended');
     this.removeAllListeners('snapshot');
     this.removeAllListeners('death');

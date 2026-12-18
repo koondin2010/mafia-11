@@ -245,7 +245,7 @@ async function main() {
   });
 
   /* ───── 3. 게임 중 ───── */
-  host.send(C2S.SET_SETTINGS, { settings: { mafiaCount: 1, discussTime: 0, voteTime: 15, emergencyCooldown: 10, emergencyInitialCooldown: 0, roleGunner: 0, rolePlague: 0, rolePsycho: 0, roleGoose: 0, roleMechanic: 0, roleVigilante: 0 } });
+  host.send(C2S.SET_SETTINGS, { settings: { roleDetail: true, mafiaCount: 1, discussTime: 0, voteTime: 15, emergencyCooldown: 10, emergencyInitialCooldown: 0, roleGunner: 0, rolePlague: 0, rolePsycho: 0, roleGoose: 0, roleMechanic: 0, roleVigilante: 0 } });
   await sleep(200);
   for (const c of players.slice(1)) c.send(C2S.SET_READY, { ready: true });
   await sleep(300);

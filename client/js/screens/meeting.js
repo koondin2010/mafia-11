@@ -46,12 +46,17 @@ export function init(c) {
   $('vote-skip').addEventListener('click', () => select('skip'));
   $('vote-confirm').addEventListener('click', confirmVote);
   $('meeting-roles-btn').addEventListener('click', () => toggleRoles());
+  $('snipe-btn').addEventListener('click', toggleSnipe);
+  $('meeting-map-btn').addEventListener('click', () => ctx.toggleMap?.());
+  $('meeting-map-btn').insertAdjacentHTML('afterbegin', iconSvg('map')); // 코드에 고정된 SVG
+  $('snipe-pick-close').addEventListener('click', () => { m && (m.snipeTarget = null, m.sniping = false); renderCards(); });
   $('meeting-roles-close').addEventListener('click', () => toggleRoles(false));
   $('meeting-roles-btn').insertAdjacentHTML('afterbegin', iconSvg('list')); // 코드에 고정된 SVG
   // 회의 중 키 입력이 게임 이동으로 새지 않도록 (input 포커스 시)
   $('meeting-overlay').addEventListener('keydown', (e) => {
     e.stopPropagation();
     if (e.key === 'Escape' && !$('meeting-roles').classList.contains('hidden')) toggleRoles(false);
+    else if (e.key === 'Escape' && !$('map-overlay').classList.contains('hidden')) ctx.toggleMap?.();
   });
 }
 
@@ -68,6 +73,8 @@ export function onStart(c, msg) {
     usedAbilities: new Set(),
     abilityUses: { ...(c.state.selfUses ?? {}) },
     meAlive: !!meIn?.alive,
+    guessRoles: msg.guessRoles ?? null, // 저격수: 고를 수 있는 직업(마피아팀 아님)
+    sniping: false, snipeTarget: null, snipePending: false, sniped: new Map(), // 저격: 모드 · 고른 사람 · 응답 대기 · 맞은 카드
     skipIds: new Set(), // 토론 건너뛰기를 누른 사람
     skipNeeded: msg.skipNeeded ?? Math.max(1, msg.players.filter((p) => p.alive).length - 1),
     lastPhase: null,
@@ -193,6 +200,14 @@ const ARROW_SVG = '<svg viewBox="0 0 96 64" aria-hidden="true">'
   + '<path class="arrow-vane-line" d="M78.5 15.4l2.4-4.2M83.5 13.8l2.2-3.8M78.6 10.6l1.6 2.6M83 6.6l1.6 2.6"/>'
   + '<path class="arrow-nock" d="M90.4 3.4l3.2 5.4"/>'
   + '</svg>';
+// 저격당한 카드: 가운데 총알 구멍 + 사방으로 갈라진 금(정적 SVG, 색은 CSS currentColor)
+const CRACK_SVG = '<svg viewBox="0 0 100 60" preserveAspectRatio="none" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="58" cy="28" r="4.5" fill="currentColor" stroke="none"/><circle cx="58" cy="28" r="7.5" stroke-width="1.4"/><path d="M58 28L30 8L18 3M58 28L24 34L6 44M58 28L46 56M58 28L84 52L96 58M58 28L88 18L99 12M58 28L66 2M38 20l-4 8M74 44l6-6M45 32l-3 9M70 15l9 2" stroke-width="1.3"/></g></svg>';
+function crackEl() {
+  const box = el('span', { class: 'mcard-crack', 'aria-label': '저격당함' });
+  box.innerHTML = CRACK_SVG;
+  return box;
+}
+
 function arrowEl() {
   const box = el('span', { class: 'mcard-arrow', 'aria-label': '휘슬블로어가 알려 준 범인' });
   box.innerHTML = ARROW_SVG;
@@ -220,6 +235,7 @@ export function onWhistle(_c, msg) {
 
 /** 회의 중 능력 결과(본인에게만). 직업 ID 대신 결과 필드로 표시한다 */
 export function onAbilityResult(_c, msg) {
+  if (msg.ability === 'deduce') { ctx.toast('추리에 성공했습니다'); sfx('rolePop'); return; }
   const target = m?.players.find((p) => p.id === msg.targetId);
   if (msg.team) ctx.toast(`${target?.name ?? '대상'}: ${TEAM_LABEL[msg.team] ?? msg.team} 팀이에요`);
 }
@@ -227,6 +243,7 @@ export function onAbilityResult(_c, msg) {
 /** 능력 거부(회의 중 능력) */
 export function onAbilityDenied(_c, msg) {
   if (!m) return false;
+  m.snipePending = false;
   if (m.usedAbilities.has(msg.id)) m.usedAbilities.delete(msg.id);
   renderCards();
   return true;
@@ -345,7 +362,106 @@ function useMeetingAbility(a, targetId) {
 }
 
 function meetingAbilities() {
-  return (ctx.state.role?.abilities ?? []).filter((a) => a.target === 'anyAlivePlayer' && (a.phases ?? []).includes('meeting'));
+  return (ctx.state.role?.abilities ?? []).filter((a) => a.target === 'anyAlivePlayer' && (a.phases ?? []).includes('meeting') && !a.guessRoles);
+}
+
+/* ───── 저격(능력 속성 guessRoles — 투표 시간에 아래 [저격] → 카드 → 직업 목록) ───── */
+
+const snipeAbility = () => (ctx.state.role?.abilities ?? []).find((a) => a.guessRoles);
+function snipeLeft() {
+  const a = snipeAbility();
+  return a ? (m.abilityUses?.[a.id] ?? a.uses ?? 0) : 0;
+}
+const canSnipeNow = () => !!m && !!snipeAbility() && m.meAlive && !m.result && ctx.state.phase === PHASE.MEETING_VOTE && !m.snipePending && snipeLeft() > 0;
+
+function toggleSnipe() {
+  if (!canSnipeNow()) return;
+  m.sniping = !m.sniping;
+  m.snipeTarget = null;
+  m.selected = null;
+  sfx(m.sniping ? 'select' : 'unselect');
+  renderCards();
+}
+
+function pickSnipe(id) {
+  m.snipeTarget = id;
+  sfx('select');
+  renderCards();
+}
+
+function fireSnipe(roleId) {
+  const a = snipeAbility();
+  if (!a || !m.snipeTarget || !canSnipeNow()) return;
+  m.snipePending = true;
+  ctx.send(C2S.USE_ABILITY, { id: a.id, targetId: m.snipeTarget, guess: roleId });
+  m.sniping = false; m.snipeTarget = null;
+  renderCards();
+}
+
+function renderSnipe() {
+  const btn = $('snipe-btn');
+  const has = !!snipeAbility() && m.meAlive && !m.result && ctx.state.phase === PHASE.MEETING_VOTE;
+  show(btn, has);
+  if (has) {
+    const left = snipeLeft();
+    const a = snipeAbility();
+    btn.disabled = !canSnipeNow();
+    btn.classList.toggle('is-on', m.sniping);
+    btn.setAttribute('aria-pressed', String(m.sniping));
+    btn.setAttribute('aria-label', `저격 (총알 ${left}발)`);
+    const bullets = $('snipe-bullets');
+    const key = `${left}/${a.uses}`;
+    if (bullets.dataset.k !== key) {
+      bullets.dataset.k = key;
+      bullets.replaceChildren(...Array.from({ length: a.uses ?? 0 }, (_, i) => {
+        const b = el('span', { class: i < left ? 'snipe-bullet' : 'snipe-bullet is-spent' });
+        b.innerHTML = iconSvg('bullet');
+        return b;
+      }));
+    }
+  }
+  const pick = $('snipe-pick');
+  const target = m.snipeTarget ? m.players.find((p) => p.id === m.snipeTarget) : null;
+  show(pick, !!target && m.sniping);
+  if (target && m.sniping) {
+    $('snipe-pick-title').textContent = `${target.name}의 직업은?`;
+    const list = $('snipe-pick-list');
+    const key = target.id;
+    if (list.dataset.k !== key) {
+      list.dataset.k = key;
+      list.replaceChildren(...(m.guessRoles ?? []).map((r) => {
+        const b = el('button', { type: 'button', class: 'btn btn-secondary snipe-role', 'data-quiet': true, onclick: () => fireSnipe(r.id) });
+        const ic = el('span', { class: 'snipe-role-icon', style: { color: teamColor(r.team) } });
+        ic.innerHTML = iconSvg(r.iconId ?? 'roleCitizen');
+        b.append(ic, el('span', {}, r.name));
+        return b;
+      }));
+    }
+  } else $('snipe-pick-list').dataset.k = '';
+}
+
+/** 서버(모두에게): 저격 결과 { ok, deadId } — 맞으면 카드에 총알 자국, 틀리면 "저격수가 저격에 실패했습니다..." */
+export function onSnipe(c, msg) {
+  if (!m) return;
+  const dead = m.players.find((p) => p.id === msg.deadId);
+  if (dead) dead.alive = false;
+  if (msg.deadId === c.state.you) m.meAlive = false;
+  if (m.snipePending) {
+    m.snipePending = false;
+    const a = snipeAbility();
+    if (a) m.abilityUses[a.id] = Math.max(0, snipeLeft() - 1);
+  }
+  if (msg.ok) m.sniped.set(msg.deadId, true);
+  m.voted.delete(msg.deadId);
+  sfx('gunshot', { volume: 0.8 });
+  const text = msg.ok ? `${dead?.name ?? '누군가'}님이 저격당했습니다.` : '저격수가 저격에 실패했습니다...';
+  $('meeting-chat-list').append(el('li', { class: 'mc-item is-system' }, el('span', { class: 'mc-text' }, text)));
+  const pop = el('div', { class: `snipe-pop${msg.ok ? '' : ' is-fail'}`, role: 'alert' }, el('p', { class: 'snipe-pop-title' }, text));
+  $('meeting-panel').append(pop);
+  setTimeout(() => pop.classList.add('is-out'), 2600);
+  setTimeout(() => pop.remove(), 3100);
+  if (!m.meAlive) { m.sniping = false; m.snipeTarget = null; m.selected = null; }
+  renderCards();
 }
 
 /* ───── 그리기 ───── */
@@ -387,7 +503,11 @@ function renderCards() {
     if (p.lover) cls.push('is-lover');
     const whistled = m.whistle?.killerId === p.id;
     if (whistled) cls.push('is-whistled');
-    if (voting && p.alive) cls.push('is-pickable');
+    const snipeable = m.sniping && p.alive && !isYou && p.role?.team !== 'mafia';
+    if ((voting && p.alive && !m.sniping) || snipeable) cls.push('is-pickable');
+    if (snipeable) cls.push('is-snipe-pickable');
+    if (m.snipeTarget === p.id) cls.push('is-snipe-target');
+    if (m.sniped.has(p.id)) cls.push('is-sniped');
     if (!enter) cls.push('is-settled');
     const badges = el('div', { class: 'mcard-badges' });
     if (m.voted.has(p.id) && !r) badges.append(el('span', { class: 'mcard-voted', 'aria-label': '투표함' }));
@@ -407,10 +527,10 @@ function renderCards() {
       }, a.label);
     }) : [];
     const card = el('button', {
-      type: 'button', class: cls.join(' '), disabled: !(voting && p.alive),
+      type: 'button', class: cls.join(' '), disabled: m.sniping ? !snipeable : !(voting && p.alive),
       style: enter ? { animationDelay: `${Math.min(i, 12) * 30}ms` } : {},
       'aria-label': `${p.name}${p.alive ? '' : ' (사망)'}`,
-      onclick: () => select(p.id),
+      onclick: () => (m.sniping ? pickSnipe(p.id) : select(p.id)),
     },
     el('div', { class: 'mcard-avatar' }, characterCanvas(p.color, 40), p.alive ? null : el('span', { class: 'mcard-x', 'aria-hidden': 'true' })),
     el('div', { class: 'mcard-text' },
@@ -418,7 +538,8 @@ function renderCards() {
       el('span', { class: 'mcard-sub' }, !p.alive ? '사망' : p.role && !isYou ? p.role.name : isYou && p.role ? p.role.name : '')),
     badges,
     chips(p.id),
-    whistled ? arrowEl() : null);
+    whistled ? arrowEl() : null,
+    m.sniped.has(p.id) ? crackEl() : null);
     // 고르면 카드에서 떠오르는 말풍선: "OO에게 투표할까요?" + 초록 [투표] / 빨강 [취소] (다른 카드 위에 겹쳐 뜬다)
     const askBtn = (kind, label, icon, fn) => {
       const btn = el('button', { type: 'button', class: `vote-ask-btn is-${kind}`, 'data-quiet': true, 'aria-label': `${p.name} ${label}`, title: label, onclick: (e) => { e.stopPropagation(); fn(); } });
@@ -428,7 +549,7 @@ function renderCards() {
     };
     const askFresh = m.askShown !== p.id;
     if (voting && m.selected === p.id) m.askShown = p.id;
-    const ask = voting && m.selected === p.id ? el('div', { class: askFresh ? 'vote-ask' : 'vote-ask is-settled', role: 'group', 'aria-label': `${p.name}에게 투표할까요?` },
+    const ask = voting && !m.sniping && m.selected === p.id ? el('div', { class: askFresh ? 'vote-ask' : 'vote-ask is-settled', role: 'group', 'aria-label': `${p.name}에게 투표할까요?` },
       el('p', { class: 'vote-ask-q' }, el('b', {}, p.name), '에게 투표할까요?'),
       el('div', { class: 'vote-ask-btns' }, askBtn('yes', '투표', 'check', confirmVote), askBtn('no', '취소', 'close', cancelSelect))) : null;
     if (abilityBtns.length || ask) return el('div', { class: 'mcard-wrap' }, card, ask, abilityBtns.length ? el('div', { class: 'mcard-actions' }, abilityBtns) : null);
@@ -436,6 +557,7 @@ function renderCards() {
   });
   if (!voting || !m.selected) m.askShown = null;
   $('meeting-cards').replaceChildren(...cards);
+  renderSnipe();
   // 건너뛰기 칩
   const skipBox = $('meeting-skip-chips');
   skipBox.replaceChildren(...(r ? [chips('skip') ?? el('span', { class: 'hint' }, '없음')].filter(Boolean) : []));

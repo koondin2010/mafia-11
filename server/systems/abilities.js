@@ -93,7 +93,7 @@ export function cooldownRemaining(player, now, pausedAt = null) {
  * 능력 사용 요청 처리.
  * @returns {{ ok: true } | { ok: false, reason: string }}
  */
-export function useAbility(game, playerId, { id, targetId }) {
+export function useAbility(game, playerId, { id, targetId, guess }) {
   const now = game.now();
   const player = game.getPlayer(playerId);
   if (!player) return { ok: false, reason: 'noPlayer' };
@@ -107,10 +107,11 @@ export function useAbility(game, playerId, { id, targetId }) {
   if (ability.locked && !player.unlocked?.[id]) return { ok: false, reason: 'locked' }; // 해금 전 능력(스파이 골드건)
   if (player.vent) return { ok: false, reason: 'vent' };
   if (player.transit && game.phase === PHASE.PLAYING) return { ok: false, reason: 'busy' }; // 에어록 통과·곤돌라 안
+  if (player.waiting?.[id]) return { ok: false, reason: 'waiting' }; // 화살표가 끝나기를 기다리는 능력(장의사 추적)
   if ((player.cooldowns[id] ?? 0) > (game.cooldownPausedAt ?? now)) return { ok: false, reason: 'cooldown' }; // 회의 중엔 멈춘 시각 기준
   const limit = usesLimit(game, player, ability);
   if (limit !== null && (player.abilityUses[id] ?? 0) >= limit) return { ok: false, reason: 'noUses' };
-  const ctx = game.ctxFor(player, { ability });
+  const ctx = game.ctxFor(player, { ability, guess: typeof guess === 'string' ? guess.slice(0, 24) : null }); // guess: 저격수 직업 맞히기
 
   let target = null;
   if (ability.target === 'nearbyPlayer' || ability.target === 'player' || ability.target === 'anyAlivePlayer') {
@@ -141,7 +142,12 @@ export function useAbility(game, playerId, { id, targetId }) {
 
   const result = ability.use(ctx, target, ability);
   // use가 쿨타임을 직접 다루지 않았으면 기본 쿨타임을 건다
-  if (!result?.cooldownHandled) setCooldown(player, id, abilityCooldownMs(ability, game.settings) / game.timeScale, now);
+  if (!result?.cooldownHandled) {
+    const cdMs = abilityCooldownMs(ability, game.settings) / game.timeScale;
+    // 회의 중엔 멈춘 시각 기준(쿨타임 0인 회의 능력이 막히지 않게 — 저격수)
+    if (cdMs > 0) setCooldown(player, id, cdMs, game.cooldownPausedAt ?? now);
+    else delete player.cooldowns[id];
+  }
   if (result && result.ok === false) return { ok: false, reason: result.reason ?? 'cancelled' };
   player.abilityUses[id] = (player.abilityUses[id] ?? 0) + 1; // 성공한 사용만 센다
   // 횟수를 다 쓴 능력(자경단 처단·역병의사 킬 등 1회용)은 쿨타임을 돌리지 않는다 — 그대로 꺼진 상태(x0)

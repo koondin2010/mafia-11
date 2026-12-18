@@ -125,13 +125,14 @@ function playing(mapId, { n = 6 } = {}) {
 const dimOf = (game, p) => game.buildSnapshot(p).blackout ?? 1;
 const center = (room) => [(room.x + room.w / 2) * TS, (room.y + room.h / 2) * TS];
 
-test('온실: 포자 폭발 = 산 사람 이동 느려짐(클라 예측용 speedMul) · 고치면 풀림', () => {
+test('온실: 포자 폭발 = 제한 시간 위기 · 아무도 느려지지 않는다(10.24)', () => {
   const { game, clock, list: [m, c] } = playing('greenhouse');
   clock.advance(DEFAULT_SETTINGS.sabotageInitialCooldown * 1000);
   assert.equal(game.requestSabotage(m.id, { kind: 'gh_spores' }).ok, true);
   clock.advance(100);
   const s = game.buildSnapshot(c);
-  assert.ok(s.self.speedMul > 0 && s.self.speedMul < 1, `speedMul ${s.self.speedMul}`);
+  assert.ok(!(s.self.speedMul < 1), `speedMul ${s.self.speedMul}`);
+  assert.ok(!(game.buildSnapshot(m).self.speedMul < 1));
   assert.ok(s.sabotage.leftMs > 0, '포자는 제한 시간 있음');
 });
 

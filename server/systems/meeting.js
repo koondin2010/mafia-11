@@ -105,18 +105,23 @@ export function beginMeeting(game, { cause, callerId = null, bodyId = null, plag
 }
 
 /**
- * 투표 시작: 신고된 시체의 직업이 whistleOnReport(휘슬블로어)면, 그 시체를 신고한 사람에게만(진영 무관)
- * 범인을 알린다. 직업 ID로 분기하지 않는다.
+ * 투표 시작: 직업 속성 whistleToMarked(휘슬블로어)인 사람이 누군가에게 죽었으면, 그가 마지막으로 휘슬을 건 사람
+ * (p.whistleTo, 살아 있을 때)에게만 범인을 알린다 — 죽은 뒤 첫 회의에서 한 번. 클라 메시지는 예전과 같은 whistle.
  */
 export function whistleOnVote(game) {
   const m = game.meeting;
-  if (!m || m.whistle || m.cause !== MEETING_CAUSE.REPORT || !m.bodyKillerId) return null;
-  const victim = game.getPlayer(m.bodyPlayerId);
-  if (!victim || !game.getRoleOf(victim)?.whistleOnReport) return null;
-  const to = game.getPlayer(m.callerId);
-  if (!to) return null;
-  m.whistle = { toId: to.id, killerId: m.bodyKillerId, victimId: victim.id };
-  game.emit('private', { playerId: to.id, msg: { t: S2C.WHISTLE, killerId: m.bodyKillerId, victimId: victim.id } });
+  if (!m || m.whistle) return null;
+  const sent = [];
+  for (const victim of game.players.values()) {
+    if (victim.alive || victim.whistleSent || !victim.killedBy || !victim.whistleTo) continue;
+    if (!game.getRoleOf(victim)?.whistleToMarked) continue;
+    const to = game.getPlayer(victim.whistleTo);
+    victim.whistleSent = true;
+    if (!to?.alive) continue;
+    sent.push({ toId: to.id, killerId: victim.killedBy, victimId: victim.id });
+    game.emit('private', { playerId: to.id, msg: { t: S2C.WHISTLE, killerId: victim.killedBy, victimId: victim.id } });
+  }
+  m.whistle = sent.length ? sent : null;
   return m.whistle;
 }
 
@@ -250,7 +255,7 @@ export function publicResult(game, { outcome, ejected }) {
     if (s.revealRoleOnEject) {
       const role = game.getRoleOf(ejected);
       out.ejectedMafia = role?.team === 'mafia';
-      if (role?.revealNameOnEject) out.ejectedRoleName = role.name;
+      if (role?.revealNameOnEject || role?.team === 'neutral') out.ejectedRoleName = role.name; // 중립은 직업 이름까지(10.24)
     }
     else out.roleHidden = true;
   }

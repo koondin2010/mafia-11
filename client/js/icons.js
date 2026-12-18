@@ -55,6 +55,13 @@ const P = {
   roleBomber: '<circle cx="11" cy="14.5" r="5.5"/><path d="M14.9 10.6l2-2"/><path d="M16.9 8.6c.5-1.6 2-2.6 3.6-2.4"/><path d="M19 3.5v1.3M21.5 5.3l-1 .8M16.6 4.4l.8 1"/><path d="M8.6 12.6a2.4 2.4 0 0 1 1.8-1.6"/>',
   roleSpy: '<path d="M3 11h18M6 11l1.5-5.5h9L18 11"/><circle cx="8.5" cy="15.5" r="2.5"/><circle cx="15.5" cy="15.5" r="2.5"/><path d="M11 15.5h2"/>',
   roleDisciplinarian: '<path d="M4 9h12a4 4 0 0 1 0 8H9a5 5 0 0 1-5-5z"/><circle cx="10" cy="13" r="1.6"/><path d="M16 9V5.5h3"/>',
+  roleSniper: '<circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="1.3"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/>', // 조준경
+  scope: '<circle cx="12" cy="12" r="6.5"/><path d="M12 3v5.5M12 15.5V21M3 12h5.5M15.5 12H21"/><circle cx="12" cy="12" r="1"/>',
+  bullet: '<path d="M9 21V10c0-3 1.3-5.5 3-7 1.7 1.5 3 4 3 7v11z"/><path d="M9 15h6"/>',
+  roleDetective: '<path d="M4 9.5h16"/><path d="M6.5 9.5l1.3-4.5h8.4l1.3 4.5"/><circle cx="9" cy="15" r="2.8"/><circle cx="15" cy="15" r="2.8"/><path d="M11.8 15h.4"/>', // 중절모 + 안경
+  roleStalker: '<path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6z"/><circle cx="12" cy="12" r="2.6"/><path d="M4 21l3-3M20 21l-3-3"/>',
+  eyeTrack: '<path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6z"/><circle cx="12" cy="12" r="2.6"/><path d="M17 3.5h3.5V7"/>',
+  arrowFar: '<path d="M4 20L18 6"/><path d="M11 6h7v7"/><path d="M4 15v5h5"/>', // 먼 곳 가리키기
   magnifier: '<circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5.5 5.5"/>',
   ghostCount: '<path d="M6 20V10a6 6 0 0 1 12 0v10l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5z"/><path d="M10 10v.5M14 10v.5"/>',
   bladeGold: '<path d="M19.5 4.5L9 15l-2-2L17.5 2.5z"/><path d="M6 12l6 6M8 16l-3.5 3.5M4.5 18l1.5 1.5"/><path d="M14 5l2.5 2.5"/>',

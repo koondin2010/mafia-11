@@ -13,6 +13,7 @@ import { isTouch, onLayoutChange } from '../orientation.js';
 import { loadMap, createWorld, predict, applySnapshot, sampleOthers, resetPrediction, roomAt, cooldownLeft, syncDoors, ventTimeLeft } from '../world.js';
 import { updateCrisisHud, drawFixPoint, drawEmergencyGlass, drawDoors, renderSabotageLayer, invalidateSabotageLayer } from '../sabotageUi.js';
 import { drawVentLid, ventAnimFor, lidOpen, crouch, VENT_ANIM_MS } from '../render/ventAnim.js';
+import { drawPointers } from '../render/pointerArrows.js';
 import { createCamera, fitCamera, updateCamera, applyCamera, worldToScreen } from '../render/camera.js';
 import { createMapRenderer, drawStation } from '../render/mapRender.js';
 import { drawMapFx } from '../render/mapFx.js';
@@ -586,9 +587,10 @@ function updateAbilities(now) {
     setButtonAbility(b, shown);
     const uses = world.uses?.[shown.id];
     const left = uses === 0 ? 0 : cooldownLeft(world, shown.id, now); // 다 쓴 능력은 쿨타임 게이지 없이 꺼진 채로
-    paintAbilityButton(b, { leftMs: left, totalMs: cooldownTotals.get(shown.id) ?? 0, hasTarget: !!abilityTargets.get(shown.id) && uses !== 0 });
-    b.disabled = !alive || uses === 0;
-    b.classList.toggle('is-spent', uses === 0);
+    const waiting = !!world.waiting?.has(shown.id); // 장의사 추적: 가리킨 시체를 조사해야 다시 돈다
+    paintAbilityButton(b, { leftMs: left, totalMs: cooldownTotals.get(shown.id) ?? 0, hasTarget: !!abilityTargets.get(shown.id) && uses !== 0 && !waiting });
+    b.disabled = !alive || uses === 0 || waiting;
+    b.classList.toggle('is-spent', uses === 0 || waiting);
     let u = b.querySelector('.uses');
     if (uses !== undefined) {
       if (!u) { u = el('span', { class: 'uses num' }); b.append(u); }
@@ -615,6 +617,7 @@ function toggleMap() {
   const ov = $('map-overlay');
   const open = ov.classList.contains('hidden');
   setMapMode(open && ctx.state.phase === PHASE.PLAYING && !!ctx.state.role?.canSabotage);
+  ov.classList.toggle('in-meeting', open && meeting.isOpen()); // 회의 중엔 회의 화면 위에 — 지도만(미션·사보타주 표시 없음)
   show(ov, open);
   sfx(open ? 'slideIn' : 'slideOut');
   fullMap?.invalidate();
@@ -651,6 +654,19 @@ export function onAbilityResult(_c, msg) {
   if (msg.ability === 'autopsy') {
     examined.add(msg.bodyId);
     showCenter(`${msg.name || '이 사람'}의 직업은 ${msg.roleName}`, msg.infected ? '역병에 감염된 시체예요' : '', { ms: 4200 });
+    sfx('rolePop');
+    return true;
+  }
+  if (msg.ability === 'track') {
+    if (msg.found) showCenter('가장 먼 시체를 가리켜요', `약 ${msg.tiles}칸 · 조사하면 다시 쓸 수 있어요`);
+    else showCenter('찾을 시체가 없어요');
+    sfx('rolePop');
+    return true;
+  }
+  if (msg.ability === 'whistle') { showCenter(`${msg.name}에게 휘슬을 걸었어요`, '내가 죽으면 이 사람에게 범인이 알려져요'); return true; }
+  if (msg.ability === 'stalk') { showCenter(`${msg.name} 추적 시작`, '화살표가 계속 따라가요'); return true; }
+  if (msg.ability === 'inspect') {
+    showCenter(msg.name, msg.killed ? '이번 라운드에 사람을 죽였어요' : '이번 라운드엔 아무도 죽이지 않았어요', { ms: 4200 });
     sfx('rolePop');
     return true;
   }
@@ -914,6 +930,7 @@ function frame(t) {
     if (world.infected) { ctx.toast('역병에 감염됐어요. 다음 회의가 열리면 쓰러집니다'); sfx('plague'); }
   }
   g.setTransform(1, 0, 0, 1, 0, 0);
+  if (!ghostView && !world.eatenBy && playing) drawPointers(g, cam, selfX, selfY, world.pointers, C, time, ts, reducedMotion());
   drawTransitShade(g, canvas.width, canvas.height, onCable ? null : world.transit, now, C); // 해치를 지나는 순간 어두워졌다 밝아짐(에어록만)
   cam.x -= shx; cam.y -= shy;
   cam.scale /= sway.zoom;
@@ -953,9 +970,9 @@ function frame(t) {
   updateBombHud(now, playing);
   if (sabotageMapOpen && mapOpen) renderSabotageLayer(world, world.map, fullMap, now, ctx.send);
   // 유령만: 미니맵/전체 지도에 모든 플레이어 점
-  const dots = ghostView ? [...world.others].map(([id, e]) => ({ x: e.x, y: e.y, color: nameOf(id)?.color, ghost: e.ghost })) : null;
-  const markers = missionMarkers();
-  const extras = {
+  const dots = ghostView && playing ? [...world.others].map(([id, e]) => ({ x: e.x, y: e.y, color: nameOf(id)?.color, ghost: e.ghost })) : null;
+  const markers = playing ? missionMarkers() : null; // 회의 중 지도는 지도만(10.24)
+  const extras = !playing ? {} : {
     doors: [...world.doorsClosed].map((id) => world.map.doors.find((d) => d.id === id)?.tiles ?? []),
     alarms: playing && world.sabotage ? fixPoints.filter((f) => f.kind === world.sabotage.kind) : [],
     boulders: playing && world.rolling?.size ? boulderPositions(world, now) : null,
@@ -1115,6 +1132,7 @@ export function init(c) {
   g = canvas.getContext('2d', { alpha: false });
   new ResizeObserver(resize).observe(canvas);
   onLayoutChange(() => { resize(); hud.setTouchMode(isTouch()); });
+  c.toggleMap = toggleMap; // 회의 화면의 [지도] 버튼
   hud.initHud({
     onMapToggle: toggleMap,
     onLowSpec: () => { resize(); mapRenderer?.clear(); },

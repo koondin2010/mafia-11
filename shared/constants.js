@@ -18,7 +18,7 @@ export const C2S = Object.freeze({
   BACK_TO_LOBBY: 'backToLobby',
   DEBUG: 'debug', // 개발 모드 전용 (NODE_ENV !== 'production')
   INPUT: 'input', // { seq, dx, dy } — PLAYING 중 이동 입력. 1개 = 고정 1/30초 분량의 이동 (이동 중에만 초당 30회)
-  USE_ABILITY: 'useAbility', // { id, targetId? } — 직업 능력 사용 (최종 판정은 서버)
+  USE_ABILITY: 'useAbility', // { id, targetId?, guess? } — 직업 능력 사용 (최종 판정은 서버)
   MISSION_START: 'missionStart', // { missionId } — 내 현재 단계 지점에서 미션 시작 (퍼즐은 서버가 만든다)
   MISSION_SUBMIT: 'missionSubmit', // { answer } — 진행 중인 세션에 답 제출
   MISSION_CANCEL: 'missionCancel', // {} — 진행 중인 세션 취소
@@ -65,7 +65,9 @@ export const S2C = Object.freeze({
   VENT_STATE: 'ventState', // { ventId|null, links:[{id,x,y}] } — 본인에게만
   VENT_DENIED: 'ventDenied', // { action, reason }
   SABOTAGE_DENIED: 'sabotageDenied', // { kind, reason, remainingMs? } — 요청자에게만
-  WHISTLE: 'whistle', // { killerId, victimId } — 휘슬블로어: 투표 시작 때 신고한 사람에게만
+  WHISTLE: 'whistle', // { killerId, victimId } — 휘슬블로어: 죽은 뒤 첫 회의 투표 시작 때 휘슬이 걸린 사람에게만
+  SNIPE: 'snipe', // { ok, deadId } — 저격수: 모두에게(성공이면 맞은 사람, 실패면 저격수가 죽음)
+  PRESENCE: 'presence', // { name, kind: 'left'|'back'|'gone' } — 게임 중 누가 나가거나 다시 들어옴(모두에게, 위 작은 알림)
   ACCOUNT_RESULT: 'accountResult', // { won, xpGained, levelBefore, level, levelXp, levelNeed, ..., newAchievements[{id,name,desc}] } — 로그인한 본인에게만(GAME_OVER)
   ABILITY_RESULT: 'abilityResult', // 직업 능력이 본인에게만 보내는 결과 (예: 조사 → { ability, targetId, team })
   ERROR: 'error',
@@ -214,7 +216,8 @@ export const BOMB = Object.freeze({
   FUSE_MIN_MS: 7000, // 뜬 뒤 터지기까지(최소)
   FUSE_MAX_MS: 10000, // (최대)
   PASS_DELAY_MS: 3000, // 받은 뒤 넘기기까지
-  COUNTDOWN_MS: 3000, // 이만큼 남으면 받은 사람 화면에 카운트다운
+  COUNTDOWN_MS: 5000, // 이만큼 남으면 받은 사람 화면에 카운트다운 (10.24: 3 → 5초)
+  PASS_MIN_LEFT_MS: 5000, // 넘겨받은 사람에게 최소 이만큼은 남는다(10.24)
   AFTER_MEETING_MIN_MS: 5000, // 회의가 끝났을 때 이보다 적게 남았으면 이만큼으로
   PASS_RANGE_TILES: 2, // 넘기기 사거리
   FX_MS: 900, // 폭발 연출을 스냅샷에 싣는 시간
@@ -260,7 +263,7 @@ export const SABOTAGE = Object.freeze({
     // 외계 온실 — 조명: 돔 전체 생장등이 꺼져 시민 시야 축소
     gh_lights: Object.freeze({ mapId: 'greenhouse', roomId: 'gh_lights', name: '조명 차단', fixName: '생장등 다시 켜기', fixDesc: '조명 스위치를 표시등과 똑같이 맞춰 다시 켜세요.', type: 'switches', params: Object.freeze({ count: 8 }), timed: false, blackout: true }),
     // 외계 온실 — 포자: 덩굴이 포자를 뿜어 시민이 느려진다. 제한 시간 안에 공조실 덕트를 못 이으면 마피아 승리
-    gh_spores: Object.freeze({ mapId: 'greenhouse', roomId: 'gh_air', name: '포자 폭발', fixName: '환기 덕트 잇기', fixDesc: '덕트 조각을 돌려 환기 길을 끝까지 이으세요.', type: 'pipes', params: Object.freeze({ cols: 5, rows: 4 }), timed: true, slow: 0.7, alarm: true }),
+    gh_spores: Object.freeze({ mapId: 'greenhouse', roomId: 'gh_air', name: '포자 폭발', fixName: '환기 덕트 잇기', fixDesc: '덕트 조각을 돌려 환기 길을 끝까지 이으세요.', type: 'pipes', params: Object.freeze({ cols: 5, rows: 4 }), timed: true, alarm: true }),
     // 사막 기지 — 기지 정전: 기지 안에서만 시야 축소(바깥은 햇빛)
     ds_blackout: Object.freeze({ mapId: 'desert', roomId: 'ds_power', name: '기지 정전', fixName: '퓨즈함 복구', fixDesc: '끊어진 퓨즈를 같은 숫자의 새 퓨즈로 모두 바꾸세요.', type: 'fuses', params: Object.freeze({ slots: 8, blown: 3 }), timed: false, blackout: true, zone: 'indoor' }),
     // 사막 기지 — 모래폭풍: 바깥 시야가 확 줄고, 제한 시간 안에 레이더 탑 방풍 셔터를 못 내리면 마피아 승리
@@ -442,17 +445,20 @@ export const SETTINGS_SCHEMA = Object.freeze({
   roleDetail: { type: 'bool', default: false, label: '직업 세부 설정', hint: '끄면 마피아·시민 자리마다 그 팀 직업이 같은 확률로 나와요 · 켜면 직업마다 인원을 정해요' },
   roleGoose: { type: 'int', default: 0, min: 0, max: 3, step: 1, label: '캐나다 거위', unit: '명', hint: '죽으면 죽인 사람이 즉시 신고' },
   roleMechanic: { type: 'int', default: 0, min: 0, max: 3, step: 1, label: '기계공', unit: '명', hint: '벤트 사용' },
-  roleVigilante: { type: 'int', default: 0, min: 0, max: 3, step: 1, label: '자경단', unit: '명', hint: '게임당 킬 1번' },
+  roleVigilante: { type: 'int', default: 0, min: 0, max: 3, step: 1, label: '보안관', unit: '명', hint: '쿨타임마다 킬 · 시민을 쏘면 나도 죽음' },
+  roleDetective: { type: 'int', default: 0, min: 0, max: 3, step: 1, label: '탐정', unit: '명', hint: '이번 라운드에 죽였는지 조사' },
+  roleStalker: { type: 'int', default: 0, min: 0, max: 3, step: 1, label: '스토커', unit: '명', hint: '찍은 사람을 화살표로 계속 추적' },
+  roleSniper: { type: 'int', default: 0, min: 0, max: 3, step: 1, label: '저격수', unit: '명', hint: '투표 중 직업을 맞혀 저격(2발)' },
   roleGunner: { type: 'int', default: 0, min: 0, max: 3, step: 1, label: '총잡이', unit: '명', hint: '먼 거리 원격 킬 · 쿨타임 2배' },
   rolePlague: { type: 'int', default: 0, min: 0, max: 3, step: 1, label: '역병의사', unit: '명', hint: '킬 1번 · 시체 감염' },
   roleBomber: { type: 'int', default: 0, min: 0, max: 3, step: 1, label: '폭탄마', unit: '명', hint: '킬 대신 폭탄 · 넘길 수 있음' },
-  roleUndertaker: { type: 'int', default: 0, min: 0, max: 3, step: 1, label: '장의사', unit: '명', hint: '시체 조사로 직업 확인' },
-  rolePolitician: { type: 'int', default: 0, min: 0, max: 3, step: 1, label: '정치인', unit: '명', hint: '투표로 추방되지 않음' },
-  roleMedium: { type: 'int', default: 0, min: 0, max: 3, step: 1, label: '영매사', unit: '명', hint: '유령 수 확인' },
+  roleUndertaker: { type: 'int', default: 0, min: 0, max: 3, step: 1, label: '장의사', unit: '명', hint: '시체 조사 · 가장 먼 시체 추적' },
+  rolePolitician: { type: 'int', default: 0, min: 0, max: 3, step: 1, label: '정치인', unit: '명', hint: '추방되지 않음 · 한 표가 두 표' },
+  roleMedium: { type: 'int', default: 0, min: 0, max: 3, step: 1, label: '영매사', unit: '명', hint: '유령 수·위치 확인' },
   roleSpy: { type: 'int', default: 0, min: 0, max: 3, step: 1, label: '스파이', unit: '명', hint: '가짜 미션을 다 하면 골드건' },
   roleDisciplinarian: { type: 'int', default: 0, min: 0, max: 3, step: 1, label: '군기반장', unit: '명', hint: '킬 + 회의 음소거' },
   rolePsycho: { type: 'int', default: 0, min: 0, max: 1, step: 1, label: '사이코패스', unit: '명', hint: '투표로 추방되면 단독 승리' },
-  roleWhistle: { type: 'int', default: 0, min: 0, max: 2, step: 1, label: '휘슬블로어', unit: '명', hint: '내 시체를 신고한 사람에게 범인 공개' },
+  roleWhistle: { type: 'int', default: 0, min: 0, max: 2, step: 1, label: '휘슬블로어', unit: '명', hint: '휘슬 건 사람에게 내 범인 공개' },
   roleAop: { type: 'int', default: 0, min: 0, max: 1, step: 1, label: '아옵', unit: '명', hint: '사람을 통째로 삼킴 · 혼자 남으면 승리' },
   loversPairs: { type: 'int', default: 0, min: 0, max: 1, step: 1, label: '연인', unit: '쌍', hint: '함께 죽고, 둘 다 마지막 3명 안이면 연인 승리' },
   killInitialCooldown: {
@@ -473,7 +479,7 @@ export const SETTINGS_SCHEMA = Object.freeze({
 export const SETTINGS_GROUPS = Object.freeze([
   { id: 'flow', label: '진행', keys: ['map', 'maxPlayers', 'missionsPerPlayer', 'missionWinPercent', 'missionBarMode', 'ghostSeesRoles'] },
   {
-    id: 'roles', label: '직업', keys: ['mafiaCount', 'rolePsycho', 'roleAop', 'loversPairs', 'roleDetail', 'roleGunner', 'rolePlague', 'roleSpy', 'roleDisciplinarian', 'roleBomber', 'roleGoose', 'roleMechanic', 'roleVigilante', 'roleUndertaker', 'rolePolitician', 'roleMedium', 'roleWhistle'],
+    id: 'roles', label: '직업', keys: ['mafiaCount', 'rolePsycho', 'roleAop', 'loversPairs', 'roleDetail', 'roleGunner', 'rolePlague', 'roleSpy', 'roleDisciplinarian', 'roleBomber', 'roleSniper', 'roleGoose', 'roleMechanic', 'roleVigilante', 'roleUndertaker', 'rolePolitician', 'roleMedium', 'roleWhistle', 'roleDetective', 'roleStalker'],
     // 탭 안 소제목. 기본 = 마피아 수·중립·연인만, 나머지 직업은 자리마다 같은 확률(randomRoleCounts).
     // detail: true인 칸은 '직업 세부 설정'(roleDetail)을 켰을 때만 보인다 — 팀 특수 직업을 채우고 남은 자리는 일반 마피아 / 일반 시민
     sections: [
@@ -481,8 +487,8 @@ export const SETTINGS_GROUPS = Object.freeze([
       { label: '중립', team: 'neutral', keys: ['rolePsycho', 'roleAop'], note: '시민팀 자리에서 뽑아요' },
       { label: '특수', team: 'lovers', keys: ['loversPairs'], note: '직업과 따로 붙는 관계' },
       { label: '세부', team: 'detail', keys: ['roleDetail'] },
-      { label: '마피아팀', team: 'mafia', detail: true, keys: ['roleGunner', 'rolePlague', 'roleSpy', 'roleDisciplinarian', 'roleBomber'], note: '나머지 자리는 일반 마피아' },
-      { label: '시민팀', team: 'citizen', detail: true, keys: ['roleGoose', 'roleMechanic', 'roleVigilante', 'roleUndertaker', 'rolePolitician', 'roleMedium', 'roleWhistle'], note: '나머지 자리는 일반 시민' },
+      { label: '마피아팀', team: 'mafia', detail: true, keys: ['roleGunner', 'rolePlague', 'roleSpy', 'roleDisciplinarian', 'roleBomber', 'roleSniper'], note: '나머지 자리는 일반 마피아' },
+      { label: '시민팀', team: 'citizen', detail: true, keys: ['roleGoose', 'roleMechanic', 'roleVigilante', 'roleUndertaker', 'rolePolitician', 'roleMedium', 'roleWhistle', 'roleDetective', 'roleStalker'], note: '나머지 자리는 일반 시민' },
     ],
   },
   { id: 'mafia', label: '마피아', keys: ['killCooldown', 'killInitialCooldown', 'killRange', 'mafiaWinMode', 'sabotageTime', 'sabotageCooldown', 'sabotageInitialCooldown'] },

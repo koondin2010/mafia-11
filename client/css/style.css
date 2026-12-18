@@ -1227,3 +1227,32 @@ html.rotated .loading { position: absolute; }
 .map-intro.is-on { opacity: 1; }
 .map-intro.is-on.is-out { opacity: 0; transition-duration: 700ms; }
 @media (prefers-reduced-motion: reduce) { .map-intro { transition: none; } }
+
+/* ───── 10.24: 게임 중 입퇴장 알림 · 저격수 ───── */
+.presence { position: absolute; left: 50%; top: calc(var(--s4) + 44px + var(--safe-t)); transform: translateX(-50%); z-index: 29; display: flex; flex-direction: column; align-items: center; gap: 2px; pointer-events: none; }
+.presence-line { margin: 0; padding: 2px var(--s2); border-radius: var(--radius-sm); background: var(--scrim); color: var(--text-2); font-size: var(--fs-12); opacity: 0.85; animation: presence-in 200ms ease-out; transition: opacity 400ms ease-out; white-space: nowrap; }
+.presence-line.is-back { color: var(--text-1); }
+.presence-line.is-out { opacity: 0; }
+@keyframes presence-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 0.85; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .presence-line { animation: none; } }
+
+.snipe-btn { display: inline-flex; align-items: center; gap: var(--s2); color: var(--mafia); border-color: var(--mafia-line); }
+.snipe-btn.is-on { background: var(--sheen), linear-gradient(var(--mafia-fill), var(--mafia-fill)), var(--bg-2); }
+.snipe-bullets { display: inline-flex; gap: 2px; }
+.snipe-bullet svg { width: 14px; height: 14px; display: block; stroke: currentColor; fill: none; stroke-width: 1.8; }
+.snipe-bullet.is-spent { opacity: 0.3; }
+.meeting-card.is-snipe-pickable { outline: 1px dashed var(--mafia-line); outline-offset: -1px; }
+.meeting-card.is-snipe-target { outline: 1px solid var(--mafia); }
+.mcard-crack { position: absolute; inset: 0; z-index: 2; color: var(--text-1); opacity: 0.85; pointer-events: none; }
+.mcard-crack svg { width: 100%; height: 100%; display: block; }
+.snipe-pick { position: absolute; left: 50%; bottom: calc(var(--s4) + 52px); transform: translateX(-50%); z-index: 4; width: min(520px, 92%); display: grid; gap: var(--s2); padding: var(--s3) var(--s4); border: 1px solid var(--mafia-line); border-radius: var(--radius); background: var(--bg-1); box-shadow: var(--float-shadow), var(--gloss); animation: vote-ask-in 200ms ease-out; }
+.snipe-pick-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); }
+.snipe-pick-list { display: flex; flex-wrap: wrap; gap: var(--s2); max-height: 40vh; overflow-y: auto; }
+.snipe-role { display: inline-flex; align-items: center; gap: var(--s1); min-height: 44px; }
+.snipe-role-icon svg { width: 20px; height: 20px; display: block; stroke: currentColor; fill: none; stroke-width: 1.7; }
+.snipe-pop { position: absolute; left: 50%; top: 24%; z-index: 4; transform: translateX(-50%); max-width: min(460px, 88%); padding: var(--s3) var(--s5); border: 1px solid var(--mafia-line); border-radius: var(--radius); background: var(--bg-1); box-shadow: var(--float-shadow), var(--gloss); text-align: center; animation: vote-ask-in 220ms ease-out; transition: opacity 400ms ease-out; }
+.snipe-pop.is-fail { border-color: var(--line-strong); }
+.snipe-pop-title { margin: 0; font-size: var(--fs-20); font-weight: 700; }
+.snipe-pop.is-out { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .snipe-pick, .snipe-pop { animation: none; } }
+#map-overlay.in-meeting { z-index: 10; } /* 회의 중 [지도] — 회의 화면(z 9) 위에 */

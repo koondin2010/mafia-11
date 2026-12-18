@@ -191,6 +191,7 @@ export class Lobby {
     p.client = offlineClient(p.id);
     p.offline = true;
     room.game?.setConnected(p.id, false);
+    this.presence(room, p, 'left');
     const graceMs = [PHASE.LOBBY, PHASE.GAME_OVER].includes(room.phase) ? TIMING.GRACE_LOBBY_MS : TIMING.GRACE_GAME_MS;
     this.clearGrace(room, p.id);
     room.graceTimers.set(p.id, this._setTimeout(() => {
@@ -277,6 +278,7 @@ export class Lobby {
     p.offline = false;
     this.clearGrace(room, p.id);
     room.game?.setConnected(p.id, true);
+    this.presence(room, p, 'back');
     room.lastActive = this.now();
     client.send(this.buildFullState(room, p.id));
     if (room.phase === PHASE.LOBBY) this.sendRoomState(room);
@@ -648,6 +650,16 @@ export class Lobby {
    * 방에서 한 사람을 뺀다 (나가기 · 강퇴 · 재접속 유예 초과 공통). 게임 중이면 퇴장 처리(Game.removePlayer → checkGameEnd),
    * 방장이었으면 다음 사람에게 위임, 아무도 안 남으면 방 정리.
    */
+  /**
+   * 게임 중(대기실·결과 화면 아님) 누가 끊기거나(left) 돌아오거나(back) 아주 나가면(gone) 나머지에게 위 작은 알림(10.24 — 사용자 요청).
+   * 이름만 보낸다(직업·위치 없음). 체험 방·봇은 없음.
+   */
+  presence(room, p, kind) {
+    if (!room.game || room.practice || p.bot || [PHASE.LOBBY, PHASE.GAME_OVER].includes(room.phase)) return;
+    const msg = { t: S2C.PRESENCE, name: p.name, kind };
+    for (const o of room.players.values()) if (o.id !== p.id) o.client.send(msg);
+  }
+
   removeFromRoom(room, playerId, { reason = 'left' } = {}) {
     const p = room.players.get(playerId);
     if (!p) return false;
@@ -657,6 +669,7 @@ export class Lobby {
     if (sess) sess.roomCode = null;
     this.killTokensOf(playerId, reason === 'kicked' ? 'kicked' : 'expired');
     room.game?.removePlayer(playerId);
+    this.presence(room, p, 'gone');
 
     if (room.players.size === 0 || (room.practice && ![...room.players.values()].some((x) => !x.bot))) {
       this.deleteRoom(room);
@@ -858,6 +871,7 @@ export class Lobby {
   bindGame(room, game) {
     game.on('rolesAssigned', () => this.sendRoleReveals(room));
     game.on('private', ({ playerId, msg }) => room.players.get(playerId)?.client.send(msg));
+    game.on('broadcast', ({ msg }) => this.broadcast(room, msg)); // 모두에게(저격 결과 등)
     game.on('snapshot', ({ playerId, msg }) => room.players.get(playerId)?.client.send(msg));
     game.on('death', ({ playerId, cause }) => {
       room.players.get(playerId)?.client.send({ t: S2C.YOU_DIED, cause });
@@ -970,6 +984,7 @@ export class Lobby {
         skipNeeded: discussSkipNeeded(game), // 토론 건너뛰기에 필요한 수 (산 사람 - 1)
         plagueDeaths: (m.plagueDeathIds ?? []).map((id) => ({ id, name: game.getPlayer(id)?.name ?? '' })), // 역병으로 쓰러진 사람
         canVote: viewer.alive,
+        ...(viewer.alive && game.getRoleOf(viewer)?.abilities.some((a) => a.guessRoles) ? { guessRoles: game.guessableRoles() } : {}), // 저격수: 이번 판 마피아팀이 아닌 직업 목록
         serverNow: this.now(),
     };
   }

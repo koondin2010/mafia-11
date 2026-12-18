@@ -54,6 +54,7 @@ export function passBomb(game, playerId, targetId) {
   bomb.holderId = t.id;
   bomb.passReadyAt = now + BOMB.PASS_DELAY_MS / game.timeScale;
   bomb.passedAt = now;
+  bomb.explodeAt = Math.max(bomb.explodeAt, now + BOMB.PASS_MIN_LEFT_MS / game.timeScale); // 넘겨받은 사람은 최소 5초
   return { ok: true };
 }
 
@@ -64,8 +65,9 @@ function explode(game, bomb, now) {
   const bomber = game.getPlayer(bomb.bomberId) ?? null;
   game.bombFx.push({ id: bomb.id, x: holder.x, y: holder.y, at: now });
   const body = killPlayer(game, holder, { cause: 'bomb' });
+  holder.killedBy = bomb.bomberId;
   if (body) { body.burnt = true; body.unreportable = true; body.killerId = bomb.bomberId; }
-  if (bomber) bomber.stats.kills += 1;
+  if (bomber) { bomber.stats.kills += 1; bomber.roundKills = (bomber.roundKills ?? 0) + 1; }
   callRoleHook(holder.roleId, 'onDeath', game.ctxFor(holder, { killer: bomber, cause: 'bomb', body }));
   if (bomber) callRoleHook(bomber.roleId, 'onKill', game.ctxFor(bomber, { victim: holder }));
   checkGameEnd(game);

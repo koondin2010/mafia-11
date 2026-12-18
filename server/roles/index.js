@@ -20,9 +20,12 @@ import disciplinarian from './disciplinarian.js';
 import whistleblower from './whistleblower.js';
 import aop from './aop.js';
 import bomber from './bomber.js';
+import sniper from './sniper.js';
+import detective from './detective.js';
+import stalker from './stalker.js';
 
 /** ▼ 등록된 직업 목록 — 새 직업은 여기에 추가 */
-const ROLE_DEFS = [mafia, gunner, plague, spy, disciplinarian, bomber, citizen, goose, mechanic, vigilante, undertaker, politician, medium, whistleblower, psycho, aop];
+const ROLE_DEFS = [mafia, gunner, plague, spy, disciplinarian, bomber, sniper, citizen, goose, mechanic, vigilante, undertaker, politician, medium, whistleblower, detective, stalker, psycho, aop];
 
 /**
  * 훅 이름. 반환값은 onKillAttempt만 의미가 있다({ cancel: true, reason }이면 킬 취소). 나머지 훅의 반환값은 무시한다.
@@ -74,7 +77,7 @@ export function validateRoleDef(def) {
   need(def.soloKiller === undefined || typeof def.soloKiller === 'boolean', 'soloKiller는 boolean(선택 — 혼자 남으면 단독 승리)');
   need(def.ventCooldown === undefined || (typeof def.ventCooldown === 'number' && def.ventCooldown >= 0), 'ventCooldown은 0 이상 초(선택 — 벤트에서 나온 뒤 다시 들어가기까지)');
   need(def.ventMaxSec === undefined || (typeof def.ventMaxSec === 'number' && def.ventMaxSec >= 0), 'ventMaxSec는 0 이상 초(0 = 제한 없음)(선택 — 벤트 안에 머무를 수 있는 시간, 다 되면 강제로 나온다)');
-  need(def.whistleOnReport === undefined || typeof def.whistleOnReport === 'boolean', 'whistleOnReport는 boolean(선택 — 내 시체가 신고되면 범인을 한 명에게 알린다)');
+  need(def.whistleToMarked === undefined || typeof def.whistleToMarked === 'boolean', 'whistleToMarked는 boolean(선택 — 누군가에게 죽으면 마지막으로 휘슬을 건 사람에게 범인을 알린다)');
   need(def.extraMissions === undefined || (Number.isInteger(def.extraMissions) && def.extraMissions >= 0 && def.extraMissions <= 10), 'extraMissions는 0~10 정수(선택 — 미션을 더 받는다)');
   need(def.iconId === undefined || typeof def.iconId === 'string', 'iconId는 문자열(선택, 클라 icons.js의 직업 아이콘)');
   need(def.countSetting === undefined || (typeof def.countSetting === 'string' && SETTINGS_SCHEMA[def.countSetting]?.type === 'int'), 'countSetting은 int 설정 키(선택)');
@@ -107,6 +110,7 @@ export function validateRoleDef(def) {
     need(!a || a.sound === undefined || (typeof a.sound === 'string' && /^[a-zA-Z]{1,24}$/.test(a.sound)), `${at}.sound는 효과음 이름(선택 — 쓸 때 본인에게만 들리는 소리, 클라 sound.js)`);
     need(!a || a.face === undefined || ABILITY_FACES.includes(a.face), `${at}.face는 ${ABILITY_FACES.join('|')}(선택 — 버튼 모양: kill = KILL 글자, killIcon = 아이콘 + 작은 KILL, 없으면 아이콘만)`);
     need(!a || a.slot === undefined || typeof a.slot === 'string', `${at}.slot은 문자열(선택 — 같은 slot 능력은 버튼 하나를 나눠 쓴다)`);
+    need(!a || a.guessRoles === undefined || typeof a.guessRoles === 'boolean', `${at}.guessRoles는 boolean(선택 — 회의 시작 때 이번 판 마피아팀이 아닌 직업 목록을 받는다)`);
     need(a && typeof a.use === 'function', `${at}.use(함수) 필요`);
   }
   need(def.hooks === undefined || (def.hooks && typeof def.hooks === 'object'), 'hooks는 객체');
@@ -142,7 +146,7 @@ export function registerRole(def, { test = false } = {}) {
     seesInfection: def.seesInfection ?? false,
     extraMissions: def.extraMissions ?? 0,
     soloKiller: def.soloKiller ?? false,
-    whistleOnReport: def.whistleOnReport ?? false,
+    whistleToMarked: def.whistleToMarked ?? false,
     ventCooldown: def.ventCooldown ?? 0,
     ventMaxSec: def.ventMaxSec ?? 0,
   }));
@@ -192,7 +196,7 @@ export function serializeRole(role) {
       cooldown: a.cooldown, cooldownKey: typeof a.cooldown === 'string' ? a.cooldown : null,
       target: a.target, range: a.range ?? null, rangeBonus: a.rangeBonus ?? 0, cooldownScale: a.cooldownScale ?? 1,
       slot: a.slot ?? null, targetHint: a.targetHint ?? 'any',
-      usableIn: a.usableIn, phases: a.phases, uses: a.uses ?? null, locked: !!a.locked, gold: !!a.gold, face: a.face ?? null, sound: a.sound ?? null,
+      usableIn: a.usableIn, phases: a.phases, uses: a.uses ?? null, locked: !!a.locked, gold: !!a.gold, face: a.face ?? null, sound: a.sound ?? null, guessRoles: !!a.guessRoles,
     })),
   };
 }

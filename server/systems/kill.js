@@ -58,7 +58,8 @@ export function performKill(game, killer, victim, ability) {
   }
   // ③④ 사망 + 시체 + 킬러 이동
   const body = killPlayer(game, victim);
-  if (body) body.killerId = killer.id; // 휘슬블로어(whistleOnReport)용 — 서버만 안다
+  if (body) body.killerId = killer.id; // 서버만 안다
+  victim.killedBy = killer.id; // 휘슬블로어(whistleToMarked)용 — 서버만 안다
   if (ability.fx === 'shot') game.addShotFx(killer, victim); // 총격 연출 + 총소리 (원격 킬)
   if ((ability.teleport ?? KILL.TELEPORT) && body) {
     killer.x = body.x;
@@ -68,6 +69,7 @@ export function performKill(game, killer, victim, ability) {
   // ⑤ 쿨타임 + 통계
   setCooldown(killer, ability.id, abilityCooldownMs(ability, game.settings) / game.timeScale, now);
   killer.stats.kills += 1;
+  killer.roundKills = (killer.roundKills ?? 0) + 1; // 탐정 조사용(회의마다 0으로)
   // ⑥ 훅 (onDeath의 body: 캐나다 거위처럼 "내 시체"가 필요한 직업용)
   callRoleHook(victim.roleId, 'onDeath', game.ctxFor(victim, { killer, cause: 'kill', body }));
   callRoleHook(killer.roleId, 'onKill', game.ctxFor(killer, { victim }));

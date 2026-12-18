@@ -1,7 +1,7 @@
 // 화면 전환 관리 + 서버 메시지 → 상태 반영.
 import { S2C, C2S, PHASE, GAME_NAME } from '/shared/constants.js';
 import { Net } from './net.js';
-import { $, show } from './dom.js';
+import { $, el, show } from './dom.js';
 import { hydrateIcons, setIcon } from './icons.js';
 import { initOrientation, toggleFullscreen, isFullscreen, onLayoutChange } from './orientation.js';
 import { initStars, setStarsActive } from './render/stars.js';
@@ -312,7 +312,21 @@ net.on(S2C.MEETING_START, (m) => { state.clockOffset = m.serverNow - Date.now();
 net.on(S2C.VOTE_STATUS, (m) => meeting.onVoteStatus(ctx, m));
 net.on(S2C.MEETING_RESULT, (m) => meeting.onResult(ctx, m));
 net.on(S2C.DISCUSS_SKIP, (m) => meeting.onDiscussSkip(ctx, m));
-net.on(S2C.WHISTLE, (m) => meeting.onWhistle(ctx, m)); // 휘슬블로어: 나에게만 범인
+net.on(S2C.WHISTLE, (m) => meeting.onWhistle(ctx, m)); // 휘슬블로어: 휘슬이 걸린 나에게만 범인
+net.on(S2C.SNIPE, (m) => meeting.onSnipe(ctx, m)); // 저격수: 모두에게 결과
+
+/* 게임 중 누가 나가거나 다시 들어오면 위에 작은 글씨로(거슬리지 않게 — 3.5초 뒤 사라짐, 최대 3줄) */
+const PRESENCE_TEXT = { left: '님의 연결이 끊겼어요', back: '님이 다시 들어왔어요', gone: '님이 나갔어요' };
+net.on(S2C.PRESENCE, (m) => {
+  const box = $('presence');
+  const tail = PRESENCE_TEXT[m.kind];
+  if (!box || !tail || typeof m.name !== 'string') return;
+  const line = el('p', { class: `presence-line is-${m.kind}` }, m.name, tail);
+  box.append(line);
+  while (box.children.length > 3) box.firstElementChild.remove();
+  setTimeout(() => line.classList.add('is-out'), 3500);
+  setTimeout(() => line.remove(), 3900);
+});
 
 net.on(S2C.YOU_DIED, (m) => game.onDied?.(ctx, m?.cause));
 

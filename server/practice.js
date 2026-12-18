@@ -104,6 +104,8 @@ export function changePracticeRole(game, playerId, roleId) {
   p.state = {};
   p.abilityUses = {};
   p.unlocked = undefined;
+  p.pointers = undefined;
+  p.waiting = undefined;
   p.infection = null;
   p.eatenBy = null;
   if (!p.alive) { p.alive = true; p.ghost = false; placeAt(game, p, game.practice.spots.self); } // 유령은 벽 속에 있을 수 있다 → 스폰 자리로

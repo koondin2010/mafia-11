@@ -234,10 +234,16 @@ test('연인 승리: 시민-마피아 연인이 마지막 3명 안에 들면 즉
 
 /* ───────── 휘슬블로어 ───────── */
 
-test('휘슬블로어: 시체가 신고되면 투표 시작 때 신고한 사람에게만 범인', () => {
+test('휘슬블로어: 휘슬을 건 사람에게만 투표 시작 때 범인 (신고자와 무관)', () => {
   const { game, clock, list, inbox } = playing({ roles: ['mafia', 'whistleblower', 'citizen', 'citizen', 'citizen', 'mafia'] });
-  const [m, w, r] = list;
+  const [m, w, r, h] = list;
   readyKill(clock, game);
+  clock.advance(10000);
+  put(w, 40.5, 28.5); put(r, 41.5, 28.5);
+  assert.equal(game.useAbility(w.id, { id: 'whistle', targetId: r.id }).ok, true);
+  clock.advance(16000);
+  put(h, 41.5, 29);
+  assert.equal(game.useAbility(w.id, { id: 'whistle', targetId: h.id }).ok, true, '새로 걸면 옮겨 간다');
   put(m, 44.5, 28.5); put(w, 45.5, 28.5);
   assert.equal(game.useAbility(m.id, { id: 'kill', targetId: w.id }).ok, true);
   put(r, 45.5, 29.5);
@@ -248,13 +254,13 @@ test('휘슬블로어: 시체가 신고되면 투표 시작 때 신고한 사람
   const got = list.filter((p) => (inbox.get(p.id) ?? []).some((x) => x.t === S2C.WHISTLE));
   assert.equal(got.length, 1, '딱 한 명');
   const to = got[0];
-  assert.equal(to.id, r.id, '신고한 사람');
+  assert.equal(to.id, h.id, '마지막으로 휘슬을 건 사람');
   const msg = inbox.get(to.id).find((x) => x.t === S2C.WHISTLE);
   assert.equal(msg.killerId, m.id);
   assert.equal(msg.victimId, w.id);
 });
 
-test('휘슬블로어: 마피아가 신고해도 신고한 사람에게 간다', () => {
+test('휘슬블로어: 휘슬을 안 걸었으면 아무에게도 안 간다 · 긴급 회의여도 간다', () => {
   const { game, clock, list, inbox } = playing({ roles: ['mafia', 'whistleblower', 'citizen', 'citizen', 'citizen', 'mafia'] });
   const [m, w] = list;
   const m2 = list[5];
@@ -264,8 +270,7 @@ test('휘슬블로어: 마피아가 신고해도 신고한 사람에게 간다',
   put(m2, 45.5, 29.5);
   assert.equal(game.report(m2.id).ok, true);
   clock.advance(game.settings.discussTime * 1000);
-  const got = list.filter((p) => (inbox.get(p.id) ?? []).some((x) => x.t === S2C.WHISTLE));
-  assert.deepEqual(got.map((p) => p.id), [m2.id]);
+  assert.equal(list.some((p) => (inbox.get(p.id) ?? []).some((x) => x.t === S2C.WHISTLE)), false);
 });
 
 test('휘슬블로어: 긴급 회의·다른 직업 시체면 아무 일도 없다', () => {
