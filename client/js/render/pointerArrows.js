@@ -11,13 +11,13 @@ const COLOR_KEY = { track: 'ptrTrack', seance: 'ptrSeance', stalk: 'ptrStalk' };
 export function drawPointers(g, selfX, selfY, pointers, C, time, still = false) {
   if (!pointers?.length) return;
   const cx = selfX, cy = selfY - 6; // 몸통 가운데쯤
-  const L = TILE * 0.62; // 화살표 길이
+  const L = TILE * 0.36; // 화살표 길이(10.27에서 0.62 → 0.36)
   for (const p of pointers) {
     const dx = p.x - selfX, dy = p.y - selfY;
     if (Math.hypot(dx, dy) < TILE * 1.1) continue; // 거의 닿았으면 화살표 없이
     const a = Math.atan2(dy, dx);
-    const bob = still ? 0 : Math.sin(time * 2 * Math.PI * 0.9) * 3;
-    const R = TILE * 0.95 + bob; // 캐릭터 몸통(반지름 13) 바로 바깥
+    const bob = still ? 0 : Math.sin(time * 2 * Math.PI * 0.9) * 2;
+    const R = TILE * 0.68 + bob; // 캐릭터 몸통(반지름 13) 바로 바깥에 붙여서
     g.save();
     g.translate(cx + Math.cos(a) * R, cy + Math.sin(a) * R);
     g.rotate(a);

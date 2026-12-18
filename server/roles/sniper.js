@@ -34,8 +34,9 @@ export default {
       key: 'Q',
       iconId: 'blade',
       face: 'kill',
-      description: '사거리 안의 한 명을 제거합니다.',
+      description: '사거리 안의 한 명을 제거합니다(쿨타임 2배).',
       cooldown: 'killCooldown',
+      cooldownScale: 2, // 저격이 있는 대신 킬 쿨타임 2배
       initialCooldown: 'killInitialCooldown',
       range: 'killRange',
       target: 'nearbyPlayer',
@@ -51,7 +52,7 @@ export default {
       name: '저격',
       key: 'S',
       iconId: 'scope',
-      description: '투표 시간에 한 사람의 직업을 맞혀 저격합니다(총알 2발).',
+      description: '투표 시간에 한 사람의 직업을 맞혀 저격합니다(총알 2발, 회의마다 한 발).',
       cooldown: null,
       initialCooldown: null,
       target: 'anyAlivePlayer',
@@ -60,9 +61,11 @@ export default {
       uses: 2,
       guessRoles: true,
       canTarget(ctx, target) { return ctx.game.getRoleOf(target)?.team !== TEAM.MAFIA; },
-      canUse(ctx) { return typeof ctx.guess === 'string' && ctx.guess.length > 0; },
+      // 회의마다 한 발만 — 두 발은 다른 회의에 나눠 쓴다
+      canUse(ctx) { return typeof ctx.guess === 'string' && ctx.guess.length > 0 && ctx.player.state.snipedAt !== ctx.game.meeting?.startedAt; },
       use(ctx, target) {
         const { game, player } = ctx;
+        player.state.snipedAt = game.meeting?.startedAt;
         const hit = target.roleId === ctx.guess;
         if (hit) {
           die(game, target, player, 'snipe');

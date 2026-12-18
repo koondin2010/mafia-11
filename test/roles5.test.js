@@ -125,7 +125,7 @@ test('탐정: 이번 라운드에 죽였는지 · 회의 뒤 초기화 · 마피
   if (game.phase === PHASE.PLAYING) assert.equal(m.roundKills ?? 0, 0);
 });
 
-test('저격수: 투표 중 직업을 맞히면 대상이, 틀리면 저격수가 죽는다 (2발)', () => {
+test('저격수: 투표 중 직업을 맞히면 대상이, 틀리면 저격수가 죽는다 (2발 · 회의마다 한 발)', () => {
   const { game, clock, list: [sn, m2, a, b, c, d, e], all } = playing({ n: 7, settings: { mafiaCount: 2 }, roles: ['sniper', 'mafia', 'detective', 'citizen', 'citizen', 'citizen', 'citizen'] });
   meeting(game, clock, a.id);
   assert.equal(game.useAbility(sn.id, { id: 'snipe', targetId: m2.id, guess: 'mafia' }).reason, 'invalidTarget', '마피아는 못 고른다');
@@ -134,6 +134,13 @@ test('저격수: 투표 중 직업을 맞히면 대상이, 틀리면 저격수�
   assert.deepEqual(all.at(-1), { t: S2C.SNIPE, ok: true, deadId: a.id });
   assert.equal(game.bodies.length, 0, '시체 없음');
   assert.equal(game.buildSnapshot(sn).self.uses.snipe, 1);
+  assert.equal(game.useAbility(sn.id, { id: 'snipe', targetId: b.id, guess: 'detective' }).ok, false, '회의마다 한 발');
+  assert.equal(b.alive, true);
+  clock.advance(game.settings.voteTime * 1000 + 10);
+  clock.advance(TIMING.MEETING_RESULT_MS + 10);
+  assert.equal(game.phase, PHASE.PLAYING);
+  game.emergency.readyAt = 0; // 긴급 공용 쿨타임은 이 테스트와 무관
+  meeting(game, clock, c.id);
   const r2 = game.useAbility(sn.id, { id: 'snipe', targetId: b.id, guess: 'detective' }); assert.equal(r2.ok, true, r2.reason);
   assert.equal(sn.alive, false, '틀리면 저격수가 죽는다');
   assert.equal(b.alive, true);

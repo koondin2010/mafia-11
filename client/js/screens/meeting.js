@@ -372,7 +372,7 @@ function snipeLeft() {
   const a = snipeAbility();
   return a ? (m.abilityUses?.[a.id] ?? a.uses ?? 0) : 0;
 }
-const canSnipeNow = () => !!m && !!snipeAbility() && m.meAlive && !m.result && ctx.state.phase === PHASE.MEETING_VOTE && !m.snipePending && snipeLeft() > 0;
+const canSnipeNow = () => !!m && !!snipeAbility() && m.meAlive && !m.result && ctx.state.phase === PHASE.MEETING_VOTE && !m.snipePending && !m.snipedNow && snipeLeft() > 0; // 회의마다 한 발
 
 function toggleSnipe() {
   if (!canSnipeNow()) return;
@@ -450,6 +450,7 @@ export function onSnipe(c, msg) {
     m.snipePending = false;
     const a = snipeAbility();
     if (a) m.abilityUses[a.id] = Math.max(0, snipeLeft() - 1);
+    m.snipedNow = true;
   }
   if (msg.ok) m.sniped.set(msg.deadId, true);
   m.voted.delete(msg.deadId);
