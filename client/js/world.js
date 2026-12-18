@@ -184,6 +184,7 @@ export function applySnapshot(world, snap, now, moveSpeed) {
   world.ventTotal = snap.self.ventTotal ?? 0;
   world.emergencyMs = snap.emergencyRemainingMs ?? 0;
   world.emergencyAt = now;
+  world.emergencyLeft = snap.self?.emergencyLeft ?? null; // 남은 긴급 회의 횟수(null = 무제한)
   for (const f of snap.ventFx ?? []) {
     const key = `${f.x},${f.y},${Math.round((st - f.age) / 100)}`;
     if (world.ventFxSeen.has(key)) continue;

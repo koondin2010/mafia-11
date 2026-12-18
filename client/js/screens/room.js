@@ -49,6 +49,7 @@ const isHost = (state) => state.room?.hostId === state.you;
 function formatValue(key, v) {
   const s = SETTINGS_SCHEMA[key];
   if (key === 'mafiaCount' && v === 0) return '자동';
+  if (key === 'emergencyPerPlayer' && v === 0) return '무제한';
   if (s.type === 'float') return `${v.toFixed(2).replace(/0$/, '')}${s.unit ?? ''}`;
   return `${v}${s.unit ?? ''}`;
 }

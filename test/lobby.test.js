@@ -169,11 +169,10 @@ test('설정: 마피아 수는 최대 인원 절반 미만, 최대 인원은 현
   assert.equal(sanitizeSettings({ maxPlayers: 4 }, DEFAULT_SETTINGS, { playerCount: 7 }).settings.maxPlayers, 7);
 });
 
-test('설정 스키마: 긴급 회의 쿨타임 2종 존재, 플레이어당 횟수 설정은 없음', () => {
-  assert.deepEqual([SETTINGS_SCHEMA.emergencyCooldown.default, SETTINGS_SCHEMA.emergencyCooldown.min, SETTINGS_SCHEMA.emergencyCooldown.max], [30, 10, 120]);
+test('설정 스키마: 긴급 회의 쿨타임 2종 + 사람당 횟수(기본 3, 0 = 무제한)', () => {
+  assert.deepEqual([SETTINGS_SCHEMA.emergencyCooldown.default, SETTINGS_SCHEMA.emergencyCooldown.min, SETTINGS_SCHEMA.emergencyCooldown.max], [40, 10, 120]);
   assert.deepEqual([SETTINGS_SCHEMA.emergencyInitialCooldown.default, SETTINGS_SCHEMA.emergencyInitialCooldown.min, SETTINGS_SCHEMA.emergencyInitialCooldown.max], [15, 0, 60]);
-  const keys = Object.keys(SETTINGS_SCHEMA).join(',').toLowerCase();
-  assert.equal(/emergency(count|limit|uses|perplayer)/.test(keys), false);
+  assert.deepEqual([SETTINGS_SCHEMA.emergencyPerPlayer.default, SETTINGS_SCHEMA.emergencyPerPlayer.min], [3, 0]);
 });
 
 /* ───── 시작 조건 ───── */

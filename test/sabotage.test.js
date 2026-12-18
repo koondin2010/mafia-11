@@ -182,7 +182,7 @@ test('위기 공용 쿨타임: 마피아 여러 명이 같은 쿨타임을 쓴�
 });
 
 test('첫 사보타주 대기(sabotageInitialCooldown) 설정 · 기본 사보타주 쿨타임 60초', () => {
-  assert.equal(DEFAULT_SETTINGS.sabotageCooldown, 60);
+  assert.equal(DEFAULT_SETTINGS.sabotageCooldown, 50);
   const { game, clock, list: [m] } = playing({ settings: { sabotageInitialCooldown: 5 } });
   assert.equal(game.requestSabotage(m.id, { kind: 'power' }).reason, 'cooldown');
   clock.advance(5000);

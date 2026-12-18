@@ -31,7 +31,7 @@ import { clearMarks, markVisibleTo, isMuted } from './systems/marks.js';
 import { performKill, clearBodies, killPlayer } from './systems/kill.js';
 import { swallow, tickBelly, releaseBelly, digestAll, bellyGroup, isActive } from './systems/belly.js';
 import { assignLovers } from './systems/lovers.js';
-import { reportBody, callEmergency, beginMeeting, castVote, checkAllVoted, resolveMeeting, publicResult, requestSkipDiscuss, checkDiscussSkip, emitDiscussSkip, whistleOnVote } from './systems/meeting.js';
+import { reportBody, callEmergency, emergencyLeft, beginMeeting, castVote, checkAllVoted, resolveMeeting, publicResult, requestSkipDiscuss, checkDiscussSkip, emitDiscussSkip, whistleOnVote } from './systems/meeting.js';
 import { ventAction, exitAllVents, pruneVentFx, enforceVentLimits, ventTimeLeft } from './systems/vents.js';
 import { checkGameEnd } from './systems/gameEnd.js';
 import { initBombs, plantBomb, passBomb, tickBombs, resumeBombs, bombSelf, bombVisibleOn, bombFxFor, bombHeldBy } from './systems/bombs.js';
@@ -638,6 +638,7 @@ export class Game extends EventEmitter {
         cooldowns: cooldownRemaining(viewer, now, this.cooldownPausedAt), uses: usesLeft(this, viewer), vent: viewer.vent,
         ...(isSick(viewer) ? { infected: true } : {}),
         ...(bomb ? { bomb } : {}), // 내가 든 폭탄(알아챈 뒤부터, 본인만)
+        ...(emergencyLeft(this, viewer) !== null ? { emergencyLeft: emergencyLeft(this, viewer) } : {}), // 남은 긴급 회의 횟수(본인만, 무제한이면 없음)
         ...(ventLeft ? { ventLeft: ventLeft.left, ventTotal: ventLeft.total } : {}), // 벤트 체류 남은 시간(본인만 — 기계공)
         ...(viewer.eatenBy ? { eatenBy: viewer.eatenBy, visionTiles: baseRadius } : {}),
         ...(this.bellySizeOf(viewer.id) ? { belly: this.bellySizeOf(viewer.id) } : {}), // 삼킨 사람에게만: 배 속 인원 // 배 속 — 클라는 나를 그리지 않고 삼킨 사람을 따라간다

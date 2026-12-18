@@ -581,3 +581,26 @@ test('기계공 벤트: Q 스킬(nearbyVent) · 체류 10초 뒤 강제로 나�
   clock.advance(400);
   assert.equal(game.vent(m.id, { action: 'enter' }).ok, true);
 });
+
+test('긴급 회의 횟수: 사람마다 emergencyPerPlayer번까지 · 다 쓰면 limit · 시체 신고·다른 사람은 그대로', () => {
+  const { game, clock, list: [, c, c2] } = playing({ n: 6, settings: { emergencyPerPlayer: 2, emergencyInitialCooldown: 0, emergencyCooldown: 10, discussTime: 0 } });
+  const e = game.map.emergency;
+  const backToPlay = () => { for (let i = 0; i < 400 && game.phase !== PHASE.PLAYING; i++) clock.advance(1000); assert.equal(game.phase, PHASE.PLAYING); clock.advance(11000); };
+  const snapLeft = (p) => game.buildSnapshot(p).self.emergencyLeft;
+  assert.equal(snapLeft(c), 2);
+  for (let k = 0; k < 2; k++) {
+    put(c, e.x - 2.5, e.y);
+    assert.equal(game.emergencyButton(c.id).ok, true, `${k + 1}번째`);
+    backToPlay();
+  }
+  assert.equal(snapLeft(c), 0);
+  put(c, e.x - 2.5, e.y);
+  assert.equal(game.emergencyButton(c.id).reason, 'limit');
+  put(c2, e.x + 2.5, e.y);
+  assert.equal(game.emergencyButton(c2.id).ok, true); // 다른 사람은 자기 횟수대로
+});
+
+test('긴급 회의 횟수 0 = 무제한 (스냅샷에 emergencyLeft 없음)', () => {
+  const { game, list: [, c] } = playing({ settings: { emergencyPerPlayer: 0 } });
+  assert.equal('emergencyLeft' in game.buildSnapshot(c).self, false);
+});

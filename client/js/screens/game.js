@@ -738,7 +738,7 @@ function frame(t) {
   drawDoors(g, world.map, world.doorsClosed, ts, C, now);
   for (const f of fixPoints) drawFixPoint(g, f, ts, playing && world.sabotage?.kind === f.kind, time, C);
   // 위기 중엔 긴급 버튼에 유리 상자가 씌워진다(누를 수 없음)
-  if (playing && world.sabotage) drawEmergencyGlass(g, world.map, ts, C);
+  if (playing && (world.sabotage || world.emergencyLeft === 0)) drawEmergencyGlass(g, world.map, ts, C);
 
   // 미션 스테이션 (상태는 내 목록 기준. 화면 근처만)
   const vw = cam.viewW / cam.scale / 2 + ts * 2, vh = cam.viewH / cam.scale / 2 + ts * 2;
@@ -989,8 +989,10 @@ function updateEmergencyHud(now) {
   show(box, on);
   if (!on) { if (emPanel?.isOpen()) emPanel.close(true); return; }
   const left = Math.max(0, world.emergencyMs - (now - world.emergencyAt));
-  const locked = !!world.sabotage; // 위기(정전·산소) 중엔 버튼이 유리 덮개로 잠김 — "가능"을 띄우지 않는다
-  const txt = locked ? '긴급 회의 잠김' : left > 0 ? `긴급 회의 ${Math.ceil(left / 1000)}초` : '긴급 회의 가능';
+  const spent = world.emergencyLeft === 0; // 내 긴급 회의 횟수를 다 씀
+  const locked = !!world.sabotage || spent; // 위기(정전·산소) 중이거나 횟수를 다 쓰면 잠김 — "가능"을 띄우지 않는다
+  const uses = world.emergencyLeft > 0 ? ` · ${world.emergencyLeft}회` : '';
+  const txt = spent ? '긴급 회의 다 씀' : locked ? '긴급 회의 잠김' : left > 0 ? `긴급 회의 ${Math.ceil(left / 1000)}초${uses}` : `긴급 회의 가능${uses}`;
   if (box.dataset.txt !== txt) {
     box.dataset.txt = txt;
     box.innerHTML = iconSvg('alarm');
@@ -1133,7 +1135,7 @@ export function init(c) {
   emPanel = createEmergencyPanel({
     state: () => {
       const left = world ? Math.max(0, world.emergencyMs - (performance.now() - world.emergencyAt)) : 0;
-      return { lockedBy: world?.sabotage ? 'sabotage' : left > 0 ? 'cooldown' : null, leftMs: left };
+      return { lockedBy: world?.emergencyLeft === 0 ? 'limit' : world?.sabotage ? 'sabotage' : left > 0 ? 'cooldown' : null, leftMs: left, usesLeft: world?.emergencyLeft ?? null };
     },
     onPress: () => ctx.sendQuiet(C2S.EMERGENCY, {}),
   });

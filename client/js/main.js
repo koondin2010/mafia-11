@@ -298,7 +298,8 @@ net.on(S2C.EMERGENCY_DENIED, (m) => {
   const t = m.reason === 'cooldown' ? `긴급 버튼은 ${Math.ceil((m.remainingMs ?? 0) / 1000)}초 뒤에 누를 수 있어요`
     : m.reason === 'range' ? '긴급 버튼에 더 가까이 가야 해요'
       : m.reason === 'vent' ? '벤트 안에서는 누를 수 없어요'
-        : m.reason === 'sabotage' ? '사보타주를 먼저 고쳐야 해요' : null;
+        : m.reason === 'sabotage' ? '사보타주를 먼저 고쳐야 해요'
+          : m.reason === 'limit' ? '이번 판 긴급 회의를 다 썼어요' : null;
   if (t) { toast(t); sfx('deny'); }
 });
 net.on(S2C.VENT_DENIED, (m) => game.onVentDenied?.(ctx, m));

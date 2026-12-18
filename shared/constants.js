@@ -418,8 +418,12 @@ export const SETTINGS_SCHEMA = Object.freeze({
       { value: 'hidden', label: '숨김' },
     ],
   },
+  emergencyPerPlayer: {
+    type: 'int', default: 3, min: 0, max: 9, step: 1, label: '긴급 회의 횟수', unit: '회',
+    hint: '한 사람이 한 판에 누를 수 있는 횟수 · 0 = 무제한 (시체 신고는 횟수 없음)',
+  },
   emergencyCooldown: {
-    type: 'int', default: 30, min: 10, max: 120, step: 5, label: '긴급 회의 쿨타임', unit: '초',
+    type: 'int', default: 40, min: 10, max: 120, step: 5, label: '긴급 회의 쿨타임', unit: '초',
     hint: '회의 종료 후 · 전원 공용',
   },
   emergencyInitialCooldown: {
@@ -427,7 +431,7 @@ export const SETTINGS_SCHEMA = Object.freeze({
     hint: '게임 시작 직후',
   },
   sabotageTime: { type: 'int', default: 45, min: 30, max: 90, step: 5, label: '위기 제한 시간', unit: '초', hint: '산소·포자·모래폭풍을 이 안에 못 고치면 마피아 승리 (정전·조명은 제한 시간 없음)' },
-  sabotageCooldown: { type: 'int', default: 60, min: 30, max: 180, step: 10, label: '사보타주 쿨타임', unit: '초', hint: '위기 사보타주 두 개가 함께 쓰는 마피아팀 공용 쿨타임' },
+  sabotageCooldown: { type: 'int', default: 50, min: 30, max: 180, step: 10, label: '사보타주 쿨타임', unit: '초', hint: '위기 사보타주 두 개가 함께 쓰는 마피아팀 공용 쿨타임' },
   sabotageInitialCooldown: { type: 'int', default: 30, min: 0, max: 120, step: 5, label: '첫 사보타주 대기', unit: '초', hint: '게임 시작 직후 위기 사보타주를 쓸 수 있을 때까지' },
   missionWinPercent: { type: 'int', default: 100, min: 50, max: 100, step: 10, label: '미션 승리 조건', unit: '%', hint: '전체 미션 중 이만큼 끝내면 시민 승리 · 미션 진행 바도 이 목표 기준으로 차요' },
   discussTime: { type: 'int', default: 45, min: 0, max: 180, step: 15, label: '토론 시간', unit: '초', hint: '0 = 바로 투표' },
@@ -483,7 +487,7 @@ export const SETTINGS_GROUPS = Object.freeze([
   },
   { id: 'mafia', label: '마피아', keys: ['killCooldown', 'killInitialCooldown', 'killRange', 'mafiaWinMode', 'sabotageTime', 'sabotageCooldown', 'sabotageInitialCooldown'] },
   { id: 'sight', label: '시야·속도', keys: ['moveSpeed', 'visionCrew', 'visionMafia'] },
-  { id: 'meeting', label: '회의', keys: ['emergencyCooldown', 'emergencyInitialCooldown', 'discussTime', 'voteTime', 'revealRoleOnEject', 'showBodyRoom', 'anonymousVotes'] },
+  { id: 'meeting', label: '회의', keys: ['emergencyPerPlayer', 'emergencyCooldown', 'emergencyInitialCooldown', 'discussTime', 'voteTime', 'revealRoleOnEject', 'showBodyRoom', 'anonymousVotes'] },
 ]);
 
 /** 시민 미션 승리에 필요한 단계 수 — 설정 missionWinPercent(%) 기준, 최소 1 (서버 판정·클라 진행 바가 같이 쓴다) */

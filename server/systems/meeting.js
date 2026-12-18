@@ -53,8 +53,18 @@ export function callEmergency(game, playerId) {
   const e = game.map.emergency;
   if (Math.hypot(e.x * WORLD.TILE - p.x, e.y * WORLD.TILE - p.y) > WORLD.INTERACT_EMERGENCY_TILES * WORLD.TILE) return { ok: false, reason: 'range' };
   if (crisisBlocksEmergency(game)) return { ok: false, reason: 'sabotage' }; // 위기(정전·산소) 중엔 긴급 버튼 불가(신고는 가능)
+  if (emergencyLeft(game, p) === 0) return { ok: false, reason: 'limit' }; // 사람마다 한 판 횟수(설정 emergencyPerPlayer, 0 = 무제한)
   if (!canCallEmergency(game, now)) return { ok: false, reason: 'cooldown', remainingMs: emergencyRemainingMs(game, now) };
-  return game.callMeeting(MEETING_CAUSE.EMERGENCY, playerId);
+  const r = game.callMeeting(MEETING_CAUSE.EMERGENCY, playerId);
+  if (r?.ok) p.emergencyUsed = (p.emergencyUsed ?? 0) + 1;
+  return r;
+}
+
+/** 이 사람이 이번 판에 더 누를 수 있는 긴급 회의 횟수. 무제한(설정 0)이면 null */
+export function emergencyLeft(game, p) {
+  const limit = game.settings.emergencyPerPlayer ?? 0;
+  if (!limit) return null;
+  return Math.max(0, limit - (p.emergencyUsed ?? 0));
 }
 
 /* ───────── 시작 (MEETING_DISCUSS 진입, 한 틱 안에서) ───────── */

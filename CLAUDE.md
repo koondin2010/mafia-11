@@ -52,12 +52,11 @@ MAFIA_DEV_LOGIN=1 npm start   # 개발 전용: 첫 화면에 "개발용 로그�
   - 아옵: 혼자 살아남음(배 속 사람도 소화 전까지는 산 사람). 마피아와 1:1로 남으면 끝나지 않고 둘 중 하나가 상대를 잡아야 한다.
 - 마피아는 쿨타임마다 킬을 하고, 시민은 맵의 미션을 수행한다. 신고 또는 긴급 버튼 → 회의 → 토론 → 투표 → 추방 순서로 진행한다. 맵 중앙에 긴급 회의 버튼이 있는 방(`hub`)이 있다. 내 위치만 표시되는 미니맵/전체 지도가 있다.
 - **긴급 회의 규칙 (중요)**
-  - 플레이어별 긴급 회의 횟수 제한은 **없다**.
+  - 플레이어별 긴급 회의 횟수는 방 설정 `emergencyPerPlayer`(기본 3회, 0~9, 0 = 무제한 — 10.23 사용자 요청으로 바뀜). 시체 신고는 횟수와 무관.
   - 대신 **메인 긴급 버튼 자체에 공용 쿨타임**이 있다. 시체 신고로 열린 회의든 긴급 버튼으로 열린 회의든, **회의가 끝나는 순간(RESULT 종료 후 PLAYING 복귀 시점)부터** 쿨타임이 시작된다. 그동안은 **모든 플레이어가 긴급 버튼을 쓸 수 없다**.
   - 게임 시작 직후에도 초기 쿨타임이 적용된다.
   - **시체 신고는 쿨타임의 영향을 받지 않는다.**
-  - 쿨타임 값은 방 설정 `emergencyCooldown`(기본 30초, 10~120)과 `emergencyInitialCooldown`(기본 15초, 0~60)으로 조절한다.
-  - "플레이어당 긴급 회의 횟수" 설정은 만들지 않는다.
+  - 쿨타임 값은 방 설정 `emergencyCooldown`(기본 40초 — 10.23 전엔 30, 10~120)과 `emergencyInitialCooldown`(기본 15초, 0~60)으로 조절한다.
 - 페이즈: `LOBBY → ROLE_REVEAL → PLAYING → MEETING(DISCUSS → VOTE → RESULT) → PLAYING … → GAME_OVER → LOBBY`
 
 ### 1단계에서 정한 세부 규칙
@@ -225,10 +224,10 @@ PLAYING ──report / emergency──▶ MEETING_DISCUSS ──discussTime(0이
 | 트리거 | C→S | 조건 | 실패 응답 |
 |---|---|---|---|
 | 시체 신고 | `report {}` | PLAYING · 살아 있음 · 벤트 밖 · 시체 2.5타일 이내 · 벽 너머 불가. **긴급 쿨타임과 무관** | `reportDenied {reason: range\|blocked\|dead\|vent\|phase}` |
-| 긴급 버튼 | `emergency {}` | PLAYING · 살아 있음 · 벤트 밖 · 버튼 3.4타일 이내(테이블이 4×4라 2타일은 닿지 않음) · 공용 쿨타임 | `emergencyDenied {reason: cooldown\|range\|dead\|vent\|phase, remainingMs}` |
+| 긴급 버튼 | `emergency {}` | PLAYING · 살아 있음 · 벤트 밖 · 버튼 3.4타일 이내(테이블이 4×4라 2타일은 닿지 않음) · 공용 쿨타임 | `emergencyDenied {reason: limit\|cooldown\|range\|dead\|vent\|phase, remainingMs}` |
 | 캐나다 거위 | (훅) | 킬로 죽으면 `afterAction`으로 킬러 명의 `forceReport` | — |
 - **동시 요청**: 서버는 단일 스레드라 먼저 처리된 요청이 회의를 열고, 나머지는 `phase`로 거부된다. 유령은 둘 다 못 한다.
-- **긴급 버튼 규칙**: 게임 시작 후 `emergencyInitialCooldown`, 회의(원인 무관)가 끝난 뒤 `emergencyCooldown` 동안 모두가 못 누른다. 사람별 횟수 제한 없음. 스냅샷 `emergencyRemainingMs`(공용 정보) → HUD 칩 "긴급 회의 N초 / 가능", 버튼 앞 안내에 남은 초.
+- **긴급 버튼 규칙**: 게임 시작 후 `emergencyInitialCooldown`, 회의(원인 무관)가 끝난 뒤 `emergencyCooldown` 동안 모두가 못 누른다. 사람별 횟수는 `emergencyPerPlayer`(10.23, 다 쓰면 `emergencyDenied{reason:'limit'}`). 스냅샷 `emergencyRemainingMs`(공용 정보)·`self.emergencyLeft`(제한이 있을 때 본인 남은 횟수) → HUD 칩 "긴급 회의 N초 · K회 / 가능 · K회 / 다 씀", 버튼 앞 안내에 남은 초.
 - **회의 시작** (`beginMeeting`, MEETING_DISCUSS 진입): 입력 큐 비움(이동 정지) · 벤트에서 꺼냄 · `cancelAllMissionSessions('meeting')`(클라는 토스트 없이 모달 닫음) · `snapshotProgressForMeeting` · `onMeetingStart` 훅 → 수신자별 `meetingStart {kind, callerId, callerName, bodyRoomId?/bodyRoomName?(showBodyRoom이고 신고일 때만), players[{id,name,color,alive,role?}], discussMs, voteMs, resultMs, anonymousVotes, canVote}`. `role`은 `getVisibleRoleInfo`를 거친 것만(자기 자신·마피아 동료·유령 공개 옵션).
 - **토론 건너뛰기**: `skipDiscuss {on}` — DISCUSS 중 · 산 사람만 · 켜고 끌 수 있음. 모두에게 `discussSkip {ids, needed}`(`meetingStart.skipNeeded`도 같은 값). `needed = max(1, 산 사람(연결 중) − 1)`이고, 요청한 산 사람(연결 중) 수가 needed 이상이 되면 즉시 MEETING_VOTE(투표 시간은 처음부터 전부). 누가 나가면 needed를 다시 계산해 바로 검사한다(`removePlayer`). `discussTime`이 0이면 DISCUSS가 없으니 해당 없음. 클라: 토론 중 하단 [토론 건너뛰기 n/m] 토글 + 카드에 건너뛰기 표시.
 - **투표**: `vote {target: playerId | 'skip'}` — VOTE 중 · 산 사람만 · 한 번(변경 불가) · 산 사람 대상(자기 자신 가능). 모두에게 `voteStatus {votedIds}`(누가 했는지만, 대상은 비공개). 거부는 요청자에게 `voteStatus {denied, votedIds}`. 산 사람(연결 중) 전원이 투표하면 2초 뒤 결과, 연결이 끊긴 사람은 기권으로 빠져 회의가 멈추지 않는다.
@@ -280,7 +279,7 @@ PLAYING ──report / emergency──▶ MEETING_DISCUSS ──discussTime(0이
 - **추방 결과 문구** (`revealRoleOnEject`, 기본 ON): "OO는 마피아였습니다." / "OO는 마피아가 아니었습니다."(마피아팀 여부만 — 중립은 구분 불가) + "마피아가 n명 남았습니다." 서버 `meetingResult.ejectedMafia`·`mafiaLeft`. 직업 이름은 보내지 않는다. `ejectImmune` 직업(정치인)이 최다 득표면 추방 없이 `immune{id, roleName}` → "정치인은 추방되지 않았습니다." + 남은 마피아 수.
 - **색 겹침 없음**: 15색(`COLORS`)이 서로 충분히 다르고(`test/colors.test.js`), 한 방에서 같은 색 선택 불가.
 - **사보타주** (`server/systems/sabotage.js`, 직업 속성 `canSabotage` — 기본 = 마피아팀):
-  - (8단계에서 바뀜 — 전력은 정전, 산소는 oxygen 미니게임) 위기 `power`(전력실) · `oxygen`(산소 생성실) — 일반 미션보다 오래 걸린다. 한 번에 하나, 게임 시작 대기 `sabotageInitialCooldown`(기본 30초, 10.18). 두 위기는 **마피아팀 전체가 함께 쓰는 공용 쿨타임** `sabotageCooldown`(기본 60초 — 10.18 전엔 90, 30~180) — 고친 뒤부터. 제한 시간 `sabotageTime`(기본 45초) 안에 아무나(산 사람) 그 방 수리 지점(`fix:<kind>`, 레이아웃 `rooms[].sabotage`)에서 수리 미션(missionId `sabotage:<kind>`, 미션 세션 재사용)을 끝내면 해결. 시간이 다 되면 `endGame('mafia','sabotage')`. 위기 중엔 긴급 버튼 불가(`emergencyDenied{reason:'sabotage'}`), 시체 신고는 가능. **신고로 회의가 열리면 위기는 멈췄다가(`suspended`), 회의가 끝나면 제한 시간을 처음부터 다시 걸고 이어진다.**
+  - (8단계에서 바뀜 — 전력은 정전, 산소는 oxygen 미니게임) 위기 `power`(전력실) · `oxygen`(산소 생성실) — 일반 미션보다 오래 걸린다. 한 번에 하나, 게임 시작 대기 `sabotageInitialCooldown`(기본 30초, 10.18). 두 위기는 **마피아팀 전체가 함께 쓰는 공용 쿨타임** `sabotageCooldown`(기본 50초 — 10.18 전엔 90, 10.23 전엔 60, 30~180) — 고친 뒤부터. 제한 시간 `sabotageTime`(기본 45초) 안에 아무나(산 사람) 그 방 수리 지점(`fix:<kind>`, 레이아웃 `rooms[].sabotage`)에서 수리 미션(missionId `sabotage:<kind>`, 미션 세션 재사용)을 끝내면 해결. 시간이 다 되면 `endGame('mafia','sabotage')`. 위기 중엔 긴급 버튼 불가(`emergencyDenied{reason:'sabotage'}`), 시체 신고는 가능. **신고로 회의가 열리면 위기는 멈췄다가(`suspended`), 회의가 끝나면 제한 시간을 처음부터 다시 걸고 이어진다.**
   - 문 닫기 `doors{doorId}`: `layout.doorRooms` 방(8단계: 3곳)의 출입구(buildMap이 복도-방 경계 타일을 8방향 연결로 묶어 자동 생성, 문 8개)를 **문 하나씩** 10초 동안 고체+불투명으로 → 이동·시야 차단, 걸쳐 있던 사람은 밀려남. 쿨타임은 문마다: 다시 열린 뒤 60초, 게임 시작·회의 끝 직후 10초(`DOOR_INITIAL_MS`). 회의가 열리면 전부 열림. 위기와 별개. 클라는 닫힐 때 문짝 두 개가 양끝에서 미끄러져 맞물리고(260ms, ease-out), 열릴 때는 반대로 양끝으로 빠진다(340ms, ease-in-out). 도중에 상태가 바뀌면 그 자리에서 이어서 반대로(`sabotageUi.js doorAnim`).
   - 스냅샷: 모두 `sabotage{kind,leftMs}`·`doorsClosed[doorId]`, `canSabotage` 직업만 `sabotageReadyMs`·`doorReadyMs{doorId: ms | -1(닫힘)}` (마피아팀 모두 같은 값). 거부 `sabotageDenied{reason: phase|role|rate|badRoom|active|cooldown}`.
   - 클라: 마피아팀은 **지도를 열면(M·지도 아이콘·미니맵) 그대로 사보타주 지도** — 전력실·산소 생성실 버튼 + 문마다 작은 버튼(쿨타임 남은 초를 버튼 안에, 닫힌 문은 빨강). 게임 시작 때 지도 아이콘에 "!"(처음 열면 사라짐). 별도 사보타주 버튼은 없다. 위기 중 상단 가운데 "이름 · 남은 초 · 방", 화면 테두리 1초 주기 빨간 경보(reduced-motion이면 고정), 미니맵 경고 삼각형, 수리 지점 깜빡임, 마지막 10초 틱 소리. Esc로 지도 닫기.
@@ -357,7 +356,7 @@ PLAYING ──report / emergency──▶ MEETING_DISCUSS ──discussTime(0이
 - **긴급 버튼 잠금**: 위기(정전·산소)가 진행 중이면 긴급 버튼 불가(`crisisBlocksEmergency` = 위기 있음, 문 닫기는 해당 없음, 시체 신고는 가능). 클라는 HUD 칩 "긴급 회의 잠김"(`.is-locked`, `--alarm`) — "가능"을 띄우지 않음, 버튼 앞 안내 "긴급 회의 · 사보타주 중", 버튼 위에 유리 상자(`sabotageUi.drawEmergencyGlass`, 매 프레임, 3/4 시점 윗면·정면·뒷모서리·반사광).
 - **산소 경보음**: 제한 시간 위기 중 2초마다 `crisisSiren`("빰 빰" — 220Hz 톱니 + 110Hz 사각·사인, 0.27초 두 번, 끝이 살짝 처짐). 첫 경보는 시작 알림 0.7초 뒤. `sabotageUi.updateCrisisHud`가 낸다.
 - **속도·시야**: `BASE_SPEED_TILES` 4.2 → 3.7. `visionCrew`/`visionMafia`는 `float`(0.5 단위) 5.5/6.5.
-- **패치 내역 창**: 새 소식은 열 때 설정 창 내용으로 높이를 재서 고정(`openSheet(..., {heightOf})`, `offsetHeight`라 강제 회전과 무관) → 안쪽 목록만 스크롤. 줄 높이 38px. 작은 패치는 묶어서 한 버전으로, **표시 버전은 빈 번호 없이 이어서** 붙인다(문서의 단계 번호와 다름): 10.2 = 10.2~10.3 · 10.3 = 10.4~10.5 · 10.4 = 10.6~10.7 · 10.5 = 10.8 · 10.6 = 10.9 · 10.7 = 10.10. 10.8 = 10.11 · 10.9 = 10.12 · 10.10 = 온실 로고 TIMES · 10.11 = 10.13 · 10.12 = 에어록 안내 · 10.13 = 10.15 · 10.14 = 10.16 · 10.15 = 10.17 · 10.16 = 10.18 · 10.17 = 10.19 · 10.18 = 10.20 · 10.19 = 10.21 · 10.20 = 폭탄 그림·배포 대기 · 10.21 = 10.22. 다음 배포는 표시 10.22부터.
+- **패치 내역 창**: 새 소식은 열 때 설정 창 내용으로 높이를 재서 고정(`openSheet(..., {heightOf})`, `offsetHeight`라 강제 회전과 무관) → 안쪽 목록만 스크롤. 줄 높이 38px. 작은 패치는 묶어서 한 버전으로, **표시 버전은 빈 번호 없이 이어서** 붙인다(문서의 단계 번호와 다름): 10.2 = 10.2~10.3 · 10.3 = 10.4~10.5 · 10.4 = 10.6~10.7 · 10.5 = 10.8 · 10.6 = 10.9 · 10.7 = 10.10. 10.8 = 10.11 · 10.9 = 10.12 · 10.10 = 온실 로고 TIMES · 10.11 = 10.13 · 10.12 = 에어록 안내 · 10.13 = 10.15 · 10.14 = 10.16 · 10.15 = 10.17 · 10.16 = 10.18 · 10.17 = 10.19 · 10.18 = 10.20 · 10.19 = 10.21 · 10.20 = 폭탄 그림·배포 대기 · 10.21 = 10.22 · 10.22 = 10.23. 다음 배포는 표시 10.23부터.
 
 ### 10.11 — 새 맵: 외계 온실 · 사막 기지 (표시 버전 10.8)
 - **맵 고르기**: 방 설정 `map`(enum `ship`|`greenhouse`|`desert`, 대기실 설정 "진행" 탭 첫 줄). 체험 모드는 첫 화면 "혼자 체험하기" 옆 맵 칩(`createPractice{map}`, localStorage `mafia11.practiceMap`). 맵마다 장소·미션·위기(사보타주)·`minOutdoor`가 `shared/theme*.js`·`SABOTAGE.CRISES[*].mapId`로 갈린다. 장소·미션 id는 맵 사이에서도 겹치지 않는다(`gh_`·`ds_`).
@@ -447,6 +446,12 @@ PLAYING ──report / emergency──▶ MEETING_DISCUSS ──discussTime(0이
 - 회의 [직업 목록]: 신고·긴급 회의 모두, 방장(PC)·참가자(폰) 모두 보이고 열리는 것을 실제 여러 명 방에서 확인. 안 보였던 원인은 위 옛 코드 문제로 본다.
 - 영매사 교령 쿨타임 15 → 10초(시작도 10). 영매사 "버그"는 체험·여러 명 방(킬 후 교령 → 유령 수 정확, 재사용 정상)에서 재현되지 않음 — 증상을 받으면 다시 본다.
 - 대기실 폰(844×390): 맵 선택 줄(6개)이 설정 판을 화면 밖으로 밀던 문제 → `.room-side` 열 `minmax(0,1fr)` + 설정 `.seg` 줄바꿈. 낮은 화면 카드의 넘기기·강퇴 버튼은 세로로 쌓음.
+
+### 10.23 — 긴급 회의 횟수 · 쿨타임 조정 (표시 10.22)
+- 사용자 요청: 긴급 회의 횟수 기본 3회, 긴급 쿨타임 +10초, 사보타주 쿨타임 −10초.
+- 새 설정 `emergencyPerPlayer`(회의 탭 첫 줄, int 0~9, 기본 3, 0 = "무제한"). `meeting.js callEmergency`가 쿨타임보다 먼저 `emergencyLeft(game, p) === 0`이면 `limit`으로 거부, 회의가 열리면 `p.emergencyUsed++`. 시체 신고는 무관.
+- 스냅샷 `self.emergencyLeft`(제한이 있을 때만). 클라: HUD 칩에 남은 횟수, 다 쓰면 "긴급 회의 다 씀" + 긴급 판 유리 돔("이번 판 긴급 회의를 다 썼어요"), 거부 토스트.
+- `emergencyCooldown` 기본 30 → 40, `sabotageCooldown` 기본 60 → 50.
 
 ### 10.17 — 맵 이름 로고 바로잡기 (표시 10.15)
 - 사용자 의도: "알가모토"는 온실(TIMES 자리), 사막은 MINDS 그대로. `mapTitles.js TEXT` = 온실 `ALGAMOTO` · 사막 `MINDS`(한국어 맵 이름 외계 온실·사막 기지는 그대로).
@@ -614,6 +619,7 @@ citizen: { filler: 'citizen', special: [{ roleId: 'police', minPlayers: 6 }] },
 - [x] **10.20 — 협곡 아랫길**(표시 10.18): 메사 관제소까지 걸어서 가는 남쪽 바위 둑길(지진 중에도 회의 테이블에 갈 수 있게)
 - [x] **10.21 — 폭탄마·직업 조정·회의 직업 목록·사원 방 추가·협곡 아랫길 다시**(표시 10.19): 폭탄마(달기 → 5초 뒤 알림 → 7~10초 폭발, 넘기기, 회의 중 정지·최소 5초, 탄 시체 신고 불가), 영매사 15초·아옵 사거리 +1·역병의사 혼자 남으면 킬 계속, 회의 중 [직업 목록], 사원 방 4곳, 협곡 아랫길 굽은 둑길로
 - [x] **10.22 — 직업 설정 간소화·방장 넘기기·자동 새 버전**(표시 10.21): 기본은 마피아 수·중립·연인만 정하고 팀 직업은 같은 확률 무작위(세부 설정을 켜면 직업별 인원), 방장 넘기기, 배포 뒤 첫 화면이면 자동 새로고침, 영매사 10초, 폰 대기실 설정 판 넘침 수정
+- [x] **10.23 — 긴급 회의 횟수·쿨타임**(표시 10.22): 사람당 긴급 회의 기본 3회(0 = 무제한), 긴급 쿨타임 40초, 사보타주 쿨타임 50초
 - [x] **8.1 — 아옵 판정·능력 버튼**: 배 속 사람을 소화 전까지 산 사람으로 집계(마피아는 소화시키거나 아옵을 잡고 나온 사람까지), 능력 버튼 = KILL 글자 / 권총·금색 권총 + 작은 KILL / 아이콘, 횟수 xN, 스파이 킬 이름 골드건, 휘슬 화살 다시 그림·팝업 문구 줄임
 
 ### 문서

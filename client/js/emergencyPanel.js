@@ -10,7 +10,7 @@ const BX = W / 2, BY = 150, BR = 58; // 버튼 중심·반지름
 const GLASS_MS = 420; // 유리 덮개가 걷히는/덮이는 시간
 
 /**
- * @param {{ state: () => { lockedBy: 'sabotage'|'cooldown'|null, leftMs: number }, onPress: () => void }} o
+ * @param {{ state: () => { lockedBy: 'limit'|'sabotage'|'cooldown'|null, leftMs: number, usesLeft: number|null }, onPress: () => void }} o
  */
 export function createEmergencyPanel({ state, onPress }) {
   const root = $('emergency-overlay');
@@ -29,9 +29,11 @@ export function createEmergencyPanel({ state, onPress }) {
   const setGlass = (to, t) => { if (to === glassTo) return; glassFrom = glassNow(t); glassTo = to; glassAt = t; };
 
   function statusText(s) {
+    if (s.lockedBy === 'limit') return '이번 판 긴급 회의를 다 썼어요';
     if (s.lockedBy === 'sabotage') return '사보타주를 고치기 전엔 열 수 없어요';
     if (s.lockedBy === 'cooldown') return `${Math.ceil(s.leftMs / 1000)}초 뒤에 열려요`;
-    return sent ? '' : '버튼을 누르면 모두가 모여요';
+    if (sent) return '';
+    return s.usesLeft > 0 ? `버튼을 누르면 모두가 모여요 · ${s.usesLeft}회 남음` : '버튼을 누르면 모두가 모여요';
   }
 
   function draw(g, t) {
@@ -109,7 +111,7 @@ export function createEmergencyPanel({ state, onPress }) {
         g.beginPath(); g.arc(gx + 18, gy - rh + 26, 6 + (t - tapAt) / 30, 0, Math.PI * 2); g.stroke();
       }
       // 잠금 띠 + 남은 초
-      const tag = s.lockedBy === 'sabotage' ? '잠김' : s.lockedBy === 'cooldown' ? `${Math.ceil(s.leftMs / 1000)}` : '';
+      const tag = s.lockedBy === 'limit' ? '0회' : s.lockedBy === 'sabotage' ? '잠김' : s.lockedBy === 'cooldown' ? `${Math.ceil(s.leftMs / 1000)}` : '';
       if (tag) {
         rr(g, gx - 30, gy + rw * 0.5 + 10, 60, 22, 6);
         g.fillStyle = alpha(c.alarm, 0.2); g.fill(); g.strokeStyle = alpha(c.alarm, 0.7); g.lineWidth = 1; g.stroke();
