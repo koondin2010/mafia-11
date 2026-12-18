@@ -554,7 +554,10 @@ function showEject() {
   let lines;
   if (ejected) {
     const who = `${ejected.name}${josaEun(ejected.name)}`;
-    if (typeof r.ejectedMafia === 'boolean') {
+    if (typeof r.ejectedRoleName === 'string' && r.ejectedRoleName) {
+      const n = r.ejectedRoleName;
+      lines = [[`${who} ${n}`, josaEun(n) === '은' ? '이었습니다.' : '였습니다.'], leftLine ? [leftLine] : []];
+    } else if (typeof r.ejectedMafia === 'boolean') {
       lines = [r.ejectedMafia ? [`${who} 마피아`, '였습니다.'] : [`${who} 마피아가`, ' 아니었습니다.'], leftLine ? [leftLine] : []];
     } else {
       lines = [[who, ' 우주로 추방되었습니다.'], []];

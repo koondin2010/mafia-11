@@ -452,6 +452,7 @@ PLAYING ──report / emergency──▶ MEETING_DISCUSS ──discussTime(0이
 - 새 설정 `emergencyPerPlayer`(회의 탭 첫 줄, int 0~9, 기본 3, 0 = "무제한"). `meeting.js callEmergency`가 쿨타임보다 먼저 `emergencyLeft(game, p) === 0`이면 `limit`으로 거부, 회의가 열리면 `p.emergencyUsed++`. 시체 신고는 무관.
 - 스냅샷 `self.emergencyLeft`(제한이 있을 때만). 클라: HUD 칩에 남은 횟수, 다 쓰면 "긴급 회의 다 씀" + 긴급 판 유리 돔("이번 판 긴급 회의를 다 썼어요"), 거부 토스트.
 - `emergencyCooldown` 기본 30 → 40, `sabotageCooldown` 기본 60 → 50.
+- **아옵 추방 문구**: 직업 속성 `revealNameOnEject`(아옵만 true) — `revealRoleOnEject`가 켜져 있으면 `meetingResult.ejectedRoleName`을 보내고, 클라는 "마피아가 아니었습니다" 대신 "OO은 아옵이었습니다."(받침에 따라 이었/였).
 
 ### 10.17 — 맵 이름 로고 바로잡기 (표시 10.15)
 - 사용자 의도: "알가모토"는 온실(TIMES 자리), 사막은 MINDS 그대로. `mapTitles.js TEXT` = 온실 `ALGAMOTO` · 사막 `MINDS`(한국어 맵 이름 외계 온실·사막 기지는 그대로).
@@ -515,7 +516,7 @@ PLAYING ──report / emergency──▶ MEETING_DISCUSS ──discussTime(0이
 4. 능력 로직은 직업 파일의 `abilities[].canTarget/canUse/use`에, 이벤트 반응은 `hooks`에 쓴다. 공통 검증(페이즈·생존·쿨타임·사거리·벽)은 시스템이 하므로 직업은 직업만의 조건만 쓴다.
 5. `npm test`를 돌린다. 정의가 잘못되었으면 서버가 부팅 중에 에러를 낸다.
 6. 시야는 `visionSetting: 'visionCrew' | 'visionMafia'`(어느 방 설정 값을 쓸지)로 정한다. 시스템은 이 속성만 본다. (1단계의 `visionCitizen` 설정은 `visionCrew`로 이름이 바뀌었다.)
-7. **하지 말 것:** `game.js`, `lobby.js`, `winCheck.js`, `vision.js`, `meeting.js`, `vents.js`에 `if (roleId === '...')`를 추가하지 말 것. 시스템 코드는 직업의 속성(`team`, `countsAs`, `seesTeammates`, `hasMissions`, `canVent`, `voteWeight`, `countSetting`, `iconId`, `ejectImmune`, `canSabotage`, `seesInfection`, `extraMissions`, `soloKiller`, `whistleOnReport`, 능력의 `rangeBonus`·`cooldownScale`·`teleport`·`fx`·`slot`·`locked`·`gold`·`face`·`sound`·`unlimitedWhenAlone`·`resetWithKill`)과 훅만 참조한다. 중립 승리처럼 판정을 바꿔야 하면 훅에서 `game.declareWin`을 부른다.
+7. **하지 말 것:** `game.js`, `lobby.js`, `winCheck.js`, `vision.js`, `meeting.js`, `vents.js`에 `if (roleId === '...')`를 추가하지 말 것. 시스템 코드는 직업의 속성(`team`, `countsAs`, `seesTeammates`, `hasMissions`, `canVent`, `voteWeight`, `countSetting`, `iconId`, `ejectImmune`, `revealNameOnEject`, `canSabotage`, `seesInfection`, `extraMissions`, `soloKiller`, `whistleOnReport`, 능력의 `rangeBonus`·`cooldownScale`·`teleport`·`fx`·`slot`·`locked`·`gold`·`face`·`sound`·`unlimitedWhenAlone`·`resetWithKill`)과 훅만 참조한다. 중립 승리처럼 판정을 바꿔야 하면 훅에서 `game.declareWin`을 부른다.
 8. 방 설정으로 인원을 정하려면 `shared/constants.js`의 `SETTINGS_SCHEMA`에 int 키를 추가하고, `SETTINGS_GROUPS`의 `roles` 탭 시민팀/마피아팀 `sections`(세부 설정 섹션, `detail: true`)에 키를 넣은 뒤 직업 정의에 `countSetting: '<키>'`. 그러면 기본 모드(세부 끔)에서도 그 팀 무작위 후보에 자동으로 들어간다. 중립 직업은 `중립` 섹션(세부와 무관하게 늘 보임).
 
 **정의 형태**

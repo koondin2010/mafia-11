@@ -17,6 +17,7 @@ export default {
   seesTeammates: false,
   visionSetting: 'visionCrew',
   countSetting: 'roleAop',
+  revealNameOnEject: true, // 추방되면 "마피아가 아니었습니다" 대신 "아옵이었습니다"
   soloKiller: true, // 혼자 남으면 단독 승리 · 살아 있는 동안 시민의 '마피아 전멸' 승리를 막는다
   abilities: [
     {

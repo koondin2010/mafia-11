@@ -247,7 +247,11 @@ export function publicResult(game, { outcome, ejected }) {
   };
   if (!s.anonymousVotes) out.voteMap = { ...outcome.voteMap };
   if (ejected) {
-    if (s.revealRoleOnEject) out.ejectedMafia = game.getRoleOf(ejected)?.team === 'mafia';
+    if (s.revealRoleOnEject) {
+      const role = game.getRoleOf(ejected);
+      out.ejectedMafia = role?.team === 'mafia';
+      if (role?.revealNameOnEject) out.ejectedRoleName = role.name;
+    }
     else out.roleHidden = true;
   }
   if (outcome.immuneId) {

@@ -604,3 +604,17 @@ test('긴급 회의 횟수 0 = 무제한 (스냅샷에 emergencyLeft 없음)', (
   const { game, list: [, c] } = playing({ settings: { emergencyPerPlayer: 0 } });
   assert.equal('emergencyLeft' in game.buildSnapshot(c).self, false);
 });
+
+test('아옵이 추방되면 직업 이름 공개(revealNameOnEject) · 마피아·시민은 이름 없음', () => {
+  const { game, clock, list, events } = playing({ n: 7, settings: { mafiaCount: 2, emergencyInitialCooldown: 0 }, roles: ['mafia', 'mafia', 'aop', 'citizen', 'citizen', 'citizen', 'citizen'] });
+  const e = game.map.emergency;
+  put(list[3], e.x - 2.5, e.y);
+  game.emergencyButton(list[3].id);
+  toVote(game, clock);
+  for (const p of list) game.vote(p.id, list[2].id);
+  clock.advance(TIMING.VOTE_EARLY_END_MS);
+  const r = events.find((x) => x.ev === 'meetingResult').result;
+  assert.equal(r.ejectedId, list[2].id);
+  assert.equal(r.ejectedRoleName, '아옵');
+  assert.equal(r.ejectedMafia, false);
+});

@@ -67,6 +67,7 @@ export function validateRoleDef(def) {
   need(VISION_SETTINGS.includes(def.visionSetting), `visionSetting은 ${VISION_SETTINGS.join('|')} 중 하나`);
   need(def.voteWeight === undefined || (typeof def.voteWeight === 'number' && def.voteWeight >= 0 && def.voteWeight <= 10), 'voteWeight는 0~10 숫자(선택, 기본 1)');
   need(def.canVent === undefined || typeof def.canVent === 'boolean', 'canVent는 boolean(선택, 기본 false)');
+  need(def.revealNameOnEject === undefined || typeof def.revealNameOnEject === 'boolean', 'revealNameOnEject은 boolean(선택 — 추방되면 직업 이름까지 공개)');
   need(def.ejectImmune === undefined || typeof def.ejectImmune === 'boolean', 'ejectImmune은 boolean(선택 — 투표로 추방되지 않음)');
   need(def.canSabotage === undefined || typeof def.canSabotage === 'boolean', 'canSabotage는 boolean(선택, 기본 = 마피아팀)');
   need(def.seesInfection === undefined || typeof def.seesInfection === 'boolean', 'seesInfection은 boolean(선택 — 감염된 시체 표식을 본다)');
@@ -136,6 +137,7 @@ export function registerRole(def, { test = false } = {}) {
     voteWeight: def.voteWeight ?? 1,
     canVent: def.canVent ?? false,
     ejectImmune: def.ejectImmune ?? false,
+    revealNameOnEject: def.revealNameOnEject ?? false,
     canSabotage: def.canSabotage ?? def.team === 'mafia',
     seesInfection: def.seesInfection ?? false,
     extraMissions: def.extraMissions ?? 0,
