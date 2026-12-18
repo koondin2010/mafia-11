@@ -27,12 +27,6 @@ export function drawPointers(g, selfX, selfY, pointers, C, time, still = false) 
     g.lineTo(-L * 0.16, 0);
     g.lineTo(-L * 0.38, L * 0.48);
     g.closePath();
-    g.lineJoin = 'round';
-    g.lineWidth = 4;
-    g.strokeStyle = C.ptrEdge;
-    g.globalAlpha = 0.9;
-    g.stroke();
-    g.globalAlpha = 1;
     g.fillStyle = C[COLOR_KEY[p.k]] || C.accent;
     g.fill();
     g.restore();

@@ -23,6 +23,7 @@ export default {
       name: '교령',
       key: 'Q',
       iconId: 'ghostCount',
+      sound: 'seance',
       description: '지금 유령이 몇 명인지 확인하고, 3초 동안 유령 위치를 화살표로 봅니다.',
       cooldown: 10,
       initialCooldown: 10,

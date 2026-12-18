@@ -22,6 +22,7 @@ export default {
       name: '조사',
       key: 'Q',
       iconId: 'magnifier',
+      sound: 'scan',
       description: '가까운 한 명이 이번 라운드에 사람을 죽였는지 확인합니다.',
       cooldown: 20,
       initialCooldown: 10,

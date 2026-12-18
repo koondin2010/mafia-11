@@ -410,6 +410,10 @@ const SOUNDS = {
   // 군기(군기반장 본인에게만): 호루라기 "휘이익!!" — 낮게 시작해 빠르게 치솟고, 알갱이 떨림(트릴)으로 길게 끌다가 위로 꺾이며 뚝
   disciplineWhistle: (a) => whistle(a),
   whistlePeep: (a) => peep(a),
+  lockOn: (a) => { tone(a, { f0: 880, f1: 1320, dur: 0.07, type: 'square', v: 0.07 }); tone(a, { f0: 1320, f1: 1760, dur: 0.09, type: 'square', v: 0.07, at: 0.09 }); tone(a, { f0: 1760, dur: 0.12, type: 'sine', v: 0.1, at: 0.2 }); }, // 스토커: 조준 잠금 삑삑삐
+  scan: (a) => { noise(a, { dur: 0.42, v: 0.06, freq: 700, sweep: 3200, q: 5, attack: 0.05 }); tone(a, { f0: 520, f1: 1040, dur: 0.38, type: 'triangle', v: 0.06 }); tone(a, { f0: 1560, dur: 0.1, type: 'sine', v: 0.08, at: 0.4 }); }, // 조사: 훑고 띵
+  seance: (a) => { tone(a, { f0: 330, f1: 220, dur: 0.9, type: 'sine', v: 0.12, attack: 0.12 }); tone(a, { f0: 333, f1: 226, dur: 0.9, type: 'sine', v: 0.1, attack: 0.12 }); tone(a, { f0: 660, f1: 495, dur: 0.7, type: 'triangle', v: 0.035, at: 0.15, attack: 0.1 }); }, // 교령: 낮게 일렁이는 두 음
+  sonar: (a) => { tone(a, { f0: 1180, f1: 1150, dur: 0.45, type: 'sine', v: 0.14, attack: 0.004 }); tone(a, { f0: 1180, f1: 1150, dur: 0.4, type: 'sine', v: 0.05, at: 0.28, attack: 0.004 }); }, // 추적: 소나 핑 + 메아리
   infect: (a) => { [0, 0.07, 0.15].forEach((at, i) => tone(a, { f0: 180 + i * 60, f1: 90, dur: 0.12, type: 'sine', v: 0.14, at })); noise(a, { dur: 0.3, v: 0.12, freq: 500, sweep: 250, q: 3, type: 'lowpass' }); },
   plague: (a) => { tone(a, { f0: 220, f1: 110, dur: 0.8, type: 'sawtooth', v: 0.08 }); tone(a, { f0: 233, f1: 104, dur: 0.8, type: 'sawtooth', v: 0.08 }); noise(a, { dur: 0.6, v: 0.1, freq: 400, q: 2, type: 'lowpass' }); },
   // ── 게임 시작 ~ 인게임 들어가기 사이 전환 ──

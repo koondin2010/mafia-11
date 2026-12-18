@@ -150,7 +150,7 @@ mafia-11/
 │     ├─ practice.js    체험 모드 HUD: [체험] [직업](목록 → practiceRole) [봇 리셋] [나가기]
 │     ├─ music.js       배경 음악(WebAudio 실시간 연주) setMusic({active, mode})
 │     ├─ mapIntro.js    맵별 게임 시작 연출(장면 + 맵 이름 로고 → 페이드아웃) playMapIntro/endMapIntro
-│     ├─ render/        pointerArrows.js(내 주변 고리에 화살표), logo.js(MAFIA 11 철판 글자 로고), mapTitles.js(맵 이름 로고 SPACE·ALGAMOTO·SOULS·POWER FALAISE·MINDS), mapScenes.js(대기실·시작 연출 맵 장면), mapFx.js(인게임 맵별 움직이는 요소), mapLooks.js(맵별 바깥·벽·바닥·고유 소품·스테이션 그림) + mapLooksCanyon.js(협곡 기지) + mapLooksTemple.js(고대 사원: 정글·사암·이끼·첨단 장비 구역·돌 길), mapDecor.js(벽 생활 소품·바닥 소품·테이블 위 잡동사니·방 이름 자리), character.js, playerRender.js, mapRender.js(청크), camera.js, fog.js, minimap.js, stars.js, palette.js, ventAnim.js(벤트 뚜껑·웅크리기)
+│     ├─ render/        pointerArrows.js(내 캐릭터 옆 화살표), abilityFx.js(본인 능력 연출), logo.js(MAFIA 11 철판 글자 로고), mapTitles.js(맵 이름 로고 SPACE·ALGAMOTO·SOULS·POWER FALAISE·MINDS), mapScenes.js(대기실·시작 연출 맵 장면), mapFx.js(인게임 맵별 움직이는 요소), mapLooks.js(맵별 바깥·벽·바닥·고유 소품·스테이션 그림) + mapLooksCanyon.js(협곡 기지) + mapLooksTemple.js(고대 사원: 정글·사암·이끼·첨단 장비 구역·돌 길), mapDecor.js(벽 생활 소품·바닥 소품·테이블 위 잡동사니·방 이름 자리), character.js, playerRender.js, mapRender.js(청크), camera.js, fog.js, minimap.js, stars.js, palette.js, ventAnim.js(벤트 뚜껑·웅크리기)
 │     └─ screens/       title.js, room.js, roleReveal.js, game.js, meeting.js(게임 화면 위 회의 오버레이), victory.js(결과: 승리한 사람 줄 세우기 + 도전과제)
 ├─ shared/              서버·클라 공용 ES 모듈
 │  ├─ constants.js      메시지 타입, 페이즈·전환표, 설정 스키마(기본/최소/최대), 색상, 에러 코드, 제한값, WORLD(타일·속도·틱)
@@ -357,7 +357,7 @@ PLAYING ──report / emergency──▶ MEETING_DISCUSS ──discussTime(0이
 - **긴급 버튼 잠금**: 위기(정전·산소)가 진행 중이면 긴급 버튼 불가(`crisisBlocksEmergency` = 위기 있음, 문 닫기는 해당 없음, 시체 신고는 가능). 클라는 HUD 칩 "긴급 회의 잠김"(`.is-locked`, `--alarm`) — "가능"을 띄우지 않음, 버튼 앞 안내 "긴급 회의 · 사보타주 중", 버튼 위에 유리 상자(`sabotageUi.drawEmergencyGlass`, 매 프레임, 3/4 시점 윗면·정면·뒷모서리·반사광).
 - **산소 경보음**: 제한 시간 위기 중 2초마다 `crisisSiren`("빰 빰" — 220Hz 톱니 + 110Hz 사각·사인, 0.27초 두 번, 끝이 살짝 처짐). 첫 경보는 시작 알림 0.7초 뒤. `sabotageUi.updateCrisisHud`가 낸다.
 - **속도·시야**: `BASE_SPEED_TILES` 4.2 → 3.7. `visionCrew`/`visionMafia`는 `float`(0.5 단위) 5.5/6.5.
-- **패치 내역 창**: 새 소식은 열 때 설정 창 내용으로 높이를 재서 고정(`openSheet(..., {heightOf})`, `offsetHeight`라 강제 회전과 무관) → 안쪽 목록만 스크롤. 줄 높이 38px. 작은 패치는 묶어서 한 버전으로, **표시 버전은 빈 번호 없이 이어서** 붙인다(문서의 단계 번호와 다름): 10.2 = 10.2~10.3 · 10.3 = 10.4~10.5 · 10.4 = 10.6~10.7 · 10.5 = 10.8 · 10.6 = 10.9 · 10.7 = 10.10. 10.8 = 10.11 · 10.9 = 10.12 · 10.10 = 온실 로고 TIMES · 10.11 = 10.13 · 10.12 = 에어록 안내 · 10.13 = 10.15 · 10.14 = 10.16 · 10.15 = 10.17 · 10.16 = 10.18 · 10.17 = 10.19 · 10.18 = 10.20 · 10.19 = 10.21 · 10.20 = 폭탄 그림·배포 대기 · 10.21 = 10.22 · 10.22 = 10.23 · 10.23 = 10.24 · 10.24 = 10.25. 다음 배포는 표시 10.25부터.
+- **패치 내역 창**: 새 소식은 열 때 설정 창 내용으로 높이를 재서 고정(`openSheet(..., {heightOf})`, `offsetHeight`라 강제 회전과 무관) → 안쪽 목록만 스크롤. 줄 높이 38px. 작은 패치는 묶어서 한 버전으로, **표시 버전은 빈 번호 없이 이어서** 붙인다(문서의 단계 번호와 다름): 10.2 = 10.2~10.3 · 10.3 = 10.4~10.5 · 10.4 = 10.6~10.7 · 10.5 = 10.8 · 10.6 = 10.9 · 10.7 = 10.10. 10.8 = 10.11 · 10.9 = 10.12 · 10.10 = 온실 로고 TIMES · 10.11 = 10.13 · 10.12 = 에어록 안내 · 10.13 = 10.15 · 10.14 = 10.16 · 10.15 = 10.17 · 10.16 = 10.18 · 10.17 = 10.19 · 10.18 = 10.20 · 10.19 = 10.21 · 10.20 = 폭탄 그림·배포 대기 · 10.21 = 10.22 · 10.22 = 10.23 · 10.23 = 10.24 · 10.24 = 10.25 · 10.25 = 10.26. 다음 배포는 표시 10.26부터.
 
 ### 10.11 — 새 맵: 외계 온실 · 사막 기지 (표시 버전 10.8)
 - **맵 고르기**: 방 설정 `map`(enum `ship`|`greenhouse`|`desert`, 대기실 설정 "진행" 탭 첫 줄). 체험 모드는 첫 화면 "혼자 체험하기" 옆 맵 칩(`createPractice{map}`, localStorage `mafia11.practiceMap`). 맵마다 장소·미션·위기(사보타주)·`minOutdoor`가 `shared/theme*.js`·`SABOTAGE.CRISES[*].mapId`로 갈린다. 장소·미션 id는 맵 사이에서도 겹치지 않는다(`gh_`·`ds_`).
@@ -477,6 +477,13 @@ PLAYING ──report / emergency──▶ MEETING_DISCUSS ──discussTime(0이
 - **화살표 버그**: `drawPointers`가 CSS 픽셀(`worldToScreen`)로 계산해 놓고 단위 변환(`setTransform(1,…)` = 기기 픽셀) 위에 그려서, 화면 배율 2(폰)에선 절반 크기로 엉뚱한 곳에 떴다. 이제 **월드 좌표**로 `applyCamera` 상태에서 그린다(내 캐릭터 그린 직후). 크기: 몸통 중심에서 0.95타일, 길이 0.62타일, 외곽선 `--ptr-edge`. 확인은 꼭 `deviceScaleFactor: 2`로.
 - **색**: 포인터 키별 토큰 `--ptr-track`(장의사 주황) · `--ptr-seance`(영매사 하늘) · `--ptr-stalk`(스토커 보라), 모르는 키는 `--accent`.
 - **휘슬**: 글자 알림 삭제. 능력 `sound: 'whistlePeep'`(짧은 "삐익" — 3.1kHz·40Hz 떨림). 스냅샷 `self.whistleTo`(살아 있는 본인만) → 그 사람 발밑에 파란 원(`--whistle-mark`, 0.8Hz로 천천히 숨쉼, reduced-motion이면 고정).
+
+### 10.26 — 스킬 연출 점검 (표시 10.25)
+- 화살표 외곽선 삭제(`--ptr-edge` 토큰 삭제).
+- **보안관 버그**: 사격이 칼 아이콘(`blade`)·총 연출 없음·시체 자리로 순간이동이었다 → `iconId 'gun'`, `fx: 'shot'`(총잡이와 같은 탄도선·총소리·거리별 소리), `teleport: false`.
+- **본인 능력 연출**(`client/js/render/abilityFx.js`, 본인이 받은 `abilityResult`로만 — 정보 누설 없음, 대상의 지금 위치를 따라감, reduced-motion이면 움직임 없이 옅어지기만): 스토커 `lock`(보라 괄호가 조여 듦) · 탐정 `scan`(`--fx-inspect` 원 + 한 바퀴 탐색 선) · 장의사 조사 `scan`(시체, 주황) · 장의사 추적·영매사 교령 `wave`(내 둘레 파동) · 휘슬 `burst`(발밑 파란 원 두 겹).
+- **소리**(능력 속성 `sound`): 스토커 `lockOn`(삑삑삐) · 탐정·장의사 조사 `scan`(훑고 띵) · 영매사 `seance`(낮게 일렁이는 두 음) · 장의사 추적 `sonar`(소나 핑 + 메아리).
+- 체험 모드 직업 바꾸기 때 `whistleTo`도 지운다(파란 표시가 남던 버그).
 
 ### 10.17 — 맵 이름 로고 바로잡기 (표시 10.15)
 - 사용자 의도: "알가모토"는 온실(TIMES 자리), 사막은 MINDS 그대로. `mapTitles.js TEXT` = 온실 `ALGAMOTO` · 사막 `MINDS`(한국어 맵 이름 외계 온실·사막 기지는 그대로).
@@ -647,6 +654,7 @@ citizen: { filler: 'citizen', special: [{ roleId: 'police', minPlayers: 6 }] },
 - [x] **10.23 — 긴급 회의 횟수·쿨타임**(표시 10.22): 사람당 긴급 회의 기본 3회(0 = 무제한), 긴급 쿨타임 40초, 사보타주 쿨타임 50초
 - [x] **10.24 — 직업 손질·새 직업·회의 중 지도·입퇴장 알림**(표시 10.23): 저격수·탐정·스토커, 보안관(자경단), 장의사 추적·영매사 유령 화살표·휘슬 걸기·정치인 2표·폭탄마 조정, 중립 추방 직업 공개, 회의 중 지도, 입퇴장 알림, 포자 느려짐 삭제
 - [x] **10.25 — 화살표 위치·색·휘슬 표시**(표시 10.24): 폰에서 화살표가 엉뚱한 곳에 작게 뜨던 문제(DPR) 수정·캐릭터 옆에 크게·직업별 색, 휘슬 발밑 파란 표시·삐익 소리
+- [x] **10.26 — 스킬 연출 점검**(표시 10.25): 화살표 테두리 삭제, 보안관 총 연출·순간이동 버그, 스토커·탐정·장의사·영매사·휘슬 연출·소리, 체험 휘슬 표시 버그
 - [x] **8.1 — 아옵 판정·능력 버튼**: 배 속 사람을 소화 전까지 산 사람으로 집계(마피아는 소화시키거나 아옵을 잡고 나온 사람까지), 능력 버튼 = KILL 글자 / 권총·금색 권총 + 작은 KILL / 아이콘, 횟수 xN, 스파이 킬 이름 골드건, 휘슬 화살 다시 그림·팝업 문구 줄임
 
 ### 문서

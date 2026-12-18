@@ -24,7 +24,9 @@ export default {
       id: 'kill',
       name: '사격',
       key: 'Q',
-      iconId: 'blade',
+      iconId: 'gun',
+      fx: 'shot', // 총격 연출 + 총소리(총잡이와 같음)
+      teleport: false, // 쏘는 거라 시체 자리로 가지 않는다
       description: '사거리 안의 한 명을 쏩니다. 시민이면 나도 죽어요.',
       cooldown: 'killCooldown',
       initialCooldown: 'killInitialCooldown',

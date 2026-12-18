@@ -22,6 +22,7 @@ export default {
       name: '스토킹',
       key: 'Q',
       iconId: 'eyeTrack',
+      sound: 'lockOn',
       description: '가까운 한 명을 찍어 화살표로 계속 추적합니다.',
       cooldown: 5,
       initialCooldown: 5,

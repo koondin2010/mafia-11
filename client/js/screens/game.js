@@ -14,6 +14,7 @@ import { loadMap, createWorld, predict, applySnapshot, sampleOthers, resetPredic
 import { updateCrisisHud, drawFixPoint, drawEmergencyGlass, drawDoors, renderSabotageLayer, invalidateSabotageLayer } from '../sabotageUi.js';
 import { drawVentLid, ventAnimFor, lidOpen, crouch, VENT_ANIM_MS } from '../render/ventAnim.js';
 import { drawPointers } from '../render/pointerArrows.js';
+import { drawAbilityFx, ABILITY_FX_MS } from '../render/abilityFx.js';
 import { createCamera, fitCamera, updateCamera, applyCamera, worldToScreen } from '../render/camera.js';
 import { createMapRenderer, drawStation } from '../render/mapRender.js';
 import { drawMapFx } from '../render/mapFx.js';
@@ -637,6 +638,12 @@ function setMapMode(sabotage) {
   invalidateSabotageLayer();
 }
 
+/* 능력 연출(본인만): {kind, color, targetId?|bodyId?, at} — 대상은 매 프레임 지금 위치를 따라간다 */
+let abilityFx = [];
+function addAbilityFx(kind, colorKey, where = {}) {
+  abilityFx.push({ kind, colorKey, ...where, at: performance.now() });
+}
+
 /** 화면 가운데 잠깐 뜨는 알림 (영매사 · 장의사 · 해금) */
 function showCenter(title, sub = '', { gold = false, ms = 3200 } = {}) {
   const box = $('center-msg');
@@ -650,22 +657,25 @@ function showCenter(title, sub = '', { gold = false, ms = 3200 } = {}) {
 
 /** 직업 능력 결과(본인에게만). 게임 화면에서 처리했으면 true */
 export function onAbilityResult(_c, msg) {
-  if (msg.ability === 'seance') { showCenter(`현재 ${msg.ghosts}명의 유령이 있습니다.`); sfx('rolePop'); return true; }
+  if (msg.ability === 'seance') { addAbilityFx('wave', 'ptrSeance'); showCenter(`현재 ${msg.ghosts}명의 유령이 있습니다.`); sfx('rolePop'); return true; }
   if (msg.ability === 'autopsy') {
     examined.add(msg.bodyId);
+    addAbilityFx('scan', 'ptrTrack', { bodyId: msg.bodyId });
     showCenter(`${msg.name || '이 사람'}의 직업은 ${msg.roleName}`, msg.infected ? '역병에 감염된 시체예요' : '', { ms: 4200 });
     sfx('rolePop');
     return true;
   }
   if (msg.ability === 'track') {
+    if (msg.found) addAbilityFx('wave', 'ptrTrack');
     if (msg.found) showCenter('가장 먼 시체를 가리켜요', `약 ${msg.tiles}칸 · 조사하면 다시 쓸 수 있어요`);
     else showCenter('찾을 시체가 없어요');
     sfx('rolePop');
     return true;
   }
-  if (msg.ability === 'whistle') return true; // 글자 없이 — 소리(whistlePeep) + 발밑 파란 표시만
-  if (msg.ability === 'stalk') { showCenter(`${msg.name} 추적 시작`, '화살표가 계속 따라가요'); return true; }
+  if (msg.ability === 'whistle') { addAbilityFx('burst', 'whistleMark', { targetId: msg.targetId }); return true; } // 글자 없이 — 소리(whistlePeep) + 발밑 파란 표시만
+  if (msg.ability === 'stalk') { addAbilityFx('lock', 'ptrStalk', { targetId: msg.targetId }); showCenter(`${msg.name} 추적 시작`, '화살표가 계속 따라가요'); return true; }
   if (msg.ability === 'inspect') {
+    addAbilityFx('scan', 'fxInspect', { targetId: msg.targetId });
     showCenter(msg.name, msg.killed ? '이번 라운드에 사람을 죽였어요' : '이번 라운드엔 아무도 죽이지 않았어요', { ms: 4200 });
     sfx('rolePop');
     return true;
@@ -845,6 +855,19 @@ function frame(t) {
     if (p && e.infected && !e.ghost) drawInfectAura(g, e.x, e.y, time, id.length, fx.particles); // 역병 발병자
     if (p && e.busy) drawBusyIcon(g, e.x, e.y, C);
     if (p && e.bomb && !e.ghost) drawBombTag(g, e.x, e.y, time, reducedMotion()); // 폭탄을 든 사람 (심은 사람·유령에게만 온다)
+  }
+
+  // 내 능력 연출(본인만) — 대상의 지금 위치를 따라간다
+  if (abilityFx.length) {
+    const still = reducedMotion();
+    abilityFx = abilityFx.filter((f) => now - f.at < ABILITY_FX_MS[f.kind]);
+    for (const f of abilityFx) {
+      let pos = null;
+      if (f.targetId) pos = world.others.get(f.targetId) ?? null;
+      else if (f.bodyId) pos = world.bodies.find((b) => b.id === f.bodyId) ?? null;
+      else pos = { x: selfX, y: selfY };
+      if (pos) drawAbilityFx(g, { kind: f.kind, color: C[f.colorKey] || C.accent }, pos.x, pos.y, (now - f.at) / ABILITY_FX_MS[f.kind], still);
+    }
   }
 
   // 킬 튀김 연출 (플레이어 위, 시야 마스크 아래)

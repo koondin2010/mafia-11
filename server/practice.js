@@ -106,6 +106,7 @@ export function changePracticeRole(game, playerId, roleId) {
   p.unlocked = undefined;
   p.pointers = undefined;
   p.waiting = undefined;
+  p.whistleTo = undefined; // 휘슬 표시도 지운다(직업을 바꾸면 남아 있던 버그)
   p.infection = null;
   p.eatenBy = null;
   if (!p.alive) { p.alive = true; p.ghost = false; placeAt(game, p, game.practice.spots.self); } // 유령은 벽 속에 있을 수 있다 → 스폰 자리로
