@@ -2,6 +2,8 @@
 // 에셋 파일 없이 Canvas로만 그린다. 로비(characterCanvas)와 인게임(drawCharacterPose)이 같은 drawCharacter를 쓴다.
 // ※ 몸통·눈·안테나 모양은 바꾸지 않는다. 인게임 연출은 좌우 반전 + 걷기(다리 교차 + 바운스).
 import { COLORS } from '/shared/constants.js';
+import { XMAS } from './xmas.js';
+import { colors } from './palette.js';
 
 export function colorHex(colorId) {
   return COLORS.find((c) => c.id === colorId)?.hex ?? '#999999';
@@ -19,6 +21,59 @@ function darkerHex(hex, amt) {
   const n = parseInt(hex.slice(1), 16);
   const c = (v) => Math.max(0, Math.min(255, Math.round(v + amt))).toString(16).padStart(2, '0');
   return `#${c(n >> 16)}${c((n >> 8) & 255)}${c(n & 255)}`;
+}
+
+/** 안테나(몸통보다 먼저, 산타모자 위에 한 번 더 — 모자를 뚫고 나온 모양). 모양은 늘 같다 */
+function drawAntenna(g, cx, cy, r, hex) {
+  g.strokeStyle = shade(hex, -60);
+  g.lineWidth = Math.max(1, r * 0.12);
+  g.beginPath();
+  g.moveTo(cx + r * 0.2, cy - r * 0.85);
+  g.quadraticCurveTo(cx + r * 0.45, cy - r * 1.25, cx + r * 0.25, cy - r * 1.35);
+  g.stroke();
+  g.fillStyle = '#ffd84d';
+  g.beginPath();
+  g.arc(cx + r * 0.25, cy - r * 1.35, r * 0.16, 0, Math.PI * 2);
+  g.fill();
+}
+
+/**
+ * 겨울 장식(12월·1월): 자기 몸 색을 닮은 산타모자. 머리 위에 얹고 끝은 뒤쪽(-x)으로 처진다.
+ * 몸통·눈·안테나 모양은 그대로 — 안테나는 모자를 뚫고 나온다.
+ */
+function drawSantaHat(g, cx, cy, r, hex) {
+  const C = colors();
+  const tipX = cx - r * 0.98, tipY = cy - r * 1.12;
+  // 모자 몸통(내 색, 살짝 진하게)
+  const grad = g.createLinearGradient(cx, cy - r * 1.55, cx, cy - r * 0.8);
+  grad.addColorStop(0, shade(hex, 12));
+  grad.addColorStop(1, shade(hex, -40));
+  g.fillStyle = grad;
+  g.beginPath();
+  g.moveTo(cx - r * 0.6, cy - r * 0.8);
+  g.quadraticCurveTo(cx - r * 0.62, cy - r * 1.3, cx - r * 0.12, cy - r * 1.52);
+  g.quadraticCurveTo(cx - r * 0.72, cy - r * 1.62, tipX + r * 0.06, tipY - r * 0.04);
+  g.quadraticCurveTo(cx - r * 0.5, cy - r * 1.3, cx - r * 0.38, cy - r * 1.12);
+  g.lineTo(cx - r * 0.12, cy - r * 1.52);
+  g.quadraticCurveTo(cx + r * 0.42, cy - r * 1.4, cx + r * 0.6, cy - r * 0.8);
+  g.closePath();
+  g.fill();
+  g.strokeStyle = shade(hex, -85);
+  g.lineWidth = Math.max(1, r * 0.07);
+  g.stroke();
+  // 하얀 털 테두리
+  g.fillStyle = C.xmasWhite;
+  g.beginPath();
+  if (g.roundRect) g.roundRect(cx - r * 0.7, cy - r * 0.94, r * 1.4, r * 0.26, r * 0.13);
+  else g.rect(cx - r * 0.7, cy - r * 0.94, r * 1.4, r * 0.26);
+  g.fill();
+  g.strokeStyle = C.xmasCap;
+  g.lineWidth = Math.max(1, r * 0.05);
+  g.stroke();
+  // 방울
+  g.fillStyle = C.xmasWhite;
+  g.beginPath(); g.arc(tipX, tipY, r * 0.19, 0, Math.PI * 2); g.fill();
+  g.stroke();
 }
 
 /** size px 정사각형 캔버스를 만들어 캐릭터를 그린다. */
@@ -63,16 +118,7 @@ export function drawCharacter(g, cx, cy, r, hex, legStep = null, eyeClosed = fal
   drawLegs(g, cx, cy, r, hex, legStep);
 
   // 안테나
-  g.strokeStyle = shade(hex, -60);
-  g.lineWidth = Math.max(1, r * 0.12);
-  g.beginPath();
-  g.moveTo(cx + r * 0.2, cy - r * 0.85);
-  g.quadraticCurveTo(cx + r * 0.45, cy - r * 1.25, cx + r * 0.25, cy - r * 1.35);
-  g.stroke();
-  g.fillStyle = '#ffd84d';
-  g.beginPath();
-  g.arc(cx + r * 0.25, cy - r * 1.35, r * 0.16, 0, Math.PI * 2);
-  g.fill();
+  drawAntenna(g, cx, cy, r, hex);
 
   // 물방울 몸통 (아래가 넓은 형태)
   const grad = g.createLinearGradient(cx, cy - r, cx, cy + r);
@@ -98,6 +144,7 @@ export function drawCharacter(g, cx, cy, r, hex, legStep = null, eyeClosed = fal
     g.lineCap = 'round';
     g.beginPath(); g.arc(cx, cy - r * 0.12, r * 0.26, Math.PI * 0.15, Math.PI * 0.85); g.stroke();
     g.lineCap = 'butt';
+    if (XMAS) { drawSantaHat(g, cx, cy, r, hex); drawAntenna(g, cx, cy, r, hex); }
     return;
   }
 
@@ -114,21 +161,13 @@ export function drawCharacter(g, cx, cy, r, hex, legStep = null, eyeClosed = fal
   g.beginPath();
   g.arc(cx + r * 0.14, cy - r * 0.1, r * 0.06, 0, Math.PI * 2);
   g.fill();
+  if (XMAS) { drawSantaHat(g, cx, cy, r, hex); drawAntenna(g, cx, cy, r, hex); }
 }
 
 /** 유령: 다리 대신 물결치며 흐려지는 아랫단. 몸통 윗부분·눈·안테나는 살아있을 때와 같다. */
 function drawGhostBody(g, cx, cy, r, hex, t) {
   // 안테나
-  g.strokeStyle = shade(hex, -60);
-  g.lineWidth = Math.max(1, r * 0.12);
-  g.beginPath();
-  g.moveTo(cx + r * 0.2, cy - r * 0.85);
-  g.quadraticCurveTo(cx + r * 0.45, cy - r * 1.25, cx + r * 0.25, cy - r * 1.35);
-  g.stroke();
-  g.fillStyle = '#ffd84d';
-  g.beginPath();
-  g.arc(cx + r * 0.25, cy - r * 1.35, r * 0.16, 0, Math.PI * 2);
-  g.fill();
+  drawAntenna(g, cx, cy, r, hex);
 
   // 몸통: 윗부분은 같은 곡선, 아래는 물결 + 아래로 갈수록 투명
   const bottom = cy + r * 1.25;
@@ -157,6 +196,7 @@ function drawGhostBody(g, cx, cy, r, hex, t) {
   g.beginPath(); g.arc(cx + r * 0.08, cy - r * 0.02, r * 0.18, 0, Math.PI * 2); g.fill();
   g.fillStyle = '#fff';
   g.beginPath(); g.arc(cx + r * 0.14, cy - r * 0.1, r * 0.06, 0, Math.PI * 2); g.fill();
+  if (XMAS) { drawSantaHat(g, cx, cy, r, hex); drawAntenna(g, cx, cy, r, hex); }
 }
 
 const STEP_RATE = 11; // 걷기 위상 속도(라디안/초) — 이동 속도에 맞춘 발걸음

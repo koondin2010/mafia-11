@@ -234,11 +234,11 @@ function layout(map) {
   const snow = [];
   for (let y = 0; y < Hh; y++) for (let x = 0; x < W; x++) {
     if (!FLOOR.has(code(x, y))) continue;
-    const p = wallAbove(x, y) ? 0.2 : 0.04;
+    const p = wallAbove(x, y) ? 0.42 : 0.13;
     if (hash(x, y, 1) >= p) continue;
-    const blobs = 2 + Math.floor(hash(x, y, 2) * 3);
+    const blobs = 3 + Math.floor(hash(x, y, 2) * 3);
     const parts = [];
-    for (let i = 0; i < blobs; i++) parts.push([hash(x, y, 10 + i), wallAbove(x, y) ? 0.1 + hash(x, y, 20 + i) * 0.25 : hash(x, y, 20 + i), 0.12 + hash(x, y, 30 + i) * 0.17]);
+    for (let i = 0; i < blobs; i++) parts.push([hash(x, y, 10 + i), wallAbove(x, y) ? 0.1 + hash(x, y, 20 + i) * 0.25 : hash(x, y, 20 + i), 0.13 + hash(x, y, 30 + i) * 0.2]);
     snow.push({ x, y, parts });
   }
   const out = { tree, gifts, snow };
@@ -246,11 +246,13 @@ function layout(map) {
   return out;
 }
 
-function drawTree(g, C, bx, by, ts, time, stillMode) {
+function drawTree(g, C, bx, by, ts, time, stillMode, shadow = true) {
   const Wd = ts * 1.75;
-  g.fillStyle = C.void; g.globalAlpha = 0.28;
-  g.beginPath(); g.ellipse(bx, by + ts * 0.08, Wd * 0.62, ts * 0.3, 0, 0, Math.PI * 2); g.fill();
-  g.globalAlpha = 1;
+  if (shadow) {
+    g.fillStyle = C.void; g.globalAlpha = 0.28;
+    g.beginPath(); g.ellipse(bx, by + ts * 0.08, Wd * 0.62, ts * 0.3, 0, 0, Math.PI * 2); g.fill();
+    g.globalAlpha = 1;
+  }
   g.fillStyle = C.xmasTrunk;
   g.fillRect(bx - ts * 0.13, by - ts * 0.42, ts * 0.26, ts * 0.42);
   g.fillStyle = C.xmasRed;
@@ -289,7 +291,7 @@ export function drawXmasFloor(g, map, ts, C, view) {
   for (const s of snow) {
     if (s.x + 1 < view.x0 / ts || s.x > view.x1 / ts || s.y + 1 < view.y0 / ts || s.y > view.y1 / ts) continue;
     for (const [fx, fy, r] of s.parts) {
-      g.globalAlpha = 0.38;
+      g.globalAlpha = 0.42;
       g.beginPath(); g.ellipse((s.x + 0.15 + fx * 0.7) * ts, (s.y + 0.15 + fy * 0.7) * ts, r * ts * 1.3, r * ts * 0.75, 0, 0, Math.PI * 2); g.fill();
     }
   }
@@ -309,4 +311,39 @@ export function drawXmasSpawn(g, map, ts, time, C, stillMode) {
     g.globalAlpha = 1;
     box(g, C, x, y, w, h, d, p.keys[0], p.keys[1]);
   }
+}
+
+/**
+ * 트리는 구조물이 아니라 장식이라 시야(안개)와 상관없이 늘 보인다 — 안개를 그린 뒤 한 번 더 얹는다.
+ * 사람은 늘 트리 앞이라, 화면에 보이는 사람(이름표 포함) 자리는 지운 뒤 얹는다(따로 그린 캔버스에서 destination-out).
+ * @param {{x:number,y:number}[]} people 이번 프레임에 그린 다른 사람들의 월드 좌표
+ */
+let over = null;
+export function drawXmasTreeOver(g, map, ts, time, C, stillMode, people, view) {
+  if (!XMAS || !map?.tileCodes) return;
+  const { tree } = layout(map);
+  if (!tree) return;
+  const bx = tree.x * ts, by = tree.y * ts;
+  if (bx + ts * 2 < view.x0 || bx - ts * 2 > view.x1 || by + ts < view.y0 || by - ts * 3 > view.y1) return;
+  const cw = g.canvas.width, ch = g.canvas.height;
+  if (!over) over = document.createElement('canvas');
+  if (over.width !== cw || over.height !== ch) { over.width = cw; over.height = ch; }
+  const o = over.getContext('2d');
+  o.setTransform(1, 0, 0, 1, 0, 0);
+  o.clearRect(0, 0, cw, ch);
+  o.setTransform(g.getTransform());
+  drawTree(o, C, bx, by, ts, time, stillMode, false);
+  o.globalCompositeOperation = 'destination-out';
+  o.fillStyle = C.void;
+  const R = 13; // playerRender BODY_R
+  for (const p of people) {
+    if (Math.abs(p.x - bx) > ts * 4 || Math.abs(p.y - by) > ts * 4) continue;
+    o.fillRect(p.x - R * 1.35, p.y - R * 2.25, R * 2.7, R * 3.6); // 몸·모자·발판
+    o.fillRect(p.x - ts * 2, p.y - R * 2.25 - 13, ts * 4, 13); // 이름표
+  }
+  o.globalCompositeOperation = 'source-over';
+  g.save();
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.drawImage(over, 0, 0);
+  g.restore();
 }
