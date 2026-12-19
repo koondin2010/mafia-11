@@ -1,4 +1,4 @@
-// 크리스마스 깜짝 장식(기간 한정 — 화면에 날짜는 쓰지 않는다).
+// 크리스마스 깜짝 장식(매년 12월·1월 — 화면에 날짜는 쓰지 않는다).
 //   첫 화면: 위쪽에 빨강·초록·하양 줄 전구(늘어진 전선 두 줄, 천천히 깜빡) + 내리는 눈 + 바닥 눈 둔덕
 //   인게임: 허브 벽 옆 트리 + 방 곳곳 선물 상자 + 바닥에 드문드문 눈 — 그림만, 충돌·시야와 무관
 // 색은 토큰(--xmas-*, --snow)만. glow·blur 없음, 깜빡임은 0.5Hz 이하, reduced-motion이면 정지.
@@ -8,8 +8,9 @@ import { reducedMotion } from '../audio.js';
 import { TILE_CODE } from '/shared/constants.js';
 import { placeFloorItems } from './mapDecor.js';
 
-/** 지금부터 한 달쯤(2027-01-19 0시 UTC 전까지) */
-export const XMAS = Date.now() < Date.UTC(2027, 0, 19);
+/** 매년 12월·1월 내내(보는 사람 기기의 날짜 기준) */
+const MONTH = new Date().getMonth();
+export const XMAS = MONTH === 11 || MONTH === 0;
 
 const BULB_KEYS = ['xmasRed', 'xmasGreen', 'xmasWhite'];
 
