@@ -18,6 +18,7 @@ import { drawAbilityFx, ABILITY_FX_MS } from '../render/abilityFx.js';
 import { createCamera, fitCamera, updateCamera, applyCamera, worldToScreen } from '../render/camera.js';
 import { createMapRenderer, drawStation } from '../render/mapRender.js';
 import { drawMapFx } from '../render/mapFx.js';
+import { drawXmasSpawn } from '../render/xmas.js';
 import { drawPlayer, drawBody, drawTargetRing, drawSplat, SPLAT_MS, drawInfectAura, drawBodyInfectMark, drawShot, SHOT_MS, drawBurntBody, drawBoom, BOOM_MS, drawBombTag, drawBombArt } from '../render/playerRender.js';
 import { colors, setMapLook, withAlpha } from '../render/palette.js';
 import { buildAbilityButtons, abilityGroups, setButtonAbility, pickTarget, pickBody, paintAbilityButton, NO_TARGET } from '../abilities.js';
@@ -770,6 +771,7 @@ function frame(t) {
   const vw = cam.viewW / cam.scale / 2 + ts * 2, vh = cam.viewH / cam.scale / 2 + ts * 2;
   // 맵별 움직이는 요소(분수 물결·팬·연기·모래 바람 …) — 안개가 나중에 덮는다
   drawMapFx(g, world.map, { x0: cam.x - vw, y0: cam.y - vh, x1: cam.x + vw, y1: cam.y + vh }, ts, time, C, { lite: !fx.particles, still: reducedMotion() });
+  drawXmasSpawn(g, world.map, ts, time, C, reducedMotion()); // 크리스마스: 스폰 옆 트리·선물(그림만)
   for (const st of stationById.values()) {
     if (Math.abs(st.x * ts - cam.x) > vw || Math.abs(st.y * ts - cam.y) > vh) continue;
     drawStation(g, st, ts, stationStatus.get(st.stationId) ?? 'idle', time, C);

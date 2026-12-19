@@ -1,6 +1,6 @@
 // 폭탄(폭탄마) — 심기 · 알아챔 · 넘기기 · 폭발 · 회의 정지.
-//   심기(능력 use) → REVEAL_MS 뒤 받은 사람 화면에 뜸 → 그로부터 FUSE 7~10초 뒤 폭발.
-//   받은 사람은 받은 뒤 PASS_DELAY_MS가 지나면 가까운 아무에게나(진영 무관) 넘길 수 있다 — 터지는 시각은 그대로.
+//   심기(능력 use) → REVEAL_MS 뒤 받은 사람 화면에 뜸 → 심은 순간부터 FUSE_MS(15초) 뒤 폭발.
+//   받은 사람은 받은 뒤 PASS_DELAY_MS가 지나면 가까운 아무에게나(진영 무관) 넘길 수 있다 — 남은 시간을 그대로 이어받는다.
 //   회의 동안 시계가 멈추고, 끝났을 때 AFTER_MEETING_MIN_MS보다 적게 남았으면 그만큼으로 늘린다.
 //   터지면 시체는 까맣게 탄다(burnt) — 신고·조사·감염 대상이 아니다(unreportable).
 // 직업 ID로 분기하지 않는다: 폭탄은 능력 정의의 use에서 game.plantBomb으로 생긴다.
@@ -25,10 +25,9 @@ export function plantBomb(game, bomber, target) {
   const now = game.now();
   const ts = game.timeScale;
   const revealAt = now + BOMB.REVEAL_MS / ts;
-  const fuse = BOMB.FUSE_MIN_MS + game.randInt(BOMB.FUSE_MAX_MS - BOMB.FUSE_MIN_MS + 1);
   game.bombs.push({
     id: `bomb${++game.bombSeq}`, bomberId: bomber.id, holderId: target.id,
-    revealAt, explodeAt: revealAt + fuse / ts, passReadyAt: revealAt + BOMB.PASS_DELAY_MS / ts,
+    revealAt, explodeAt: now + BOMB.FUSE_MS / ts, passReadyAt: revealAt + BOMB.PASS_DELAY_MS / ts,
   });
   return { ok: true };
 }
@@ -54,7 +53,6 @@ export function passBomb(game, playerId, targetId) {
   bomb.holderId = t.id;
   bomb.passReadyAt = now + BOMB.PASS_DELAY_MS / game.timeScale;
   bomb.passedAt = now;
-  bomb.explodeAt = Math.max(bomb.explodeAt, now + BOMB.PASS_MIN_LEFT_MS / game.timeScale); // 넘겨받은 사람은 최소 5초
   return { ok: true };
 }
 

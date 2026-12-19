@@ -8,6 +8,7 @@ import { openHelp } from '../help.js';
 import { getPref, setPref, canvasDpr } from '../prefs.js';
 import { reducedMotion } from '../audio.js';
 import { sfx } from '../sound.js';
+import { setXmasTitle } from '../render/xmas.js';
 
 const NAME_KEY = 'mafia11.name';
 const len = (s) => [...s].length;
@@ -181,6 +182,7 @@ function joinListed(code) {
 
 export function enter() {
   startCrew();
+  setXmasTitle(true);
   if (!keepMessage) { setError('name', ''); setError('code', ''); }
   keepMessage = false;
   if (inviteCode) setTimeout(() => $('name-input').focus(), 50);
@@ -191,6 +193,7 @@ export function enter() {
 
 export function leave() {
   clearInterval(pollTimer);
+  setXmasTitle(false);
   stopCrew();
 }
 
@@ -265,6 +268,7 @@ function initCrew() {
 
 // 패치 내역(버전별, 단답 나열). 맨 위가 최신 — 처음엔 최신만 펼쳐 둔다.
 const NEWS = [
+  { ver: '10.27', items: ['폭탄마 폭탄이 단 순간부터 15초 뒤 터지도록 수정.', '폭탄을 넘기면 남은 시간을 그대로 이어받도록 수정.'] },
   { ver: '10.26', items: ['능력 화살표 크기를 줄이고 캐릭터에 더 가깝게 수정.', '스토커 화살표를 진한 핑크로 수정.', '저격수 저격을 회의마다 한 발로 수정(두 발을 나눠 쓰기).', '저격수 킬 쿨타임 2배로 수정.'] },
   { ver: '10.25', items: ['능력 화살표 테두리 삭제.', '보안관 사격을 총으로 수정(권총 아이콘·총소리·탄도선, 시체 자리로 이동 안 함).', '스토커·탐정·장의사·영매사 스킬 연출·소리 추가.', '휘슬을 걸 때 파란 원이 퍼지는 연출 추가.', '체험 모드에서 직업을 바꿔도 휘슬 표시가 남던 문제 수정.'] },
   { ver: '10.24', items: ['능력 화살표가 폰에서 엉뚱한 곳에 작게 뜨던 문제 수정(내 캐릭터 바로 옆에 크게).', '화살표 색을 직업마다 다르게 수정(장의사 주황·영매사 하늘·스토커 보라).', '휘슬을 걸면 그 사람 발밑에 파란 표시(휘슬블로어에게만)·삐익 소리 추가, 글자 삭제.'] },

@@ -18,6 +18,7 @@ import { setMusic } from './music.js';
 import * as help from './help.js';
 import { initAccount, accountToken, applyAccountResult } from './account.js';
 import { initIntro, introDone } from './intro.js';
+import { XMAS } from './render/xmas.js';
 import { mountLogo } from './render/logo.js';
 import { initLoading, showLoadingSoon, finishLoading, setLoadingStatus } from './loading.js';
 
@@ -130,8 +131,11 @@ function syncMusic() {
   const track = state.settings?.map ?? 'ship'; // 맵마다 다른 곡 (우주선 = SPACE, 온실 = TIMES, 사막 = MINDS, 협곡 = FALAISE — 곡 이름)
   if (p === PHASE.PLAYING) setMusic({ active: true, mode: 'play', track });
   else if (p === PHASE.MEETING_DISCUSS || p === PHASE.MEETING_RESULT) setMusic({ active: true, mode: 'meeting', track });
+  else if (!state.room && state.current === 'title' && XMAS && introFinished) setMusic({ active: true, mode: 'play', track: 'carol' }); // 크리스마스 첫 화면 캐럴
   else setMusic({ active: false });
 }
+let introFinished = false;
+introDone.then(() => { introFinished = true; syncMusic(); });
 
 /* ───── 서버 메시지 ───── */
 

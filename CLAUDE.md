@@ -112,7 +112,7 @@ mafia-11/
 │     ├─ infection.js   역병: 시체 감염(infectBody)·신고 전파(spreadOnReport)·발병(advanceInfections)·회의 시 사망(plagueDeaths)
 │     ├─ cable.js       케이블카(협곡): 승강 지점 E → 곤돌라 transit · 지진 중 멈춤 · 스냅샷 self.transit/others[].cable
 │     ├─ pointers.js    화살표 포인터(장의사 추적·영매사 유령·스토커): set/clear/setWaiting(조사할 때까지 쿨타임 대기)·tickPointers·pointersFor → 스냅샷 self.pointers
-│     ├─ bombs.js       폭탄(폭탄마): 달기·5초 뒤 알림·7~10초 퓨즈·넘기기·회의 중 정지(끝나면 최소 5초)·폭발 = 탄 시체(신고 불가)
+│     ├─ bombs.js       폭탄(폭탄마): 달기·5초 뒤 알림·단 순간부터 15초 퓨즈(고정)·넘기기(남은 시간 그대로)·회의 중 정지(끝나면 최소 5초)·폭발 = 탄 시체(신고 불가)
 │     ├─ boulders.js    돌 굴리기(사원): 트랙별 경고→굴러감→부서짐 · 치이면 가루 더미(신고 불가) · 스냅샷 rolling/boulderReadyMs
 │     ├─ air.js         바깥 공기(사막): 에어록 통과(transit)·산소통 100초·질식(느려짐 → 사망 + 모래 더미)·스냅샷 self.air/outdoor/suffocate/transit/speedMul
 │     └─ gameEnd.js     checkGameEnd — 승리 판정 → GAME_OVER (킬·퇴장·추방 결과 뒤 호출)
@@ -150,7 +150,7 @@ mafia-11/
 │     ├─ practice.js    체험 모드 HUD: [체험] [직업](목록 → practiceRole) [봇 리셋] [나가기]
 │     ├─ music.js       배경 음악(WebAudio 실시간 연주) setMusic({active, mode})
 │     ├─ mapIntro.js    맵별 게임 시작 연출(장면 + 맵 이름 로고 → 페이드아웃) playMapIntro/endMapIntro
-│     ├─ render/        pointerArrows.js(내 캐릭터 옆 화살표), abilityFx.js(본인 능력 연출), logo.js(MAFIA 11 철판 글자 로고), mapTitles.js(맵 이름 로고 SPACE·ALGAMOTO·SOULS·POWER FALAISE·MINDS), mapScenes.js(대기실·시작 연출 맵 장면), mapFx.js(인게임 맵별 움직이는 요소), mapLooks.js(맵별 바깥·벽·바닥·고유 소품·스테이션 그림) + mapLooksCanyon.js(협곡 기지) + mapLooksTemple.js(고대 사원: 정글·사암·이끼·첨단 장비 구역·돌 길), mapDecor.js(벽 생활 소품·바닥 소품·테이블 위 잡동사니·방 이름 자리), character.js, playerRender.js, mapRender.js(청크), camera.js, fog.js, minimap.js, stars.js, palette.js, ventAnim.js(벤트 뚜껑·웅크리기)
+│     ├─ render/        pointerArrows.js(내 캐릭터 옆 화살표), abilityFx.js(본인 능력 연출), logo.js(MAFIA 11 철판 글자 로고), mapTitles.js(맵 이름 로고 SPACE·ALGAMOTO·SOULS·POWER FALAISE·MINDS), mapScenes.js(대기실·시작 연출 맵 장면), mapFx.js(인게임 맵별 움직이는 요소), mapLooks.js(맵별 바깥·벽·바닥·고유 소품·스테이션 그림) + mapLooksCanyon.js(협곡 기지) + mapLooksTemple.js(고대 사원: 정글·사암·이끼·첨단 장비 구역·돌 길), xmas.js(한시 크리스마스 깜짝 장식: 첫 화면 전구·눈 + 허브 트리·선물), mapDecor.js(벽 생활 소품·바닥 소품·테이블 위 잡동사니·방 이름 자리), character.js, playerRender.js, mapRender.js(청크), camera.js, fog.js, minimap.js, stars.js, palette.js, ventAnim.js(벤트 뚜껑·웅크리기)
 │     └─ screens/       title.js, room.js, roleReveal.js, game.js, meeting.js(게임 화면 위 회의 오버레이), victory.js(결과: 승리한 사람 줄 세우기 + 도전과제)
 ├─ shared/              서버·클라 공용 ES 모듈
 │  ├─ constants.js      메시지 타입, 페이즈·전환표, 설정 스키마(기본/최소/최대), 색상, 에러 코드, 제한값, WORLD(타일·속도·틱)
@@ -357,7 +357,7 @@ PLAYING ──report / emergency──▶ MEETING_DISCUSS ──discussTime(0이
 - **긴급 버튼 잠금**: 위기(정전·산소)가 진행 중이면 긴급 버튼 불가(`crisisBlocksEmergency` = 위기 있음, 문 닫기는 해당 없음, 시체 신고는 가능). 클라는 HUD 칩 "긴급 회의 잠김"(`.is-locked`, `--alarm`) — "가능"을 띄우지 않음, 버튼 앞 안내 "긴급 회의 · 사보타주 중", 버튼 위에 유리 상자(`sabotageUi.drawEmergencyGlass`, 매 프레임, 3/4 시점 윗면·정면·뒷모서리·반사광).
 - **산소 경보음**: 제한 시간 위기 중 2초마다 `crisisSiren`("빰 빰" — 220Hz 톱니 + 110Hz 사각·사인, 0.27초 두 번, 끝이 살짝 처짐). 첫 경보는 시작 알림 0.7초 뒤. `sabotageUi.updateCrisisHud`가 낸다.
 - **속도·시야**: `BASE_SPEED_TILES` 4.2 → 3.7. `visionCrew`/`visionMafia`는 `float`(0.5 단위) 5.5/6.5.
-- **패치 내역 창**: 새 소식은 열 때 설정 창 내용으로 높이를 재서 고정(`openSheet(..., {heightOf})`, `offsetHeight`라 강제 회전과 무관) → 안쪽 목록만 스크롤. 줄 높이 38px. 작은 패치는 묶어서 한 버전으로, **표시 버전은 빈 번호 없이 이어서** 붙인다(문서의 단계 번호와 다름): 10.2 = 10.2~10.3 · 10.3 = 10.4~10.5 · 10.4 = 10.6~10.7 · 10.5 = 10.8 · 10.6 = 10.9 · 10.7 = 10.10. 10.8 = 10.11 · 10.9 = 10.12 · 10.10 = 온실 로고 TIMES · 10.11 = 10.13 · 10.12 = 에어록 안내 · 10.13 = 10.15 · 10.14 = 10.16 · 10.15 = 10.17 · 10.16 = 10.18 · 10.17 = 10.19 · 10.18 = 10.20 · 10.19 = 10.21 · 10.20 = 폭탄 그림·배포 대기 · 10.21 = 10.22 · 10.22 = 10.23 · 10.23 = 10.24 · 10.24 = 10.25 · 10.25 = 10.26 · 10.26 = 10.27. 다음 배포는 표시 10.27부터.
+- **패치 내역 창**: 새 소식은 열 때 설정 창 내용으로 높이를 재서 고정(`openSheet(..., {heightOf})`, `offsetHeight`라 강제 회전과 무관) → 안쪽 목록만 스크롤. 줄 높이 38px. 작은 패치는 묶어서 한 버전으로, **표시 버전은 빈 번호 없이 이어서** 붙인다(문서의 단계 번호와 다름): 10.2 = 10.2~10.3 · 10.3 = 10.4~10.5 · 10.4 = 10.6~10.7 · 10.5 = 10.8 · 10.6 = 10.9 · 10.7 = 10.10. 10.8 = 10.11 · 10.9 = 10.12 · 10.10 = 온실 로고 TIMES · 10.11 = 10.13 · 10.12 = 에어록 안내 · 10.13 = 10.15 · 10.14 = 10.16 · 10.15 = 10.17 · 10.16 = 10.18 · 10.17 = 10.19 · 10.18 = 10.20 · 10.19 = 10.21 · 10.20 = 폭탄 그림·배포 대기 · 10.21 = 10.22 · 10.22 = 10.23 · 10.23 = 10.24 · 10.24 = 10.25 · 10.25 = 10.26 · 10.26 = 10.27 · 10.27 = 10.28. 다음 배포는 표시 10.28부터.
 
 ### 10.11 — 새 맵: 외계 온실 · 사막 기지 (표시 버전 10.8)
 - **맵 고르기**: 방 설정 `map`(enum `ship`|`greenhouse`|`desert`, 대기실 설정 "진행" 탭 첫 줄). 체험 모드는 첫 화면 "혼자 체험하기" 옆 맵 칩(`createPractice{map}`, localStorage `mafia11.practiceMap`). 맵마다 장소·미션·위기(사보타주)·`minOutdoor`가 `shared/theme*.js`·`SABOTAGE.CRISES[*].mapId`로 갈린다. 장소·미션 id는 맵 사이에서도 겹치지 않는다(`gh_`·`ds_`).
@@ -489,6 +489,14 @@ PLAYING ──report / emergency──▶ MEETING_DISCUSS ──discussTime(0이
 - **화살표**: 길이 0.62 → 0.36타일, 몸통 중심에서 0.95 → 0.68타일(몸통 바로 바깥), 흔들림 2px.
 - **스토커 색**: `--ptr-stalk` #FF5FA8(연인 분홍 `--lover`보다 진한 핑크).
 - **저격수**: 저격은 회의마다 한 발 — `canUse`가 `state.snipedAt !== game.meeting.startedAt`을 보고, 쏘면 `snipedAt`을 기록(총 2발은 그대로). 클라는 회의 객체의 `m.snipedNow`로 쏜 뒤 버튼을 끈다. 킬 능력 `cooldownScale: 2`(킬 쿨타임 2배).
+
+### 10.28 — 폭탄 15초 고정·넘기면 남은 시간 이어받기·크리스마스 깜짝 장식 (표시 10.27)
+- **폭탄**: `BOMB.FUSE_MS` 15000 — 단 순간부터 15초 뒤 폭발(`FUSE_MIN/MAX_MS`·랜덤 삭제). 넘겨도 `explodeAt`은 그대로(남은 시간 이어받기, `PASS_MIN_LEFT_MS` 삭제). 받은 사람은 바로 알게 되고(알림 시각은 이미 지남) 넘기기 대기 3초는 그대로. 회의 뒤 최소 5초(`AFTER_MEETING_MIN_MS`)는 유지. 테스트 `roles5`·`bomber`.
+- **크리스마스 깜짝 장식**(`client/js/render/xmas.js`, `XMAS = Date.now() < 2027-01-19 UTC` — 사용자 요청: 날짜를 화면·패치 내역에 적지 않고 깜짝으로, 한 달 동안. 기간이 끝나면 저절로 꺼진다):
+  - 첫 화면 `#xmas-fx` 캔버스(`title.js enter/leave → setXmasTitle`): 위쪽에 빨강·초록·하양 줄 전구 두 줄(0.35~0.5Hz로 천천히 숨쉼) · 내리는 눈(저사양이면 적게) · 아래 눈 더미. reduced-motion·저사양이면 정지 그림.
+  - 첫 화면 음악 `carol`(`music.js` — 징글벨 후렴 C장조 116 BPM, 화음 패드·쿵짝 베이스·썰매 방울·종 선율). 오프닝이 끝난 뒤(`introDone`)에만, 방에 없을 때만(`main.js syncMusic`).
+  - 인게임: 맵마다 긴급 테이블 오른쪽 위(`xmasTreeSpot` = 테이블 + (3.15, −1.35)타일)에 트리·선물상자 3개(`drawXmasSpawn`, 월드 좌표, 표시 전용 — 충돌·시야 무관, 별·작은 전구는 천천히 반짝임).
+  - 토큰 `--xmas-red/-green/-white/-gold/-wire/-cap/-tree/-tree-dark/-trunk`·`--snow`. 패치 내역에는 적지 않음(깜짝).
 
 ### 10.17 — 맵 이름 로고 바로잡기 (표시 10.15)
 - 사용자 의도: "알가모토"는 온실(TIMES 자리), 사막은 MINDS 그대로. `mapTitles.js TEXT` = 온실 `ALGAMOTO` · 사막 `MINDS`(한국어 맵 이름 외계 온실·사막 기지는 그대로).
@@ -661,6 +669,7 @@ citizen: { filler: 'citizen', special: [{ roleId: 'police', minPlayers: 6 }] },
 - [x] **10.25 — 화살표 위치·색·휘슬 표시**(표시 10.24): 폰에서 화살표가 엉뚱한 곳에 작게 뜨던 문제(DPR) 수정·캐릭터 옆에 크게·직업별 색, 휘슬 발밑 파란 표시·삐익 소리
 - [x] **10.26 — 스킬 연출 점검**(표시 10.25): 화살표 테두리 삭제, 보안관 총 연출·순간이동 버그, 스토커·탐정·장의사·영매사·휘슬 연출·소리, 체험 휘슬 표시 버그
 - [x] **10.27 — 화살표 크기·스토커 핑크·저격 회의당 한 발**(표시 10.26): 화살표 작게·캐릭터 가까이, 스토커 진한 핑크, 저격 회의마다 한 발, 저격수 킬 쿨타임 2배
+- [x] **10.28 — 폭탄 15초 고정·크리스마스 깜짝 장식**(표시 10.27): 폭탄 단 순간부터 15초·넘기면 남은 시간 그대로, 한 달 한정 첫 화면 전구·눈·캐럴 + 맵마다 허브 트리·선물
 - [x] **8.1 — 아옵 판정·능력 버튼**: 배 속 사람을 소화 전까지 산 사람으로 집계(마피아는 소화시키거나 아옵을 잡고 나온 사람까지), 능력 버튼 = KILL 글자 / 권총·금색 권총 + 작은 KILL / 아이콘, 횟수 xN, 스파이 킬 이름 골드건, 휘슬 화살 다시 그림·팝업 문구 줄임
 
 ### 문서

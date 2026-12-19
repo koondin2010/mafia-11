@@ -1,6 +1,6 @@
 // 캔버스용 색상 — tokens.css의 CSS 변수를 읽어 온다(캔버스에서도 토큰 외 색 하드코딩 금지).
 const KEYS = [
-  'bg-0', 'bg-1', 'bg-2', 'line', 'line-strong', 'text-1', 'text-2', 'text-3', 'accent', 'accent-ink', 'accent-line', 'mafia', 'crew', 'neutral', 'shot', 'infect', 'ok', 'warn', 'void', 'scrim', 'vent-timer', 'vent-timer-track', 'ptr-track', 'ptr-seance', 'ptr-stalk', 'fx-inspect', 'whistle-mark',
+  'bg-0', 'bg-1', 'bg-2', 'line', 'line-strong', 'text-1', 'text-2', 'text-3', 'accent', 'accent-ink', 'accent-line', 'mafia', 'crew', 'neutral', 'shot', 'infect', 'ok', 'warn', 'void', 'scrim', 'vent-timer', 'vent-timer-track', 'ptr-track', 'ptr-seance', 'ptr-stalk', 'fx-inspect', 'whistle-mark', 'xmas-red', 'xmas-green', 'xmas-white', 'xmas-gold', 'xmas-wire', 'xmas-cap', 'xmas-tree', 'xmas-tree-dark', 'xmas-trunk', 'snow',
   'map-floor-a', 'map-floor-b', 'map-hall-a', 'map-hall-b', 'map-wall', 'map-wall-edge', 'map-guide', 'map-prop', 'map-prop-edge',
   'map-prop-dark', 'map-crate', 'map-crate-edge', 'map-glass', 'map-plant',
   'map-hull', 'map-hull-seam', 'map-hull-edge', 'map-crate-blue', 'map-crate-blue-edge', 'map-crate-green', 'map-crate-green-edge',

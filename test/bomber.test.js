@@ -45,8 +45,8 @@ test('폭탄마: 심은 사람은 바로 모르고, 5초 뒤 알아챔 · 3초 �
   assert.equal(game.buildSnapshot(c1).self.bomb, undefined);
   assert.ok(game.buildSnapshot(c2).self.bomb, '받자마자 보인다');
   assert.equal(game.passBomb(c2.id, c1.id).reason, 'cooldown', '받은 사람도 3초 뒤부터');
-  // 넘겨도 터지는 시각은 그대로 → 최대 10초 안에 c2가 터진다
-  step(game, clock, BOMB.FUSE_MAX_MS - BOMB.PASS_DELAY_MS + 100);
+  // 넘겨도 터지는 시각은 그대로 → 심은 뒤 15초에 c2가 터진다
+  step(game, clock, BOMB.FUSE_MS - BOMB.REVEAL_MS - BOMB.PASS_DELAY_MS + 100);
   assert.equal(c2.alive, false);
   assert.ok(c1.alive);
   const body = game.bodies.find((x) => x.playerId === c2.id);

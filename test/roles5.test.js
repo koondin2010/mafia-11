@@ -173,14 +173,17 @@ test('중립이 추방되면 직업 이름까지 공개', () => {
   assert.equal(out.ejectedMafia, false);
 });
 
-test('폭탄: 넘겨받은 사람에게 최소 5초 · 카운트다운은 5초부터', () => {
+test('폭탄: 심고 15초 고정 · 넘기면 남은 시간을 그대로 이어받음 · 카운트다운은 5초부터', () => {
   const { game, clock, list: [bo, a, b] } = playing({ roles: ['bomber', 'citizen', 'citizen', 'citizen', 'citizen', 'citizen'] });
   readyKill(clock, game);
   put(bo, 44.5, 28.5); put(a, 45.5, 28.5); put(b, 46.5, 28.5);
   assert.equal(game.useAbility(bo.id, { id: 'bomb', targetId: a.id }).ok, true);
   const bomb = game.bombs[0];
-  clock.advance(bomb.explodeAt - game.now() - 1000); // 1초 남았을 때 넘긴다
+  assert.equal(bomb.explodeAt - game.now(), BOMB.FUSE_MS, '심은 순간부터 15초');
+  clock.advance(bomb.explodeAt - game.now() - 4000); // 4초 남았을 때 넘긴다
+  const before = bomb.explodeAt;
   assert.equal(game.passBomb(a.id, b.id).ok, true);
-  assert.ok(bomb.explodeAt - game.now() >= BOMB.PASS_MIN_LEFT_MS - 1);
-  assert.ok(game.buildSnapshot(b).self.bomb.leftMs <= 5000 && game.buildSnapshot(b).self.bomb.leftMs > 4000, '숫자 카운트다운 5초부터');
+  assert.equal(bomb.explodeAt, before, '넘겨도 터지는 시각은 그대로');
+  const left = game.buildSnapshot(b).self.bomb.leftMs;
+  assert.ok(left <= 4000 && left > 3900, `받자마자 남은 4초를 이어받아 카운트다운 (${left})`);
 });

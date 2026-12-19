@@ -4,6 +4,7 @@
 //   desert(MINDS)     : E 프리지안 도미넌트 100 BPM — 낮은 드론 + 프레임 드럼(둠·텍) + 뜯는 현 선율
 //   temple(TEMPLE)    : A 도리안 88 BPM — 낮은 드론 + 나무 북(통통) + 마림바 같은 나무 건반 + 숨 섞인 피리 선율
 //   canyon(FALAISE)   : G 도리안 72 BPM — 넓은 서스 패드 + 깊은 베이스 + 메아리 종 선율 + 케이블 딸깍 + 느린 북
+//   carol(CAROL)      : 크리스마스 기간 첫 화면 — 징글벨 후렴(저작권 만료 곡) + 썰매 방울
 //   'play'    : 플레이 중
 //   'meeting' : 토론·결과. 같은 곡을 패드·베이스 위주로 낮게
 //   투표 중·대기실·결과 화면에서는 멈춘다(main.js가 페이즈마다 setMusic을 부른다).
@@ -259,7 +260,53 @@ const TEMPLE = {
   },
 };
 
-const SONGS = { ship: SPACE, greenhouse: TIMES, desert: MINDS, canyon: FALAISE, temple: TEMPLE };
+
+/* ── CAROL (크리스마스 첫 화면): 징글벨 후렴(1857, 저작권 만료) C장조 116 BPM ──
+   종소리 선율 + 썰매 방울(8분) + 쿵-짝 베이스 + 옅은 화음 패드. 16마디 반복 */
+const JB = (() => {
+  // [미디 음, 16분 칸 수] — 0 = 쉼
+  const A = [[64, 4], [64, 4], [64, 8], [64, 4], [64, 4], [64, 8], [64, 4], [67, 4], [60, 6], [62, 2], [64, 16],
+    [65, 4], [65, 4], [65, 6], [65, 2], [65, 4], [64, 4], [64, 4], [64, 2], [64, 2]];
+  const end1 = [[64, 4], [62, 4], [62, 4], [64, 4], [62, 8], [67, 8]];
+  const end2 = [[67, 4], [67, 4], [65, 4], [62, 4], [60, 16]];
+  const notes = [...A, ...end1, ...A, ...end2];
+  const slots = new Array(256).fill(null);
+  let at = 0;
+  for (const [n, len] of notes) { slots[at] = { n, len }; at += len; }
+  return slots;
+})();
+const CAROL = {
+  bpm: 116,
+  // 마디별 화음 근음: C C C C F C G G | C C C C F C G C
+  roots: [48, 48, 48, 48, 53, 48, 43, 43, 48, 48, 48, 48, 53, 48, 43, 48],
+  play(ac, i, t, meeting, STEP) {
+    const k = i % 256, bar = Math.floor(k / 16), s = k % 16;
+    const root = this.roots[bar];
+    const triad = root === 43 ? [55, 59, 62] : root === 53 ? [53, 57, 60] : [52, 55, 60];
+    if (s === 0) {
+      const barDur = STEP * 16;
+      for (const n of triad) voice(ac, { f: hz(n), t, dur: barDur, type: 'triangle', v: 0.014, attack: 0.25, release: barDur + 0.2 });
+    }
+    // 쿵(근음) - 짝(5도) 베이스
+    if (s === 0 || s === 8) voice(ac, { f: hz(s === 0 ? root : root + 7), t, dur: STEP * 3, type: 'triangle', v: 0.13, attack: 0.006 });
+    // 썰매 방울: 8분마다, 박자에 조금 세게
+    if (s % 2 === 0) {
+      noiseHit(ac, t, { type: 'bandpass', freq: 7600, q: 2.5, dur: 0.07, v: s % 4 === 0 ? 0.024 : 0.014 });
+      noiseHit(ac, t + 0.018, { type: 'bandpass', freq: 9800, q: 3, dur: 0.05, v: 0.01 });
+    }
+    // 선율: 종(사인 + 높은 배음), 한 옥타브 위
+    const m = JB[k];
+    if (m) {
+      const f = hz(m.n + 12);
+      const len = Math.max(0.18, STEP * m.len * 0.95);
+      voice(ac, { f, t, dur: len, type: 'sine', v: 0.075, attack: 0.004, release: len + 0.25 });
+      voice(ac, { f: f * 2, t, dur: 0.2, type: 'sine', v: 0.018, attack: 0.002, release: 0.35 });
+      voice(ac, { f: f * 3.01, t, dur: 0.1, type: 'sine', v: 0.006, attack: 0.001, release: 0.16 });
+    }
+  },
+};
+
+const SONGS = { carol: CAROL, ship: SPACE, greenhouse: TIMES, desert: MINDS, canyon: FALAISE, temple: TEMPLE };
 const songOf = () => SONGS[want.track] ?? SPACE;
 const stepSec = () => 60 / songOf().bpm / 4; // 16분음표(초)
 
