@@ -75,6 +75,8 @@ class Room {
     this.graceTimers = new Map(); // playerId → 재접속 유예 타이머
     this.errors = 0; // 처리 중 예외 누적 (계속 터지면 방 정리)
     this.practice = false; // 체험 모드 방(server/practice.js): 목록에 없음·입장 불가·봇·승패 없음
+    /** 관전하는 사람(플레이어 아님 — 입력·채팅·능력 없음, 직업 정보 없음) @type {Map<string, {id, client}>} */
+    this.spectators = new Map();
   }
 
   get phase() {
@@ -162,6 +164,7 @@ export class Lobby {
       [C2S.CREATE_PRACTICE]: this.createPractice,
       [C2S.PRACTICE_ROLE]: this.practiceRole,
       [C2S.PRACTICE_RESET]: this.practiceReset,
+      [C2S.SPECTATE]: this.spectate,
     };
   }
 
@@ -183,6 +186,7 @@ export class Lobby {
    */
   disconnect(client) {
     if (!this.isCurrent(client)) return; // 밀려난 옛 연결
+    this.stopSpectating(client); // 관전은 유예 없이 끝(다시 연결되면 클라가 다시 관전을 청한다)
     const room = this.roomOf(client);
     this.sessions.delete(client.id);
     if (!room) return;
@@ -257,6 +261,7 @@ export class Lobby {
   resume(client, msg) {
     const fail = (reason) => { client.send({ t: S2C.RESUME_FAILED, reason, msg: RESUME_FAIL_MSG[reason] }); return false; };
     if (this.roomOf(client)) return this.error(client, ERR.ALREADY_IN_ROOM);
+    this.stopSpectating(client);
     const token = typeof msg.token === 'string' ? msg.token : '';
     const entry = this.tokens.get(token);
     if (!entry) return fail(this.deadTokens.get(token) ?? 'expired');
@@ -408,17 +413,18 @@ export class Lobby {
 
   /* ───── 상태 전송 (직업 정보는 반드시 getVisibleRoleInfo 경유) ───── */
 
-  buildRoomState(room, viewerId) {
+  buildRoomState(room, viewerId, { spectator = false } = {}) {
     const game = room.game;
     const revealAll = room.phase === PHASE.GAME_OVER;
-    const viewerG = game?.getPlayer(viewerId) ?? null;
+    const viewerG = spectator ? null : game?.getPlayer(viewerId) ?? null; // 관전자: 직업은 결과 화면에서만(revealAll)
     const opts = { revealAll, settings: game?.settings };
-    // 생사 정보는 유령(죽은 사람)과 게임 종료 화면에만 보낸다 — 살아있는 사람은 시체를 직접 봐야만 안다
-    const seesAlive = revealAll || viewerG?.alive === false;
+    // 생사 정보는 유령(죽은 사람)·관전자와 게임 종료 화면에만 보낸다 — 살아있는 사람은 시체를 직접 봐야만 안다
+    const seesAlive = revealAll || spectator || viewerG?.alive === false;
     return {
       t: S2C.ROOM_STATE,
       code: room.code,
-      you: viewerId,
+      you: spectator ? null : viewerId,
+      ...(spectator ? { spectator: true } : {}),
       hostId: room.hostId,
       phase: room.phase,
       locked: room.locked,
@@ -447,10 +453,16 @@ export class Lobby {
       if (filter && !filter(p)) continue;
       p.client.send(this.buildRoomState(room, p.id));
     }
+    if (room.spectators.size) {
+      const msg = this.buildRoomState(room, null, { spectator: true });
+      for (const sp of room.spectators.values()) sp.client.send(msg);
+    }
   }
 
+  /** 모두에게(공개 정보만 — 관전자도 받는다) */
   broadcast(room, msg) {
     for (const p of room.players.values()) p.client.send(msg);
+    for (const sp of room.spectators.values()) sp.client.send(msg);
   }
 
   pushChat(room, entry) {
@@ -481,6 +493,7 @@ export class Lobby {
         joinable: room.phase === PHASE.LOBBY && !room.locked && room.players.size < room.settings.maxPlayers,
         locked: room.locked,
         playing: room.phase !== PHASE.LOBBY,
+        spectatable: this.canSpectate(room), // 게임 중 + 관전 허용 + 자리 있음
       });
     }
     out.sort((a, b) => Number(b.joinable) - Number(a.joinable) || b.players - a.players);
@@ -491,6 +504,7 @@ export class Lobby {
 
   createRoom(client, msg) {
     if (this.roomOf(client)) return this.error(client, ERR.ALREADY_IN_ROOM);
+    this.stopSpectating(client);
     const name = validateName(msg.name);
     if (!name) return this.error(client, ERR.INVALID_NAME);
     if (this.rooms.size >= this.maxRooms) return this.error(client, ERR.SERVER_FULL);
@@ -508,6 +522,7 @@ export class Lobby {
    */
   createPractice(client, msg) {
     if (this.roomOf(client)) return this.error(client, ERR.ALREADY_IN_ROOM);
+    this.stopSpectating(client);
     const name = validateName(msg.name);
     if (!name) return this.error(client, ERR.INVALID_NAME);
     if (this.rooms.size >= this.maxRooms) return this.error(client, ERR.SERVER_FULL);
@@ -587,6 +602,7 @@ export class Lobby {
 
   joinRoom(client, msg) {
     if (this.roomOf(client)) return this.error(client, ERR.ALREADY_IN_ROOM);
+    this.stopSpectating(client);
     const name = validateName(msg.name);
     if (!name) return this.error(client, ERR.INVALID_NAME);
     const code = String(msg.code).trim().toUpperCase();
@@ -600,6 +616,89 @@ export class Lobby {
     if (room.players.size >= room.settings.maxPlayers) return this.error(client, ERR.ROOM_FULL);
     this.addPlayer(room, client, name, msg.token, msg.account);
     return room;
+  }
+
+  /* ───── 관전 ───── */
+
+  /** 관전 가능한 방: 게임 중(대기실 아님) · 체험 방 아님 · 방장이 관전을 허용 · 자리 있음 */
+  canSpectate(room) {
+    return !!room.game && room.phase !== PHASE.LOBBY && !room.practice && room.settings.allowSpectate !== false
+      && room.spectators.size < LIMITS.MAX_SPECTATORS;
+  }
+
+  /**
+   * spectate {code}: 게임 중인 방을 구경한다. 플레이어가 아니라서 입력·채팅·능력·투표가 없고(roomOf가 null),
+   * 받는 것은 공개 정보(페이즈·회의 진행·결과)와 직업 없는 유령 시점 스냅샷·회의 카드뿐이다.
+   */
+  spectate(client, msg) {
+    if (this.roomOf(client)) return this.error(client, ERR.ALREADY_IN_ROOM);
+    this.stopSpectating(client);
+    const code = String(msg.code).trim().toUpperCase();
+    if (!new RegExp(`^[A-Z]{${LIMITS.ROOM_CODE_LENGTH}}$`).test(code)) return this.error(client, ERR.INVALID_CODE);
+    if (this.joinBlocked(client)) return this.error(client, ERR.RATE_LIMITED);
+    const room = this.rooms.get(code);
+    if (!room || room.practice) { this.noteJoinFail(client); return this.error(client, ERR.ROOM_NOT_FOUND); }
+    if (!this.canSpectate(room)) return this.error(client, ERR.SPECTATE_DENIED);
+    room.spectators.set(client.id, { id: client.id, client });
+    this.sessions.get(client.id).spectating = room.code;
+    room.game.spectating = true;
+    client.send(this.spectatorState(room));
+    this.log.info?.('[lobby] 관전 시작', { room: room.code, spectators: room.spectators.size });
+    return room;
+  }
+
+  /** 관전 그만(나가기·연결 끊김·다른 방 입장). 관전 중이었으면 true */
+  stopSpectating(client) {
+    const sess = this.sessions.get(client.id);
+    const code = sess?.spectating;
+    if (!code) return false;
+    sess.spectating = null;
+    const room = this.rooms.get(code);
+    if (room) {
+      room.spectators.delete(client.id);
+      if (room.game && !room.spectators.size) room.game.spectating = false;
+    }
+    return true;
+  }
+
+  /** 방의 관전자를 모두 내보낸다(대기실 복귀 = 판 끝 · 방 삭제) */
+  endSpectators(room, reason) {
+    if (!room.spectators.size) return;
+    const msg = { t: S2C.SPECTATE_END, reason, msg: reason === 'lobby' ? '게임이 끝나 관전이 끝났어요.' : '방이 사라져 관전이 끝났어요.' };
+    for (const sp of room.spectators.values()) {
+      sp.client.send(msg);
+      const sess = this.sessions.get(sp.id);
+      if (sess?.spectating === room.code) sess.spectating = null;
+    }
+    room.spectators.clear();
+    if (room.game) room.game.spectating = false;
+  }
+
+  /** 관전 시작 때 한 번: 화면을 그릴 전부(직업 정보 없음 — 결과 화면이면 전원 공개) */
+  spectatorState(room) {
+    const game = room.game;
+    const out = {
+      t: S2C.SPECTATE_START,
+      serverNow: this.now(),
+      room: this.buildRoomState(room, null, { spectator: true }),
+      settings: room.settings,
+      phase: { phase: room.phase, endsAt: game.timer.endsAt ?? null, emergencyReadyAt: game.emergency?.readyAt ?? null, round: game.round ?? 0 },
+    };
+    if (game.phase === PHASE.PLAYING) out.snapshot = game.buildSnapshot(game.spectatorView());
+    if (game.meeting && MEETING_PHASES.has(game.phase)) {
+      const m = game.meeting;
+      out.meeting = {
+        start: this.meetingStartFor(room, game, game.spectatorView()),
+        votedIds: [...m.votes.keys()],
+        myVote: null,
+        skipIds: [...(m.skipDiscuss ?? [])],
+        skipNeeded: discussSkipNeeded(game),
+        chat: room.meetingChat.filter((c) => c.channel === 'alive').slice(-LIMITS.MEETING_CHAT_KEEP).map((c) => c.msg),
+        result: game.phase === PHASE.MEETING_RESULT ? game.lastMeetingResult : null,
+      };
+    }
+    if (game.phase === PHASE.GAME_OVER && game.result) out.gameOver = this.buildGameOver(room, game, game.result);
+    return out;
   }
 
   /** 없는 방 코드로 들어오려는 시도: IP당 분당 JOIN_FAIL_PER_MIN회 (같은 공유기의 정상 입장은 세지 않는다) */
@@ -639,6 +738,7 @@ export class Lobby {
   }
 
   leaveRoom(client, _msg, { silent = false } = {}) {
+    if (this.stopSpectating(client)) { if (!silent) client.send({ t: S2C.LEFT_ROOM }); return true; }
     const room = this.roomOf(client);
     if (!room) return silent ? false : this.error(client, ERR.NOT_IN_ROOM);
     this.removeFromRoom(room, client.id, { reason: 'left' });
@@ -689,6 +789,7 @@ export class Lobby {
   }
 
   deleteRoom(room) {
+    this.endSpectators(room, 'roomGone');
     for (const id of [...room.graceTimers.keys()]) this.clearGrace(room, id);
     for (const [tok, v] of this.tokens) if (v.roomCode === room.code) { this.tokens.delete(tok); this.deadTokens.set(tok, 'roomGone'); }
     room.game?.dispose();
@@ -827,6 +928,7 @@ export class Lobby {
       if (!speakerAlive && listenerAlive) continue; // 유령 말은 유령끼리만
       rp.client.send(out);
     }
+    if (inMeeting && speakerAlive) for (const sp of room.spectators.values()) sp.client.send(out); // 관전자: 회의의 산 사람 말만
     return true;
   }
 
@@ -873,6 +975,7 @@ export class Lobby {
     game.on('private', ({ playerId, msg }) => room.players.get(playerId)?.client.send(msg));
     game.on('broadcast', ({ msg }) => this.broadcast(room, msg)); // 모두에게(저격 결과 등)
     game.on('snapshot', ({ playerId, msg }) => room.players.get(playerId)?.client.send(msg));
+    game.on('spectatorSnapshot', ({ msg }) => { for (const sp of room.spectators.values()) sp.client.send(msg); });
     game.on('death', ({ playerId, cause }) => {
       room.players.get(playerId)?.client.send({ t: S2C.YOU_DIED, cause });
       // 유령에게만 갱신(직업 공개·생사). 살아있는 사람에게 보내면 "방금 누가 죽었다"는 타이밍이 새어 나간다
@@ -885,6 +988,7 @@ export class Lobby {
     game.on('meetingResult', ({ result }) => this.broadcast(room, { t: S2C.MEETING_RESULT, ...result }));
     game.on('phase', (ev) => {
       if (ev.phase === PHASE.LOBBY) {
+        this.endSpectators(room, 'lobby'); // 판이 끝나 대기실로: 관전 끝(방 목록에서 들어올 수 있다)
         room.game = null;
         for (const p of room.players.values()) p.ready = false;
         if (room.randomMap) {
@@ -951,6 +1055,10 @@ export class Lobby {
       const conn = room.players.get(viewer.id);
       if (!conn) continue;
       conn.client.send(this.meetingStartFor(room, game, viewer, bodyRoom));
+    }
+    if (room.spectators.size) {
+      const msg = this.meetingStartFor(room, game, game.spectatorView(), bodyRoom); // 직업 없음 · 투표 불가
+      for (const sp of room.spectators.values()) sp.client.send(msg);
     }
   }
 

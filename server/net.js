@@ -39,6 +39,7 @@ export const MESSAGE_SCHEMA = Object.freeze({
   [C2S.PRACTICE_ROLE]: { roleId: 'string' },
   [C2S.PRACTICE_RESET]: {},
   [C2S.BOMB_PASS]: { targetId: 'string' },
+  [C2S.SPECTATE]: { code: 'string' },
 });
 
 const MAX_STRING = 256;

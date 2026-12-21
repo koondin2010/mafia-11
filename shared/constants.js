@@ -37,6 +37,7 @@ export const C2S = Object.freeze({
   PRACTICE_ROLE: 'practiceRole', // { roleId } — 체험 모드: 내 직업 바꾸기 (PLAYING)
   PRACTICE_RESET: 'practiceReset', // {} — 체험 모드: 봇 전부 되살리기 (PLAYING)
   BOMB_PASS: 'bombPass', // { targetId } — 폭탄을 받은 사람이 가까운 아무에게나 넘긴다 (받고 3초 뒤부터)
+  SPECTATE: 'spectate', // { code } — 게임 중인 방 관전(플레이어가 아님 — 입력·채팅·능력 없음). 나갈 땐 leaveRoom
 });
 
 /** 서버 → 클라이언트 */
@@ -78,6 +79,8 @@ export const S2C = Object.freeze({
   KICKED: 'kicked', // { msg } — 방장에게 강퇴됨
   ROOM_CLOSED: 'roomClosed', // { reason: 'error'|'idle', msg } — 방이 정리됨
   PONG: 'pong', // { c, serverNow }
+  SPECTATE_START: 'spectateStart', // { room, settings, phase, meeting?, gameOver?, snapshot? } — 관전 시작(직업 정보 없음)
+  SPECTATE_END: 'spectateEnd', // { reason: 'lobby'|'roomGone', msg } — 관전 끝(게임이 끝나 대기실로·방 사라짐)
 });
 
 /* ───────────── 페이즈 ───────────── */
@@ -165,6 +168,7 @@ export const LIMITS = Object.freeze({
   RATE_LIMIT_KICK_STRIKES: 10, // 초과가 이만큼 누적되면 연결 종료
   TOKEN_MAX: 64,
   MAX_ROOMS: 40, // 기본값 (환경변수 MAX_ROOMS)
+  MAX_SPECTATORS: 10, // 방 하나를 동시에 관전할 수 있는 사람 수
   MAX_CONN_PER_IP: 80, // 기본값 (환경변수 MAX_CONN_PER_IP). 학교는 공유기 하나 뒤에 반 전체가 있어 넉넉하게
   JOIN_FAIL_PER_MIN: 20, // 없는 방 코드로 입장 시도: IP당 분당 (코드 대입 방지 — 성공한 입장은 세지 않는다)
   MEETING_CHAT_KEEP: 50, // 재접속 때 다시 보내 줄 회의 채팅 수
@@ -410,7 +414,7 @@ export const SETTINGS_SCHEMA = Object.freeze({
   },
   visionCrew: { type: 'float', default: 5.5, min: 3, max: 11, step: 0.5, label: '시민 시야', unit: '타일' },
   visionMafia: { type: 'float', default: 6.5, min: 3, max: 11, step: 0.5, label: '마피아 시야', unit: '타일' },
-  missionsPerPlayer: { type: 'int', default: 2, min: 2, max: 6, step: 1, label: '플레이어당 미션 수', unit: '개' },
+  missionsPerPlayer: { type: 'int', default: 3, min: 2, max: 6, step: 1, label: '플레이어당 미션 수', unit: '개' },
   missionBarMode: {
     type: 'enum', default: 'always', label: '미션 진행 바',
     options: [
@@ -464,6 +468,7 @@ export const SETTINGS_SCHEMA = Object.freeze({
     hint: '게임 시작 직후',
   },
   ghostSeesRoles: { type: 'bool', default: false, label: '유령에게 직업 공개', hint: '죽은 사람이 모든 직업을 봄' },
+  allowSpectate: { type: 'bool', default: true, label: '관전 허용', hint: '게임 중 방 목록에서 구경 가능' },
   mafiaWinMode: {
     type: 'enum', default: MAFIA_WIN_MODE.PARITY, label: '마피아 승리 조건',
     options: [
@@ -475,7 +480,7 @@ export const SETTINGS_SCHEMA = Object.freeze({
 
 /** 대기실 설정 패널의 그룹(탭) 구성 */
 export const SETTINGS_GROUPS = Object.freeze([
-  { id: 'flow', label: '진행', keys: ['map', 'maxPlayers', 'missionsPerPlayer', 'missionWinPercent', 'missionBarMode', 'ghostSeesRoles'] },
+  { id: 'flow', label: '진행', keys: ['map', 'maxPlayers', 'missionsPerPlayer', 'missionWinPercent', 'missionBarMode', 'ghostSeesRoles', 'allowSpectate'] },
   {
     id: 'roles', label: '직업', keys: ['mafiaCount', 'rolePsycho', 'roleAop', 'loversPairs', 'roleDetail', 'roleGunner', 'rolePlague', 'roleSpy', 'roleDisciplinarian', 'roleBomber', 'roleSniper', 'roleGoose', 'roleMechanic', 'roleVigilante', 'roleUndertaker', 'rolePolitician', 'roleMedium', 'roleWhistle', 'roleDetective', 'roleStalker'],
     // 탭 안 소제목. 기본 = 마피아 수·중립·연인만, 나머지 직업은 자리마다 같은 확률(randomRoleCounts).
@@ -565,6 +570,7 @@ export const ERR = Object.freeze({
   SERVER_FULL: 'SERVER_FULL',
   ROOM_LOCKED: 'ROOM_LOCKED',
   KICKED_BEFORE: 'KICKED_BEFORE',
+  SPECTATE_DENIED: 'SPECTATE_DENIED',
 });
 
 export const ERR_MSG = Object.freeze({
@@ -591,6 +597,7 @@ export const ERR_MSG = Object.freeze({
   SERVER_FULL: '지금은 방이 너무 많아요. 잠시 후 다시 시도해 주세요.',
   ROOM_LOCKED: '방장이 방을 잠갔어요.',
   KICKED_BEFORE: '이 방에서 강퇴되어 다시 들어갈 수 없어요.',
+  SPECTATE_DENIED: '지금은 이 방을 관전할 수 없어요.',
 });
 
 /** 재접속 실패 안내 */

@@ -1257,3 +1257,28 @@ html.rotated .loading { position: absolute; }
 .snipe-pop.is-out { opacity: 0; }
 @media (prefers-reduced-motion: reduce) { .snipe-pick, .snipe-pop { animation: none; } }
 #map-overlay.in-meeting { z-index: 10; } /* 회의 중 [지도] — 회의 화면(z 9) 위에 */
+
+/* 관전(게임 중인 방): 눈 아이콘 + "관전" — 입장과 구분되는 옅은 하늘색 */
+.room-item.is-watch .room-item-code { color: var(--text-2); }
+.room-item .room-item-state.is-watch { display: inline-flex; align-items: center; gap: var(--s1); color: var(--spectate); font-weight: var(--fw-semi); }
+.room-item .room-item-state.is-watch .icon { width: 16px; height: 16px; }
+.room-item.is-watch:hover { border-color: var(--spectate-line); }
+
+/* 관전: 왼쪽 위 띠(관전 중 · ◀ 따라가는 사람 ▶ · 나가기). 플레이어 전용 HUD는 숨긴다 */
+.spectate-bar { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; pointer-events: auto; font-size: var(--fs-14); }
+.spectate-tag { display: inline-flex; align-items: center; gap: var(--s1); height: 32px; padding: 0 var(--s2); border: 1px solid var(--spectate-line); border-radius: var(--radius-sm); background: var(--sheen), linear-gradient(var(--spectate-fill), var(--spectate-fill)), var(--hud-bar); box-shadow: var(--gloss); color: var(--spectate); font-weight: var(--fw-semi); }
+.spectate-tag .icon { width: 18px; height: 18px; }
+.spectate-follow { display: inline-flex; align-items: center; gap: var(--s1); height: 32px; padding: 0 var(--s1); border-radius: var(--radius-sm); background: var(--hud-bar); box-shadow: var(--hud-ring); }
+.spectate-target { min-width: 92px; max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; color: var(--text-1); }
+.spectate-target .swatch { margin-right: var(--s1); }
+.spectate-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 32px; height: 28px; padding: 0 var(--s2); border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--sheen), var(--hud-bar); box-shadow: var(--gloss); color: var(--text-2); font: inherit; font-size: var(--fs-14); cursor: pointer; }
+.spectate-btn .icon { width: 18px; height: 18px; }
+.spectate-btn:hover { color: var(--text-1); border-color: var(--spectate-line); }
+.spectate-leave { height: 32px; }
+.screen-game.is-spectating #mission-list, .screen-game.is-spectating #practice-bar,
+.screen-game.is-spectating #hud-role, .screen-game.is-spectating #role-pop,
+.screen-game.is-spectating #btn-side-chat, .screen-game.is-spectating #side-chat,
+.screen-game.is-spectating .action-row, .screen-game.is-spectating #prompt,
+.screen-game.is-spectating #bomb-hud, .screen-game.is-spectating #hud-air, .screen-game.is-spectating #hud-emergency,
+.screen-game.is-spectating #btn-back-2, .screen-game.is-spectating #vent-arrows, .screen-game.is-spectating #key-hints { display: none !important; }
+@media (max-height: 520px) { .spectate-tag, .spectate-follow, .spectate-leave { height: 28px; } .spectate-target { min-width: 72px; } }

@@ -84,6 +84,7 @@ const P = {
   chevronRight: '<path d="M9.5 6l6 6-6 6"/>',
   dice: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.5 8.5h.01M15.5 8.5h.01M12 12h.01M8.5 15.5h.01M15.5 15.5h.01" stroke-width="2.6"/>',
   play: '<path d="M7 5l12 7-12 7z"/>',
+  eye: '<path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6z"/><circle cx="12" cy="12" r="2.8"/>', // 관전
 };
 
 /** 등록된 아이콘 이름 (직업 계약 테스트가 직업 iconId를 확인한다) */

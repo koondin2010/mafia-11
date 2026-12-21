@@ -1,4 +1,4 @@
-// 스파이 — 마피아팀. 처음엔 킬이 없다. 가짜 미션을 2개 더 받고(extraMissions), 가짜 미션을 전부 끝내면
+// 스파이 — 마피아팀. 처음엔 킬이 없다. 가짜 미션을 1개 더 받고(extraMissions), 가짜 미션을 전부 끝내면
 // 골드건(쿨타임 절반 킬)이 해금된다. 해금은 game.unlockAbility — 시스템은 능력의 locked 속성만 본다.
 import { TEAM } from '../../shared/constants.js';
 
@@ -14,7 +14,7 @@ export default {
   color: '#c9a227',
   hasMissions: false,
   fakeMissions: true,
-  extraMissions: 2,
+  extraMissions: 1, // 방 설정 미션 수보다 하나 더(11 — 그 전엔 2)
   seesTeammates: true,
   visionSetting: 'visionMafia',
   canVent: true,

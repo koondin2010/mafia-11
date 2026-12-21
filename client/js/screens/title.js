@@ -3,6 +3,7 @@
 import { C2S, LIMITS, COLORS, SETTINGS_SCHEMA } from '/shared/constants.js';
 import { mountMapTitle } from '../render/mapTitles.js';
 import { $, el, show } from '../dom.js';
+import { hydrateIcons } from '../icons.js';
 import { drawCharacterPose, colorHex } from '../render/character.js';
 import { openHelp } from '../help.js';
 import { getPref, setPref, canvasDpr } from '../prefs.js';
@@ -165,13 +166,22 @@ async function refreshRooms() {
   }
   list.replaceChildren(...rooms.map((r) => el('li', {},
     el('button', {
-      type: 'button', class: 'room-item', disabled: !r.joinable,
-      onclick: () => joinListed(r.code),
+      type: 'button', class: `room-item${r.spectatable ? ' is-watch' : ''}`, disabled: !r.joinable && !r.spectatable,
+      'aria-label': r.spectatable ? `${r.code} 관전하기` : undefined,
+      onclick: () => (r.joinable ? joinListed(r.code) : spectateListed(r.code)),
     },
     el('span', { class: 'room-item-code num' }, r.code),
     el('span', { class: 'room-item-host' }, `${r.host}의 방`),
     el('span', { class: 'room-item-count num' }, el('span', { class: 'room-pips', 'aria-hidden': 'true' }, ...Array.from({ length: Math.min(r.max, 15) }, (_, i) => el('i', { class: i < r.players ? 'is-on' : '' }))), `${r.players}/${r.max}`),
-    el('span', { class: 'room-item-state' }, r.playing ? '게임 중' : r.locked ? '잠김' : r.joinable ? '입장' : '가득 참')))));
+    r.spectatable
+      ? el('span', { class: 'room-item-state is-watch', 'data-icon': 'eye' }, '관전')
+      : el('span', { class: 'room-item-state' }, r.playing ? '게임 중' : r.locked ? '잠김' : r.joinable ? '입장' : '가득 참')))));
+  hydrateIcons(list);
+}
+
+/** 게임 중인 방 구경하기 — 닉네임 없이 바로(관전자는 다른 사람에게 보이지 않는다) */
+function spectateListed(code) {
+  ctxRef.send(C2S.SPECTATE, { code });
 }
 
 function joinListed(code) {
@@ -268,6 +278,7 @@ function initCrew() {
 
 // 패치 내역(버전별, 단답 나열). 맨 위가 최신 — 처음엔 최신만 펼쳐 둔다.
 const NEWS = [
+  { ver: '11', items: ['게임 중인 방 관전 기능 추가.', '총잡이·폭탄마 쿨타임 1.5배로 수정.', '기본 미션 수 3개로 수정.', '스파이 추가 미션 1개로 수정.', '아옵이 마지막 사람을 삼키면 바로 승리하도록 수정.'] },
   { ver: '10.30', items: ['겨울 장식 추가.'] },
   { ver: '10.29', items: ['겨울 장식 기간 수정.'] },
   { ver: '10.28', items: ['맵 장식 위치 수정.'] },

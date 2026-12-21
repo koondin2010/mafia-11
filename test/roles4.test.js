@@ -95,6 +95,8 @@ test('아옵 승리: 혼자 살아남으면 즉시 · 살아 있는 동안엔 �
   assert.equal(w.winner, 'neutral');
   assert.deepEqual(w.winnerIds, ['a']);
   assert.equal(checkWin({ aliveByCamp: { mafia: 0, citizen: 2 }, aliveCount: 2, soloAlive: [] }).winner, 'citizen');
+  // 배 속 사람(산 사람이지만 판 밖)은 "혼자"를 셀 때 빠진다
+  assert.equal(checkWin({ aliveByCamp: { mafia: 0, citizen: 3 }, aliveCount: 3, activeCount: 1, soloAlive: [{ id: 'a', name: '아옵' }] }).winner, 'neutral');
 
   const { game, clock, list } = playing({ n: 4, settings: { emergencyInitialCooldown: 0 }, roles: ['aop', 'citizen', 'citizen', 'citizen'] });
   const [aop, a, b, c] = list;
@@ -107,11 +109,7 @@ test('아옵 승리: 혼자 살아남으면 즉시 · 살아 있는 동안엔 �
   assert.equal(game.phase, PHASE.PLAYING);
   put(aop, 44.5, 28.5); put(c, 45.5, 28.5);
   assert.equal(game.useAbility(aop.id, { id: 'eat', targetId: c.id }).ok, true);
-  assert.equal(game.phase, PHASE.PLAYING, '배 속 사람은 소화되기 전까지 산 사람 → 아직 끝나지 않는다');
-  // 아옵이 긴급 회의를 열면 소화 → 혼자 남아 승리
-  const e = game.map.emergency;
-  put(aop, e.x - 2.5, e.y);
-  game.emergencyButton(aop.id);
+  // 판에 아옵만 남았다(배 속 사람은 "혼자"를 셀 때 빠진다, 11) → 회의 없이 바로 승리
   assert.equal(game.phase, PHASE.GAME_OVER);
   assert.equal(game.result.winner, 'neutral');
   assert.deepEqual(game.result.winnerIds, [aop.id]);
@@ -123,11 +121,12 @@ test('아옵 vs 마피아: 배 속 사람은 산 사람으로 세서 마피아�
   put(aop, 44.5, 28.5); put(c, 45.5, 28.5);
   assert.equal(game.useAbility(aop.id, { id: 'eat', targetId: c.id }).ok, true);
   assert.equal(game.phase, PHASE.PLAYING, '마피아 1 : (아옵 + 배 속 시민) 2');
-  // 아옵이 마피아도 삼킬 수 있다 → 판에 아옵 혼자지만 배 속이 살아 있어 아직 끝나지 않는다
+  // 아옵이 마피아도 삼키면 판에 아옵 혼자 → 배 속 사람은 세지 않으므로 바로 아옵 승리(11)
   clock.advance(game.settings.killCooldown * 1000 + 1);
   put(m, 45.5, 28.5);
   assert.equal(game.useAbility(aop.id, { id: 'eat', targetId: m.id }).ok, true);
-  assert.equal(game.phase, PHASE.PLAYING);
+  assert.equal(game.phase, PHASE.GAME_OVER);
+  assert.deepEqual(game.result.winnerIds, [aop.id]);
 });
 
 test('아옵 vs 마피아 1:1: 둘 다 살아 있으면 끝나지 않는다 → 마피아가 아옵을 죽이면 마피아 승리', () => {
@@ -145,18 +144,14 @@ test('아옵 vs 마피아 1:1: 둘 다 살아 있으면 끝나지 않는다 → 
   assert.equal(game.result.winner, 'mafia');
 });
 
-test('아옵 vs 마피아 1:1: 아옵이 마피아를 삼키고 소화하면 아옵 승리', () => {
+test('아옵 vs 마피아 1:1: 아옵이 마지막 마피아를 삼키면 회의 없이 바로 아옵 승리', () => {
   const { game, clock, list: [aop, m, c] } = playing({ n: 3, settings: { emergencyInitialCooldown: 0 }, roles: ['aop', 'mafia', 'citizen'] });
   readyKill(clock, game);
   put(m, 44.5, 28.5); put(c, 45.5, 28.5);
   assert.equal(game.useAbility(m.id, { id: 'kill', targetId: c.id }).ok, true);
   put(aop, 30.5, 28.5); put(m, 31.5, 28.5);
   assert.equal(game.useAbility(aop.id, { id: 'eat', targetId: m.id }).ok, true);
-  assert.equal(game.phase, PHASE.PLAYING, '배 속 마피아는 아직 산 사람');
-  const e = game.map.emergency;
-  put(aop, e.x - 2.5, e.y);
-  game.emergencyButton(aop.id);
-  assert.equal(game.phase, PHASE.GAME_OVER);
+  assert.equal(game.phase, PHASE.GAME_OVER, '판에 아옵 혼자 — 배 속 마피아는 "혼자"를 셀 때 빠진다');
   assert.equal(game.result.winner, 'neutral');
 });
 

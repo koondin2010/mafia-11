@@ -91,9 +91,9 @@ test('영매사: 시작 10초 쿨타임 · 유령 수를 본인에게만', () =>
   assert.equal(md.cooldowns.seance - game.now(), 10000);
 });
 
-test('스파이: 가짜 미션 +2 · 처음엔 킬 잠김 · 가짜 미션을 다 끝내면 쿨타임 절반 골드건', () => {
+test('스파이: 가짜 미션 +1 · 처음엔 킬 잠김 · 가짜 미션을 다 끝내면 쿨타임 절반 골드건', () => {
   const { game, clock, list: [s, c], last } = playing({ settings: { missionsPerPlayer: 4 }, roles: ['spy', 'citizen', 'citizen', 'citizen', 'citizen', 'citizen'] });
-  assert.equal(s.missions.length, 6);
+  assert.equal(s.missions.length, 5);
   assert.ok(s.missions.every((e) => e.fake));
   assert.equal(serializeRole(getRole('spy')).abilities[0].locked, true);
   readyKill(clock, game);

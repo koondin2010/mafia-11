@@ -23,7 +23,7 @@ export default {
       name: '폭탄',
       key: 'Q',
       iconId: 'bomb',
-      description: '사거리 안의 한 명에게 몰래 폭탄을 답니다(쿨타임은 킬의 두 배).',
+      description: '사거리 안의 한 명에게 몰래 폭탄을 답니다(쿨타임은 킬의 1.5배).',
       cooldown: 'killCooldown',
       initialCooldown: 'killInitialCooldown',
       range: 'killRange',
@@ -31,7 +31,7 @@ export default {
       targetHint: 'notTeammates',
       phases: ['playing'],
       uses: null,
-      cooldownScale: 2, // 킬 쿨타임의 두 배(10.24)
+      cooldownScale: 1.5, // 킬 쿨타임의 1.5배(11 — 10.24엔 2배)
       resetWithKill: true, // 회의가 끝나면 킬처럼 쿨타임을 처음부터
       sound: 'bombPlant',
       /** 동료가 아니고, 이미 폭탄을 든 사람이 아니어야 한다 */

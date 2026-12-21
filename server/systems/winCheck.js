@@ -8,9 +8,10 @@ import { MAFIA_WIN_MODE, missionsReached } from '../../shared/constants.js';
  * 각 규칙: (input) => { winner, reason } | null
  */
 export const WIN_RULES = [
-  // S1) 혼자 남은 사람이 단독 승리형(soloKiller — 아옵 등) → 그 사람 승리
-  ({ aliveCount, soloAlive }) =>
-    aliveCount === 1 && soloAlive?.length === 1 ? { winner: 'neutral', reason: 'soloSurvivor', winnerIds: [soloAlive[0].id], winnerName: soloAlive[0].name } : null,
+  // S1) 판에 혼자 남은 사람이 단독 승리형(soloKiller — 아옵 등) → 그 사람 승리.
+  //     "혼자"는 판에 있는 사람(activeCount — 배 속 사람 제외, 11)으로 센다: 마지막 남은 사람을 삼키면 회의 없이 바로 승리
+  ({ aliveCount, activeCount, soloAlive }) =>
+    (activeCount ?? aliveCount) === 1 && soloAlive?.length === 1 ? { winner: 'neutral', reason: 'soloSurvivor', winnerIds: [soloAlive[0].id], winnerName: soloAlive[0].name } : null,
 
   // L) 연인 둘 다 살아서 마지막 3명 안 → 연인 승리
   ({ aliveCount, loverIds }) =>
@@ -58,7 +59,7 @@ export const WIN_REASON_LABEL = Object.freeze({
 });
 
 /**
- * @param {{ aliveByCamp: Record<string, number>, aliveCount?: number, soloAlive?: {id,name}[], loverIds?: string[]|null, missionProgress?: {done:number,total:number}, settings?: object }} input
+ * @param {{ aliveByCamp: Record<string, number>, aliveCount?: number, activeCount?: number, soloAlive?: {id,name}[], loverIds?: string[]|null, missionProgress?: {done:number,total:number}, settings?: object }} input
  * @returns {{ winner: null | 'mafia' | 'citizen' | string, reason: string | null }}
  */
 export function checkWin(input) {

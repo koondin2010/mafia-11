@@ -50,6 +50,7 @@ const state = {
   missions: [], // 내 미션 목록 (missionAssigned / missionListUpdate). 진짜/가짜 구분 정보는 오지 않는다
   clockOffset: 0, // serverNow - Date.now()
   current: null, // 현재 화면 이름
+  spectating: null, // 관전 중인 방 코드 (플레이어가 아님 — 게임 화면을 유령 시점으로 보기만)
 };
 
 const net = new Net();
@@ -98,6 +99,7 @@ const ctx = {
 
 function screenFor() {
   if (!state.room) return 'title';
+  if (state.spectating) return 'game'; // 관전: 직업 공개 화면 없이 게임 화면(시작 전이면 기다림)
   switch (state.phase) {
     case PHASE.LOBBY: return 'room';
     case PHASE.ROLE_REVEAL: return 'roleReveal';
@@ -166,6 +168,8 @@ net.on(S2C.WELCOME, (m) => {
   // 재접속: 저장된 세션이 있으면 다른 무엇보다 먼저 resume (실패하면 backToTitle에서 새로고침)
   const sess = loadSession();
   if (sess) net.send(C2S.RESUME, { token: sess.token });
+  else if (state.spectating && !staleVersion) net.send(C2S.SPECTATE, { code: state.spectating }); // 관전 중 끊겼다 다시 붙음
+  else if (state.spectating) backToTitle('새 버전으로 업데이트되면서 관전이 끝났어요.');
   else reloadIfStale();
 });
 
@@ -201,6 +205,7 @@ net.on(S2C.RESUMED, (m) => {
 
 function backToTitle(msg) {
   saveSession(null);
+  state.spectating = null;
   state.room = null;
   state.phase = null;
   state.role = null;
@@ -220,6 +225,34 @@ try {
 } catch { /* sessionStorage 없음 */ }
 
 net.on(S2C.RESUME_FAILED, (m) => backToTitle(m.msg));
+
+/** 관전 시작: 직업 없는 유령 시점으로 게임 화면을 만든다(재접속 fullState와 같은 순서) */
+net.on(S2C.SPECTATE_START, (m) => {
+  state.clockOffset = m.serverNow - Date.now();
+  state.spectating = m.room.code;
+  state.role = null;
+  state.teammates = [];
+  state.lover = null;
+  sideChat.reset();
+  state.missions = [];
+  state.gameOver = m.gameOver ?? null;
+  state.accountResult = null;
+  state.chat = [];
+  state.phaseInfo = { ...m.phase, serverNow: m.serverNow, resumed: true, data: m.gameOver ? { winner: m.gameOver.winner, reason: m.gameOver.reason } : {} };
+  state.room = m.room;
+  state.you = null;
+  state.settings = m.settings;
+  state.phase = m.room.phase;
+  if (!m.meeting) meeting.close(true);
+  route();
+  game.onMissions?.(ctx);
+  if (m.meeting) meeting.restore(ctx, m.meeting);
+  game.onResumed?.(ctx);
+  if (m.snapshot) game.onSnapshot?.(ctx, m.snapshot);
+  if (state.current === 'game') game.render?.(ctx);
+  hideConnBanner();
+});
+net.on(S2C.SPECTATE_END, (m) => backToTitle(m.msg));
 net.on(S2C.KICKED, (m) => backToTitle(m.msg ?? '방장이 강퇴했어요.'));
 net.on(S2C.ROOM_CLOSED, (m) => backToTitle(m.msg));
 net.on(S2C.REPLACED, () => {
@@ -230,6 +263,7 @@ net.on(S2C.REPLACED, () => {
 $('btn-replaced-take').addEventListener('click', () => { show($('replaced-overlay'), false); net.connect(); });
 
 net.on(S2C.ROOM_STATE, (m) => {
+  if (state.spectating && !m.spectator) return; // 관전 중엔 관전용 상태만
   state.room = m;
   state.you = m.you;
   state.settings = m.settings;
@@ -342,6 +376,7 @@ net.on(S2C.MISSION_RESULT, (m) => game.onMissionResult?.(ctx, m));
 
 net.on(S2C.GAME_OVER, (m) => {
   state.gameOver = m;
+  if (state.spectating) { if (state.current === 'game') game.render?.(ctx); return; } // 관전: 승패 소리 없음
   const myTeam = m.players?.find((p) => p.id === state.you)?.role?.team;
   const won = m.winnerIds ? m.winnerIds.includes(state.you) : !!myTeam && myTeam === m.winner; // 중립 단독 승리는 winnerIds
   sfx(won ? 'win' : 'lose');
@@ -357,6 +392,8 @@ net.on(S2C.ACCOUNT_RESULT, (m) => {
 net.on(S2C.LEFT_ROOM, () => {
   roleReveal.closeOverlay();
   saveSession(null);
+  state.spectating = null;
+  meeting.close(true);
   state.room = null;
   state.phase = null;
   state.role = null;
@@ -368,6 +405,8 @@ net.on(S2C.LEFT_ROOM, () => {
 });
 
 net.on(S2C.ERROR, (m) => {
+  // 관전에 다시 붙지 못함(게임이 끝났거나 방이 사라짐) → 첫 화면
+  if (state.spectating && ['SPECTATE_DENIED', 'ROOM_NOT_FOUND'].includes(m.code)) { backToTitle(m.msg); return; }
   if (state.current === 'title') title.showMessage(m.msg, m.code);
   else toast(m.msg);
 });

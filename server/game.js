@@ -116,7 +116,24 @@ export class Game extends EventEmitter {
     this.meetingProgress = { done: 0, total: 0 }; // missionBarMode='meeting'용 고정값
     this.result = null; // { winner, reason }
     this.lastMeetingResult = null; // 회의 결과 공개본 (재접속 fullState용)
+    this.spectating = false; // 관전하는 사람이 있으면 틱마다 관전 스냅샷을 만든다(lobby가 켜고 끔)
     this.disposed = false;
+  }
+
+  /**
+   * 관전 시점: 직업도 미션도 없는 "유령". buildSnapshot이 이 자리로 유령 시점(전원·모든 시체)을 만들고,
+   * 직업(roleId 없음)·쿨타임·미션·폭탄 등 본인 정보는 비어 있다. 회의 카드도 이 자리로 만든다(직업 없음·투표 불가).
+   */
+  spectatorView() {
+    if (!this._spectator) {
+      const e = this.map.emergency ?? { x: this.map.width / 2, y: this.map.height / 2 };
+      const ts = this.map.tileSize ?? 32;
+      this._spectator = {
+        id: '__spectator', name: '', alive: false, ghost: true, roleId: null, connected: true, state: {}, cooldowns: {}, abilityUses: {},
+        missions: [], vent: null, infection: null, lastSeq: -1, x: e.x * ts, y: e.y * ts, facing: 1, roomId: null, spectator: true,
+      };
+    }
+    return this._spectator;
   }
 
   now() {
@@ -380,6 +397,7 @@ export class Game extends EventEmitter {
     const list = this.playerList();
     // 배 속 사람은 소화되기 전까지 자기 직업 진영의 산 사람으로 센다(판에서는 빠져 있어도).
     // → 아옵이 누군가를 삼켜도 마피아가 바로 동수 승리하지 않고, 마피아는 소화(회의)시키거나 아옵을 잡고 나온 사람까지 잡아야 한다.
+    // 단, 아옵의 "혼자 남음"은 판에 있는 사람(activeCount)으로 본다 — 마지막 사람을 삼키면 바로 아옵 승리(11).
     const alive = list.filter((p) => p.alive);
     const lovers = list.filter((p) => p.loverId);
     const totalByCamp = countTotalByCamp(list, getRole);
@@ -388,6 +406,7 @@ export class Game extends EventEmitter {
     const win = checkWin({
       aliveByCamp: countAliveByCamp(alive, getRole),
       aliveCount: alive.length,
+      activeCount: alive.filter(isActive).length,
       soloAlive: alive.filter((p) => isActive(p) && getRole(p.roleId)?.soloKiller).map((p) => ({ id: p.id, name: getRole(p.roleId).name })),
       loverIds: lovers.length === 2 && lovers.every((p) => p.alive) ? lovers.map((p) => p.id) : null,
       totalByCamp,
@@ -574,6 +593,7 @@ export class Game extends EventEmitter {
       if (!p.connected) continue;
       this.emit('snapshot', { playerId: p.id, msg: this.buildSnapshot(p) });
     }
+    if (this.spectating) this.emit('spectatorSnapshot', { msg: this.buildSnapshot(this.spectatorView()) }); // 관전: 한 번 만들어 모두에게
   }
 
   /**
@@ -658,7 +678,7 @@ export class Game extends EventEmitter {
         ...(pointers ? { pointers } : {}), // 능력 화살표(본인만 — 장의사 추적·영매사 유령·스토커)
         ...(waiting.length ? { waiting } : {}), // 대기 중인 능력(화살표가 끝나야 쿨타임이 돈다)
         ...(bomb ? { bomb } : {}), // 내가 든 폭탄(알아챈 뒤부터, 본인만)
-        ...(emergencyLeft(this, viewer) !== null ? { emergencyLeft: emergencyLeft(this, viewer) } : {}), // 남은 긴급 회의 횟수(본인만, 무제한이면 없음)
+        ...(!viewer.spectator && emergencyLeft(this, viewer) !== null ? { emergencyLeft: emergencyLeft(this, viewer) } : {}), // 남은 긴급 회의 횟수(본인만, 무제한이면 없음)
         ...(ventLeft ? { ventLeft: ventLeft.left, ventTotal: ventLeft.total } : {}), // 벤트 체류 남은 시간(본인만 — 기계공)
         ...(viewer.eatenBy ? { eatenBy: viewer.eatenBy, visionTiles: baseRadius } : {}),
         ...(this.bellySizeOf(viewer.id) ? { belly: this.bellySizeOf(viewer.id) } : {}), // 삼킨 사람에게만: 배 속 인원 // 배 속 — 클라는 나를 그리지 않고 삼킨 사람을 따라간다
@@ -741,6 +761,7 @@ export class Game extends EventEmitter {
     this.removeAllListeners('broadcast');
     this.removeAllListeners('ended');
     this.removeAllListeners('snapshot');
+    this.removeAllListeners('spectatorSnapshot');
     this.removeAllListeners('death');
     this.removeAllListeners('meetingStart');
     this.removeAllListeners('voteStatus');

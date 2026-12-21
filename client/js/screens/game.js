@@ -81,6 +81,9 @@ let shake = { until: 0, mag: 0 };
 let lastVent = null, lastVentChange = -1e9, lastFoot = 0, lastInfected = false;
 let selfVentAnim = null; // 내 벤트 출입 연출 { kind:'enter'|'exit', at }
 let lastExitVent = null; // 방금 나온 벤트 (뚜껑 닫힘 연출)
+// 관전: 따라가는 사람(id) 또는 자유 시점 카메라 위치(px). WASD·조이스틱 = 자유 이동, Q/E·◀▶ = 사람 바꾸기
+const spec = { follow: null, x: null, y: null, label: '' };
+const SPEC_FREE_TILES = 9; // 자유 시점 이동 속도(타일/초)
 
 /* ───── 캔버스 크기 ───── */
 
@@ -182,6 +185,7 @@ function findNearTarget() {
 }
 
 function useAction() {
+  if (ctx.state.spectating) { specCycle(1); return; } // 관전: E = 다음 사람
   if (ctx.state.phase !== PHASE.PLAYING || uiBusy()) return;
   if (!nearTarget) return;
   if (nearTarget.kind === 'mission') {
@@ -501,6 +505,12 @@ function report() {
 }
 
 function onKey(code) {
+  if (ctx.state.spectating) {
+    if (code === 'KeyQ') { specCycle(-1); return true; }
+    if (code === 'KeyE') { specCycle(1); return true; }
+    if (code === 'Escape' && !$('map-overlay').classList.contains('hidden')) { show($('map-overlay'), false); return true; }
+    return false;
+  }
   if (ctx.state.phase !== PHASE.PLAYING || uiBusy()) return false;
   if (code === 'Escape' && !$('map-overlay').classList.contains('hidden')) { setMapMode(false); show($('map-overlay'), false); return true; }
   if (code === 'KeyR') { report(); return true; }
@@ -695,6 +705,50 @@ function nameOf(id) {
   return ctx.state.room?.players.find((p) => p.id === id);
 }
 
+/* ───── 관전 카메라 ───── */
+
+/** 따라갈 수 있는 사람: 지금 화면에 있는 산 사람(방 입장 순서) */
+function specCandidates() {
+  return (ctx.state.room?.players ?? []).filter((p) => { const e = world?.others.get(p.id); return e && !e.ghost; }).map((p) => p.id);
+}
+
+function specCycle(dir) {
+  const ids = specCandidates();
+  if (!ids.length) { spec.follow = null; renderSpecBar(); return; }
+  const i = ids.indexOf(spec.follow);
+  spec.follow = ids[(i < 0 ? (dir > 0 ? 0 : ids.length - 1) : (i + dir + ids.length) % ids.length)];
+  renderSpecBar();
+}
+
+function renderSpecBar() {
+  const p = spec.follow ? nameOf(spec.follow) : null;
+  const key = p ? `${p.id}:${p.name}` : 'free';
+  if (spec.label === key) return;
+  spec.label = key;
+  const box = $('spectate-target');
+  if (p) box.replaceChildren(el('span', { class: 'swatch', style: { background: colorHex(p.color) } }), p.name);
+  else box.replaceChildren('자유 시점');
+}
+
+/** 이번 프레임 관전 카메라 위치: 따라가는 사람이 있으면 그 사람, 아니면 입력으로 움직이는 자유 시점 */
+function specCamera(dt) {
+  const ts = world.map.tileSize;
+  if (spec.x === null) { spec.x = world.draw.x; spec.y = world.draw.y; }
+  const v = hud.isOverlayOpen('menu-overlay') ? { dx: 0, dy: 0 } : input.vector();
+  const len = Math.hypot(v.dx, v.dy);
+  if (len > 0.01 && spec.follow) spec.follow = null; // 움직이면 자유 시점으로
+  if (spec.follow) {
+    const e = world.others.get(spec.follow);
+    if (e && !e.ghost) { spec.x = e.x; spec.y = e.y; } else spec.follow = null; // 죽거나 삼켜지면 그 자리에서 자유 시점
+  } else if (len > 0.01) {
+    const k = (SPEC_FREE_TILES * ts * dt) / Math.max(1, len);
+    spec.x = Math.max(0, Math.min(world.map.width * ts, spec.x + v.dx * k));
+    spec.y = Math.max(0, Math.min(world.map.height * ts, spec.y + v.dy * k));
+  }
+  renderSpecBar();
+  return spec;
+}
+
 function frame(t) {
   if (!running) return;
   raf = requestAnimationFrame(frame);
@@ -726,12 +780,14 @@ function frame(t) {
   predict(world, input.vector(), dt, now, {
     send: (m) => ctx.sendQuiet(C2S.INPUT, m),
     moveSpeed,
-    active: playing && ctx.net.isOpen() && !world.vent && !world.eatenBy && !world.transit && !hud.isOverlayOpen('menu-overlay') && !uiBusy(), // 지도가 열려 있어도 이동 가능, 미션·벤트 중·연결 끊김엔 정지
+    active: playing && !state.spectating && ctx.net.isOpen() && !world.vent && !world.eatenBy && !world.transit && !hud.isOverlayOpen('menu-overlay') && !uiBusy(), // 지도가 열려 있어도 이동 가능, 미션·벤트 중·연결 끊김엔 정지
   });
   sampleOthers(world, now, dt);
   if (!world.ready) { drawWaiting(); return; }
 
-  const selfX = world.draw.x, selfY = world.draw.y;
+  const spectating = !!state.spectating;
+  const camPos = spectating ? specCamera(dt) : world.draw;
+  const selfX = camPos.x, selfY = camPos.y;
   const ts = world.map.tileSize;
   updateCamera(cam, selfX, selfY, world.map.width * ts, world.map.height * ts, dt);
 
@@ -955,7 +1011,7 @@ function frame(t) {
   const riding = onCable && tr >= CABLE.BOARD_MS; // 곤돌라에 올라탄 뒤(그 전엔 승강장으로 걸어감)
   if (tr != null && !riding) world.walk += dt;
   if (riding) drawGondolaBack(g, world.map, world.transit.cableId, selfX, selfY, ts, C, time, reducedMotion());
-  if (!world.eatenBy && !inHatch) drawPlayer(g, selfX, selfY, me?.color ?? 'silver', world.facing, !riding && (world.moving || tr != null), world.walk, me?.name, { pose: ghostView ? 'ghost' : 'alive', time, nameColor: nameColor(me, C), squash: selfCr?.squash, sink: selfCr?.sink });
+  if (!spectating && !world.eatenBy && !inHatch) drawPlayer(g, selfX, selfY, me?.color ?? 'silver', world.facing, !riding && (world.moving || tr != null), world.walk, me?.name, { pose: ghostView ? 'ghost' : 'alive', time, nameColor: nameColor(me, C), squash: selfCr?.squash, sink: selfCr?.sink });
   if (riding) drawGondolaFront(g, world.map, world.transit.cableId, selfX, selfY, ts, C, time, reducedMotion());
   if (world.infected && !ghostView) drawInfectAura(g, selfX, selfY, time, 0, fx.particles);
   if (world.bomb && !ghostView && !world.eatenBy) drawBombTag(g, selfX, selfY, time, reducedMotion()); // 내가 든 폭탄
@@ -988,12 +1044,12 @@ function frame(t) {
   lastBelly = world.belly ?? 0;
   sideChat.update({ phase: state.phase, alive: world.alive, eaten: !!world.eatenBy, belly: world.belly ?? 0 });
   const prevKind = nearTarget?.kind ?? null;
-  nearTarget = findNearTarget();
+  nearTarget = spectating ? null : findNearTarget();
   if (nearTarget && nearTarget.kind !== prevKind && nearTarget.kind !== 'ventExit') sfx('prompt'); // 상호작용 가능 알림
   // 발소리 (살아 있고 걸을 때만, 유령은 소리 없음)
   // 다른 사람의 움직임으로는 절대 울리지 않는다(내 예측 이동 world.moving만). 방은 바닥, 복도는 철망
   if (playing && canAct() && !world.vent && world.moving && now - lastFoot > 290) { lastFoot = now; sfx(room ? 'foot' : 'footMetal'); }
-  setAmbience({ active: playing && !meeting.isOpen(), roomId: world.eatenBy ? null : world.outdoor ? 'outside' : room?.id ?? null }); // 방마다 옅은 배경 잡음
+  setAmbience({ active: playing && !meeting.isOpen() && !spectating, roomId: world.eatenBy ? null : world.outdoor ? 'outside' : room?.id ?? null }); // 방마다 옅은 배경 잡음
   hud.setPrompt(cam, nearTarget);
   nearBody = findNearBody();
   const rep = $('act-report');
@@ -1080,8 +1136,9 @@ function renderPhaseOverlay() {
   show($('btn-back-2'), over);
   const practice = !!ctx.state.room?.practice;
   $('btn-back-2').textContent = practice ? '다시 체험' : '대기실로 돌아가기';
-  show($('btn-victory-lobby'), over && practice); // 체험 끝 → 첫 화면(로비)
-  $('btn-back').textContent = practice ? '체험 끝내기' : '대기실로 돌아가기';
+  const spectating = !!ctx.state.spectating;
+  show($('btn-victory-lobby'), over && (practice || spectating)); // 체험 끝·관전 → 첫 화면(로비)
+  $('btn-back').textContent = spectating ? '관전 끝내기' : practice ? '체험 끝내기' : '대기실로 돌아가기';
   if (!over) { show($('gameover-detail'), false); ctx.state.accountResult = null; }
   renderVictory(ctx, over);
   if (!over) return;
@@ -1188,7 +1245,7 @@ export function init(c) {
     onMapToggle: toggleMap,
     onLowSpec: () => { resize(); mapRenderer?.clear(); },
     // 체험 모드: 메뉴 = 끝내고 첫 화면, 결과 화면 = 같은 자리에서 다시 체험(서버가 새 판을 연다)
-    onBack: (from) => ctx.send(ctx.state.room?.practice && from === 'menu' ? C2S.LEAVE_ROOM : C2S.BACK_TO_LOBBY),
+    onBack: (from) => ctx.send(ctx.state.spectating || (ctx.state.room?.practice && from === 'menu') ? C2S.LEAVE_ROOM : C2S.BACK_TO_LOBBY),
     onDebug: (action) => ctx.send(C2S.DEBUG, { action }),
   });
   input = createInput({
@@ -1197,6 +1254,9 @@ export function init(c) {
   });
   $('act-use').addEventListener('click', useAction);
   $('btn-victory-lobby').addEventListener('click', () => ctx.send(C2S.LEAVE_ROOM));
+  $('btn-spec-prev').addEventListener('click', () => specCycle(-1));
+  $('btn-spec-next').addEventListener('click', () => specCycle(1));
+  $('btn-spec-leave').addEventListener('click', () => ctx.send(C2S.LEAVE_ROOM));
   modal = createMissionModal({
     onSubmit: (answer) => ctx.sendQuiet(C2S.MISSION_SUBMIT, { answer }),
     onCancel: () => ctx.sendQuiet(C2S.MISSION_CANCEL, {}),
@@ -1218,6 +1278,10 @@ export function init(c) {
 
 export async function enter() {
   running = true;
+  spec.follow = null; spec.x = null; spec.y = null; spec.label = '';
+  const watching = !!ctx.state.spectating;
+  $('screen-game').classList.toggle('is-spectating', watching);
+  show($('spectate-bar'), watching);
   airlockTipAt = 0;
   lastVent = null;
   lastInfected = false;
@@ -1333,6 +1397,8 @@ function updateAirlockSounds(now, sufK) {
 
 export function leave() {
   running = false;
+  $('screen-game').classList.remove('is-spectating');
+  show($('spectate-bar'), false);
   setMapLook(null);
   setAmbience({ active: false, roomId: null });
   cancelAnimationFrame(raf);
@@ -1354,8 +1420,8 @@ export function render(c) {
   hud.setRoleBadge(state.role);
   const host = state.room?.hostId === state.you;
   const over = state.phase === PHASE.GAME_OVER;
-  $('btn-back').disabled = !(host || over);
-  $('back-hint').textContent = state.room?.practice || over ? '' : host ? '방 전체가 함께 복귀' : '방장만 가능';
+  $('btn-back').disabled = !(host || over || state.spectating);
+  $('back-hint').textContent = state.room?.practice || over || state.spectating ? '' : host ? '방 전체가 함께 복귀' : '방장만 가능';
   show($('debug-panel'), state.dev);
   // 회의가 끝나 PLAYING으로 돌아오면 서버가 스폰 위치로 옮긴다 → 예측 기록 초기화
   if (world && state.phaseInfo?.prev === PHASE.MEETING_RESULT && state.phase === PHASE.PLAYING) { world.history.length = 0; }

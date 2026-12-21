@@ -43,7 +43,7 @@ test('배정: 총잡이·역병의사는 마피아팀 자리, 사이코패스는
   assert.deepEqual([...b.values()].filter((r) => getRole(r).team === 'mafia'), ['gunner']);
 });
 
-test('총잡이: 사거리 +1.5 · 제자리 원격 킬 · 쿨타임 2배 · 총격 연출(보이는/들리는 사람)', () => {
+test('총잡이: 사거리 +1.5 · 제자리 원격 킬 · 쿨타임 1.5배 · 총격 연출(보이는/들리는 사람)', () => {
   const { game, clock, list: [g, c, c2, far] } = playing({ roles: ['gunner', 'citizen', 'citizen', 'citizen', 'citizen', 'citizen'] });
   readyKill(clock, game);
   const dist = RANGE_PRESETS.normal + 1.2; // 마피아라면 닿지 않는 거리
@@ -56,7 +56,7 @@ test('총잡이: 사거리 +1.5 · 제자리 원격 킬 · 쿨타임 2배 · 총
   assert.equal(g.x, gx, '총잡이는 시체 위치로 가지 않는다');
   assert.equal(game.bodies[0].x, c.x);
   const left = g.cooldowns.kill - clock.now();
-  assert.equal(left, game.settings.killCooldown * 2000);
+  assert.equal(left, game.settings.killCooldown * 1500);
   // 스냅샷: 가까운 사람은 좌표 + 거리, 아주 먼 사람은 없음
   const near = game.buildSnapshot(c2).shots;
   assert.equal(near.length, 1); assert.ok(near[0].x1 !== undefined && near[0].d > 0);
@@ -65,7 +65,7 @@ test('총잡이: 사거리 +1.5 · 제자리 원격 킬 · 쿨타임 2배 · 총
   assert.equal(game.buildSnapshot(c2).shots, undefined, '연출은 잠깐만');
   // 공개 정의: 클라 대상 표시용 rangeBonus·cooldownScale
   const pub = serializeRole(getRole('gunner')).abilities[0];
-  assert.equal(pub.rangeBonus, 1.5); assert.equal(pub.cooldownScale, 2);
+  assert.equal(pub.rangeBonus, 1.5); assert.equal(pub.cooldownScale, 1.5);
 });
 
 test('역병의사: 킬은 한 번 · 시체 감염(표식은 마피아만) · 신고자 감염 → 회의 후 발병 → 다음 회의 때 사망', () => {

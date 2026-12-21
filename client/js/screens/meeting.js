@@ -91,6 +91,7 @@ export function onStart(c, msg) {
   chatInput.placeholder = m.muted ? '이번 회의에서는 말할 수 없어요' : m.meAlive ? '메시지' : '유령 채팅';
   chatInput.disabled = !!m.muted;
   $('meeting-chat-form').querySelector('button').disabled = !!m.muted;
+  show($('meeting-chat-form'), !c.state.spectating); // 관전자는 읽기만
   // 배너
   const report = msg.kind === 'report';
   const banner = $('meeting-banner');

@@ -246,6 +246,15 @@
             </div>
             <div id="practice-roles" class="practice-roles hidden" role="group" aria-label="직업 고르기"></div>
           </div>
+          <div id="spectate-bar" class="spectate-bar hidden" role="group" aria-label="관전">
+            <span class="spectate-tag" data-icon="eye">관전 중</span>
+            <div class="spectate-follow">
+              <button type="button" id="btn-spec-prev" class="spectate-btn" aria-label="이전 사람 따라가기 (Q)" data-icon="chevronLeft"></button>
+              <span id="spectate-target" class="spectate-target"></span>
+              <button type="button" id="btn-spec-next" class="spectate-btn" aria-label="다음 사람 따라가기 (E)" data-icon="chevronRight"></button>
+            </div>
+            <button type="button" id="btn-spec-leave" class="spectate-btn spectate-leave" aria-label="관전 끝내기">나가기</button>
+          </div>
         </div>
         <div class="hud-tc">
           <div id="hud-sabotage" class="hud-sabotage hidden" role="alert"><span class="hud-sabotage-icon" aria-hidden="true"></span><span id="hud-sabotage-name"></span><span id="hud-sabotage-time" class="num"></span><span id="hud-sabotage-where" class="hud-sabotage-where"></span></div>
