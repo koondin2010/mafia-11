@@ -11,7 +11,6 @@ import { sfx } from '../sound.js';
 import * as sideChat from '../sideChat.js';
 import { teamColor } from '../hud.js';
 import { rolesList } from '../help.js';
-import { setLettering } from '../render/lettering.js';
 
 const BANNER_MS = 1700;
 const CHIPS_MS = 2000; // 결과: 표 칩을 먼저 보여 주고, 그 뒤 추방 연출
@@ -103,7 +102,6 @@ export function onStart(c, msg) {
     el('p', { class: 'mb-sub' }, `${msg.callerName || '누군가'}님이 ${report ? '신고했어요' : '회의를 소집했어요'}`),
   );
   banner.querySelector('.mb-icon').innerHTML = iconSvg(report ? 'report' : 'alarm');
-  if (!msg.resumed) setLettering(banner.querySelector('.mb-title'), report ? '시체 발견' : '긴급 회의', { tone: report ? 'red' : 'amber' });
   // 재접속 복구(resumed)면 배너·소리 없이 바로 회의 화면
   show(banner, !msg.resumed);
   $('meeting-panel').classList.toggle('is-waiting', !msg.resumed);

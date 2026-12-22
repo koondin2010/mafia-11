@@ -7,9 +7,9 @@
 //   canyon     : 행성이 떠오르고 절벽이 양쪽으로 벌어짐 → 케이블이 그어지고 곤돌라가 들어옴 → FAL·AISE가 양쪽에서 밀려와 쿵 → POWER에 불이 들어옴
 // reduced-motion이면 움직임 없이 마지막 장면 한 장(소리는 그대로), 저사양이면 입자 수를 줄이고 해상도 1배.
 import { $ } from './dom.js';
-import { drawLettering } from './render/lettering.js';
 import { drawMapScene } from './render/mapScenes.js';
 import { drawMapTitle, titleLetterDelay, TITLE_LETTER_DUR, titleLetterCount, mapTitleAspect } from './render/mapTitles.js';
+import { colors } from './render/palette.js';
 import { canvasDpr, getPref } from './prefs.js';
 import { reducedMotion } from './audio.js';
 import { sfx } from './sound.js';
@@ -42,8 +42,12 @@ function draw(now) {
   // 아래 한글 맵 이름(글자가 다 나온 뒤 천천히)
   const nameIn = still ? 1 : Math.max(0, Math.min(1, (ms - titleLetterDelay(mapId, titleLetterCount(mapId) - 1) - dur * 0.6) / 400));
   if (nameIn > 0) {
+    const C = colors();
     g.globalAlpha = nameIn;
-    drawLettering(g, NAME[mapId], w / 2, cy + capH * 0.95, Math.round(Math.max(18, capH * 0.26)), { align: 'center' }); // 그린 글씨(로고와 같은 철판)
+    g.font = `600 ${Math.round(Math.max(14, capH * 0.2))}px ${C.font}`;
+    g.textAlign = 'center'; g.textBaseline = 'top';
+    g.fillStyle = C.void; g.fillText(NAME[mapId], w / 2 + 1, cy + capH * 0.95 + 1);
+    g.fillStyle = C.text1; g.fillText(NAME[mapId], w / 2, cy + capH * 0.95);
     g.globalAlpha = 1;
   }
 }

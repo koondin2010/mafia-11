@@ -5,7 +5,6 @@ import { iconSvg } from '../icons.js';
 import { colorHex, drawCharacterPose } from '../render/character.js';
 import { reducedMotion } from '../audio.js';
 import { sfx } from '../sound.js';
-import { setLettering, TEAM_TONE } from '../render/lettering.js';
 
 const WINNER_TEXT = { mafia: '마피아 승리', citizen: '시민 승리', neutral: '중립 승리', lovers: '연인 승리' };
 const WINNER_COLOR = { mafia: 'var(--mafia)', citizen: 'var(--crew)', neutral: 'var(--neutral)', lovers: 'var(--lover)' };
@@ -26,9 +25,8 @@ export function renderVictory(ctx, over) {
   const winnerIds = gameOver?.winnerIds ?? phaseInfo?.data?.winnerIds ?? null;
   const winnerName = gameOver?.winnerName ?? phaseInfo?.data?.winnerName ?? null;
   const title = $('phase-title');
-  const titleText = winnerText(w, winnerIds ? winnerName : null);
+  title.textContent = winnerText(w, winnerIds ? winnerName : null);
   title.style.color = WINNER_COLOR[w] ?? 'var(--text-1)';
-  if (title.getAttribute('aria-label') !== titleText) setLettering(title, titleText, { tone: TEAM_TONE[w] ?? 'steel' });
   $('victory').dataset.winner = w ?? '';
   $('phase-sub').textContent = gameOver?.reasonText ?? phaseInfo?.reasonText ?? '';
   const players = gameOver?.players ?? [];

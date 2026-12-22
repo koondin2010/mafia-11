@@ -1,6 +1,5 @@
 // 대기실: 좌측 참가자/색상/준비, 우측 상단 설정(그룹 탭), 우측 하단 채팅.
 import { C2S, COLORS, LIMITS, SETTINGS_SCHEMA, SETTINGS_GROUPS, resolveMafiaCount } from '/shared/constants.js';
-import { setLettering } from '../render/lettering.js';
 import { $, el, show } from '../dom.js';
 import { characterCanvas, colorHex } from '../render/character.js';
 import { iconSvg } from '../icons.js';
@@ -23,7 +22,7 @@ function renderMap(state) {
   const first = shownRoom !== state.room?.code;
   if (!first && shownMap === id) return;
   const opt = SETTINGS_SCHEMA.map.options.find((o) => o.value === id);
-  setLettering($('room-map-name'), opt?.label ?? '', { depth: 0.1 });
+  $('room-map-name').textContent = opt?.label ?? '';
   clearInterval(cycleTimer); cycleTimer = 0;
   if (id === 'random') {
     $('room-map-title').setAttribute('aria-label', opt?.label ?? '');

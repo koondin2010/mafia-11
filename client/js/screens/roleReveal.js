@@ -10,7 +10,6 @@ import { sfx } from '../sound.js';
 import { teamColor } from '../hud.js';
 import { iconSvg } from '../icons.js';
 import { playMapIntro } from '../mapIntro.js';
-import { setLettering, TEAM_TONE } from '../render/lettering.js';
 
 let timers = [];
 let heroRaf = 0;
@@ -59,11 +58,9 @@ function showCard(ctx, { quiet = false } = {}) {
   if (me) startHero(me.color, role?.team);
   const edge = $('reveal-edge');
   if (!role) { $('reveal-role').textContent = '—'; return; }
+  $('reveal-role').textContent = role.name;
   $('reveal-role').style.color = teamColor(role.team); // 마피아 빨강 · 시민 청록 · 중립 노랑
-  const word = el('span', { class: 'reveal-word' });
-  $('reveal-role').replaceChildren(word);
   $('reveal-role').insertAdjacentHTML('afterbegin', `<span class="reveal-icon">${iconSvg(role.iconId ?? 'dot')}</span>`);
-  setLettering(word, role.name, { tone: TEAM_TONE[role.team] ?? 'teal' }); // 그린 글씨(팀 색 철판)
   $('reveal-desc').textContent = role.description;
   edge.className = `reveal-edge team-${['mafia', 'neutral'].includes(role.team) ? role.team : 'citizen'}`;
   requestAnimationFrame(() => edge.classList.add('is-on'));
@@ -99,7 +96,7 @@ export function enter(ctx) {
   const steps = Math.round(countdownMs / 1000);
   const arc = $('count-arc');
   for (let i = 0; i < steps; i++) timers.push(setTimeout(() => {
-    setLettering(cd, String(steps - i), { tone: 'amber' });
+    cd.textContent = String(steps - i);
     sfx('count', { last: i === steps - 1 });
     cd.classList.remove('is-tick'); arc.classList.remove('is-tick'); void cd.offsetWidth; cd.classList.add('is-tick'); arc.classList.add('is-tick');
   }, i * 1000));

@@ -3,7 +3,6 @@
 import { WORLD, TILE_CODE } from '/shared/constants.js';
 import { colors, withAlpha } from './palette.js';
 import { visibleWorldRect } from './camera.js';
-import { drawLettering, letteringWidth } from './lettering.js';
 import { WALL_ITEMS, drawWallItem, placeFloorItems, drawFloorItem, drawTableClutter, placeRoomLabels } from './mapDecor.js';
 import { drawVoidTile, drawWallTopTile, drawLookFace, drawOutdoorFloor, NATURAL_FLOORS, drawCorridorLook, drawOutdoorRoomEdge, drawLookFloor, drawDarkRoomTile, drawLookWall, drawLookProp, drawLookStation, canyonChasm, canyonHub, templeHub, templeTracks } from './mapLooks.js';
 
@@ -912,13 +911,14 @@ function renderChunk(map, cx, cy, res) {
     drawProp(g, { ...p, tint: room?.tint }, ts, C);
   }
   // 5) 바닥에 새긴 방 이름 — 소품 위에 (침대·상자에 가려지지 않게)
-  //    그린 글씨(lettering.js 'paint' — 바닥에 칠한 스텐실 페인트, 살짝 닳음). 글자 높이 0.66타일
-  const LH = 0.66;
-  map._labels ??= placeRoomLabels(map, (t) => letteringWidth(t) * LH);
+  g.fillStyle = C.mapLabel;
+  g.font = `700 ${Math.round(ts * 0.62)}px ${C.font}`;
+  g.textBaseline = 'top';
+  map._labels ??= placeRoomLabels(map, (t) => g.measureText(t).width / ts);
   for (const r of map.rooms) {
     if (!hits(r.x, r.y, r.w, r.h)) continue;
     const at = map._labels[r.id];
-    drawLettering(g, r.name, at.x * ts, (at.y + 0.17) * ts, ts * LH, { style: 'paint', color: C.mapLabel });
+    g.fillText(r.name, at.x * ts, (at.y + 0.2) * ts);
   }
   return cv;
 }
