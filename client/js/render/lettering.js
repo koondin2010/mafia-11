@@ -5,12 +5,12 @@
 // 색은 토큰만(--logo-*, --sign-*). 큰 제목·배너·바닥에 칠한 방 이름처럼 "중요한 문구"에만 쓴다(작은 안내·툴팁은 글꼴 그대로).
 import { colors } from './palette.js';
 
-const S = 0.105;        // 기본 획 두께(em)
-const GAP = 1.75;       // 평행한 두 획 사이 최소 간격 = 획 두께 × GAP
-const TRACK = 0.05;     // 글자 사이(em)
+const S = 0.165;        // 기본 획 두께(em) — 굵고 통통하게
+const GAP = 1.42;       // 평행한 두 획 사이 최소 간격 = 획 두께 × GAP
+const TRACK = 0.1;      // 글자 사이(em)
 
 /* ───── 자모 획: 단위 상자(0..1) 안의 가운데 선. rows/cols = 평행한 가로/세로 획 줄 수(획 두께 제한 계산용) ───── */
-const OCT = [[0.3, 0], [0.7, 0], [1, 0.3], [1, 0.7], [0.7, 1], [0.3, 1], [0, 0.7], [0, 0.3], [0.3, 0]];
+const OCT = [[1.0,0.5], [0.983,0.629], [0.933,0.75], [0.854,0.854], [0.75,0.933], [0.629,0.983], [0.5,1.0], [0.371,0.983], [0.25,0.933], [0.146,0.854], [0.067,0.75], [0.017,0.629], [0.0,0.5], [0.017,0.371], [0.067,0.25], [0.146,0.146], [0.25,0.067], [0.371,0.017], [0.5,0.0], [0.629,0.017], [0.75,0.067], [0.854,0.146], [0.933,0.25], [0.983,0.371], [1.0,0.5]]; // 동그라미
 const C = {
   ㄱ: { s: [[[0, 0], [1, 0], [1, 1]]], rows: 1, cols: 1 },
   ㄴ: { s: [[[0, 0], [0, 1], [1, 1]]], rows: 1, cols: 1 },
@@ -25,7 +25,7 @@ const C = {
   ㅋ: { s: [[[0, 0], [1, 0], [1, 1]], [[0, 0.5], [1, 0.5]]], rows: 2, cols: 1 },
   ㅌ: { s: [[[1, 0], [0, 0], [0, 1], [1, 1]], [[0, 0.5], [0.9, 0.5]]], rows: 3, cols: 1 },
   ㅍ: { s: [[[0, 0], [1, 0]], [[0, 1], [1, 1]], [[0.3, 0], [0.3, 1]], [[0.7, 0], [0.7, 1]]], rows: 2, cols: 3 },
-  ㅎ: { s: [[[0.5, 0], [0.5, 0.2]], [[0.06, 0.2], [0.94, 0.2]], [[0.36, 0.42], [0.64, 0.42], [0.84, 0.58], [0.84, 0.84], [0.64, 1], [0.36, 1], [0.16, 0.84], [0.16, 0.58], [0.36, 0.42]]], rows: 3, cols: 2 },
+  ㅎ: { s: [[[0.5, 0], [0.5, 0.14]], [[0.08, 0.2], [0.92, 0.2]], [[0.84,0.71], [0.823,0.8], [0.775,0.88], [0.7,0.945], [0.605,0.986], [0.5,1.0], [0.395,0.986], [0.3,0.945], [0.225,0.88], [0.177,0.8], [0.16,0.71], [0.177,0.62], [0.225,0.54], [0.3,0.475], [0.395,0.434], [0.5,0.42], [0.605,0.434], [0.7,0.475], [0.775,0.54], [0.823,0.62], [0.84,0.71]]], rows: 3, cols: 2 },
 };
 // 겹자음·겹받침 = 두 자음을 나란히
 const PAIR = { ㄲ: 'ㄱㄱ', ㄸ: 'ㄷㄷ', ㅃ: 'ㅂㅂ', ㅆ: 'ㅅㅅ', ㅉ: 'ㅈㅈ', ㄳ: 'ㄱㅅ', ㄵ: 'ㄴㅈ', ㄶ: 'ㄴㅎ', ㄺ: 'ㄹㄱ', ㄻ: 'ㄹㅁ', ㄼ: 'ㄹㅂ', ㄽ: 'ㄹㅅ', ㄾ: 'ㄹㅌ', ㄿ: 'ㄹㅍ', ㅀ: 'ㄹㅎ', ㅄ: 'ㅂㅅ' };
@@ -266,19 +266,19 @@ export function letteringCanvas(text, size, opts = {}) {
   if (hit) return hit;
   const { strokes, width } = layoutText(text);
   const k = size;
-  const out = style === 'paint' ? 0 : Math.max(1.5, size * 0.07);
-  const dep = style === 'paint' ? 0 : size * (opts.depth ?? 0.12);
-  const dx = dep * 0.3, dy = dep;
+  const out = style === 'paint' ? 0 : Math.max(1.5, size * 0.075);
+  const dep = style === 'paint' ? 0 : size * (opts.depth ?? 0.09);
+  const dx = 0, dy = dep;
   const pad = Math.ceil(out + S * k + 2);
   const W = Math.ceil(width * k + pad * 2 + dx), Hh = Math.ceil(k + pad * 2 + dy);
   const cv = document.createElement('canvas');
   cv.width = Math.max(1, W); cv.height = Math.max(1, Hh);
   const g = cv.getContext('2d');
-  g.lineJoin = 'bevel'; g.lineCap = 'square'; g.miterLimit = 2;
+  g.lineJoin = 'round'; g.lineCap = 'round';
   const ox = pad, oy = pad;
   if (style === 'paint') {
     g.strokeStyle = opts.color ?? Cl.mapLabel;
-    tracePaths(g, strokes, ox, oy, k, 1, 0);
+    tracePaths(g, strokes, ox, oy, k, 0.8, 0); // 바닥 글씨는 조금 가늘게(작아도 획이 뭉치지 않게)
     // 닳은 자국: 획 안에서 작은 조각을 지운다(시드 고정 — 글자마다 같은 모양)
     let seed = [...text].reduce((a, ch) => (a * 31 + ch.codePointAt(0)) % 2147483647, 7) || 7;
     const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
@@ -296,35 +296,23 @@ export function letteringCanvas(text, size, opts = {}) {
   }
   const T = tone(Cl, opts.tone);
   const steps = Math.max(2, Math.ceil(dep / 1.5));
-  // ① 검은 외곽(앞면 + 두께 전체)
+  // 만화풍: ① 굵은 외곽(앞면 + 아래 두께 전체) ② 두께 면 한 색 ③ 앞면 단색(위만 살짝 밝게) ④ 획 위쪽에 하얀 윤기 한 줄
   g.strokeStyle = T.outline;
   for (let i = 0; i <= steps; i++) tracePaths(g, strokes, ox + (dx * i) / steps, oy + (dy * i) / steps, k, 1, out);
-  // ② 두께 옆면(뒤에서 앞으로, 아래로 갈수록 어둡게)
-  for (let i = steps; i >= 1; i--) {
-    g.strokeStyle = i > steps * 0.55 ? T.sideDark : T.side;
-    tracePaths(g, strokes, ox + (dx * i) / steps, oy + (dy * i) / steps, k, 1, 0);
-  }
-  // ③ 앞면: 별도 층에 모양을 만들고 금속 명암·윗모서리 빛·이음새를 그 안에만
+  g.strokeStyle = T.side;
+  for (let i = steps; i >= 1; i--) tracePaths(g, strokes, ox + (dx * i) / steps, oy + (dy * i) / steps, k, 1, 0);
   const face = document.createElement('canvas');
   face.width = W; face.height = Hh;
   const f = face.getContext('2d');
-  f.lineJoin = 'bevel'; f.lineCap = 'square';
-  f.strokeStyle = '#000';
-  tracePaths(f, strokes, ox, oy, k, 1, 0);
-  f.globalCompositeOperation = 'source-in';
-  f.fillStyle = T.shine; f.fillRect(0, 0, W, Hh);
-  f.globalCompositeOperation = 'source-atop';
-  // 금속 면(조금 아래로 비켜 그려 윗모서리에 빛 한 줄이 남게)
+  f.lineJoin = 'round'; f.lineCap = 'round';
   const grad = f.createLinearGradient(0, oy, 0, oy + k);
-  grad.addColorStop(0, T.hi); grad.addColorStop(0.5, T.face); grad.addColorStop(1, T.lo);
+  grad.addColorStop(0, T.hi); grad.addColorStop(0.45, T.face); grad.addColorStop(1, T.face);
   f.strokeStyle = grad;
-  tracePaths(f, strokes, ox, oy + Math.max(1, k * 0.022), k, 1, 0);
-  // 이음새(가로 한 줄) + 아랫부분 살짝 어둡게
-  f.fillStyle = T.seam; f.fillRect(0, oy + k * 0.6, W, Math.max(1, k * 0.018));
-  f.globalAlpha = 0.18; f.fillRect(0, oy + k * 0.618, W, k);
-  // 비스듬한 광택 띠
-  f.globalAlpha = 0.5; f.fillStyle = T.shine;
-  f.beginPath(); f.moveTo(0, oy + k * 0.2); f.lineTo(W, oy - k * 0.05); f.lineTo(W, oy + k * 0.06); f.lineTo(0, oy + k * 0.31); f.closePath(); f.fill();
+  tracePaths(f, strokes, ox, oy, k, 1, 0);
+  // 윤기: 같은 획을 가늘게, 위·왼쪽으로 비켜 앞면 안에만
+  f.globalCompositeOperation = 'source-atop';
+  f.globalAlpha = 0.85; f.strokeStyle = T.shine;
+  tracePaths(f, strokes, ox - k * 0.03, oy - k * 0.04, k, 0.28, 0);
   f.globalAlpha = 1;
   g.drawImage(face, 0, 0);
   const res = { cv, w: W, h: Hh, ox, oy };

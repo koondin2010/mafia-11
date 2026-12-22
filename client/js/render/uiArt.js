@@ -18,72 +18,73 @@ const FILL = (C) => ({
 const ART = {
   // 신고: 확성기(입에 대는 쪽 왼쪽, 나팔 오른쪽) + 손잡이
   report: [
-    { d: 'M34 62 L46 62 L44 84 L32 84 Z', fill: 'iron' },
-    { d: 'M12 42 L24 42 L24 58 L12 58 Z', fill: 'steel', flat: true },
-    { d: 'M24 38 L50 38 L82 18 L82 82 L50 62 L24 62 Z', fill: 'red' },
-    { d: 'M78 14 L90 14 L90 86 L78 86 Z', fill: 'steel' },
+    { d: 'M34 62 L46 62 L44 82 L32 82 Z', fill: 'iron', flat: true },
+    { d: 'M16 40 L48 40 L80 20 L80 80 L48 60 L16 60 Z', fill: 'red' },
+    { d: 'M86 30 Q94 50 86 70', fill: 'steelHi', stroke: 6 },
   ],
+
   // 사용: 집게손가락을 세운 손
   use: [
-    { d: 'M36 12 Q36 6 43 6 Q50 6 50 12 L50 52 L36 52 Z', fill: 'amberHi' },
-    { d: 'M50 38 Q50 34 56 34 Q62 34 62 38 L62 52 L50 52 Z', fill: 'amberHi', flat: true },
-    { d: 'M62 42 Q62 38 68 38 Q74 38 74 42 L74 54 L62 54 Z', fill: 'amberHi', flat: true },
-    { d: 'M74 46 Q74 42 79 42 Q84 42 84 46 L84 58 L74 58 Z', fill: 'amberHi', flat: true },
-    { d: 'M20 56 Q14 50 18 46 Q24 42 34 52 L36 52 L84 52 L84 76 Q84 92 66 92 L46 92 Q30 92 24 78 Z', fill: 'amberHi' },
+    { d: 'M24 52 Q24 44 32 44 L74 44 Q84 44 84 54 L84 72 Q84 92 62 92 L46 92 Q24 92 24 72 Z', fill: 'amberHi' },
+    { d: 'M24 14 Q24 6 32 6 Q40 6 40 14 L40 56 L24 56 Z', fill: 'amberHi' },
+    { d: 'M48 56 L48 46 M62 56 L62 46 M76 58 L76 50', fill: 'amber', stroke: 4 },
   ],
+
+
   // 넘기기: 폭탄 + 오른쪽 화살표
   pass: [
-    { d: 'M30 30 Q34 14 48 14', fill: 'fuse', stroke: 5 },
+    { d: 'M30 30 Q34 16 46 16', fill: 'fuse', stroke: 5 },
     { d: circ(32, 60, 26), fill: 'bomb' },
-    { d: 'M24 30 L40 30 L40 38 L24 38 Z', fill: 'iron', flat: true },
-    { d: circ(49, 13, 5), fill: 'amber', flat: true },
-    { d: 'M58 52 L74 52 L74 40 L94 60 L74 80 L74 68 L58 68 Z', fill: 'amber' },
+    { d: circ(48, 15, 5), fill: 'amber', flat: true },
+    { d: 'M60 52 L72 52 L72 42 L90 60 L72 78 L72 68 L60 68 Z', fill: 'amber' },
   ],
+
   // 칼
   blade: [
-    { d: 'M30 62 L72 18 Q86 10 84 26 L42 74 Z', fill: 'steelHi' },
-    { d: 'M24 56 L44 76 L38 82 L18 62 Z', fill: 'iron', flat: true },
-    { d: 'M30 70 L14 86 Q10 90 14 94 L18 96 Q22 98 26 94 L40 80 Z', fill: 'red' },
+    { d: 'M34 60 L74 20 Q88 12 82 28 L42 68 Z', fill: 'steelHi' },
+    { d: 'M26 56 L44 74', fill: 'iron', stroke: 8 },
+    { d: 'M32 70 L16 86', fill: 'red', stroke: 14 },
   ],
+
   // 권총(옆모습, 총구 오른쪽)
   gun: [
-    { d: 'M26 50 L46 50 L40 88 L18 88 Z', fill: 'iron' },
-    { d: 'M44 54 L54 54 L54 66 Q48 72 42 66 Z', fill: 'iron', flat: true },
-    { d: 'M12 28 L88 28 L88 50 L12 50 Z', fill: 'steel' },
-    { d: 'M84 24 L92 24 L92 32 L84 32 Z', fill: 'steelLo', flat: true },
+    { d: 'M24 48 L46 48 L40 86 L18 86 Z', fill: 'iron', flat: true },
+    { d: 'M12 26 L82 26 Q90 26 90 34 L90 42 Q90 50 82 50 L12 50 Z', fill: 'steel' },
+    { d: circ(74, 38, 4), fill: 'red', flat: true },
   ],
+
   gunGold: [
-    { d: 'M26 50 L46 50 L40 88 L18 88 Z', fill: 'amber' },
-    { d: 'M44 54 L54 54 L54 66 Q48 72 42 66 Z', fill: 'amber', flat: true },
-    { d: 'M12 28 L88 28 L88 50 L12 50 Z', fill: 'gold' },
-    { d: 'M84 24 L92 24 L92 32 L84 32 Z', fill: 'amber', flat: true },
+    { d: 'M24 48 L46 48 L40 86 L18 86 Z', fill: 'amber', flat: true },
+    { d: 'M12 26 L82 26 Q90 26 90 34 L90 42 Q90 50 82 50 L12 50 Z', fill: 'gold' },
+    { d: circ(74, 38, 4), fill: 'red', flat: true },
   ],
+
   bomb: [
-    { d: 'M58 28 Q64 10 80 12', fill: 'fuse', stroke: 5 },
-    { d: circ(46, 58, 32), fill: 'bomb' },
-    { d: 'M44 22 L64 22 L64 32 L44 32 Z', fill: 'iron', flat: true },
-    { d: circ(82, 12, 6), fill: 'amber', flat: true },
+    { d: 'M56 30 Q62 12 78 14', fill: 'fuse', stroke: 5 },
+    { d: circ(46, 60, 32), fill: 'bomb' },
+    { d: circ(80, 14, 6), fill: 'amber', flat: true },
   ],
+
   // 벤트: 철판 틀 + 가로 살 세 개
   vent: [
-    { d: 'M10 18 L90 18 L90 82 L10 82 Z', fill: 'steel' },
-    { d: 'M20 30 L80 30 L80 38 L20 38 Z', fill: 'ink', flat: true },
-    { d: 'M20 46 L80 46 L80 54 L20 54 Z', fill: 'ink', flat: true },
-    { d: 'M20 62 L80 62 L80 70 L20 70 Z', fill: 'ink', flat: true },
+    { d: 'M14 20 L86 20 L86 80 L14 80 Z', fill: 'steel' },
+    { d: 'M28 36 L72 36 M28 50 L72 50 M28 64 L72 64', fill: 'ink', stroke: 6 },
   ],
+
   // 호루라기
   whistle: [
-    { d: ring(20, 40, 11, 5), fill: 'iron', rule: 'evenodd', flat: true },
-    { d: 'M28 34 L70 34 L70 52 L28 52 Z', fill: 'yellow' },
-    { d: circ(66, 60, 22), fill: 'yellow' },
-    { d: 'M40 38 L54 38 L54 44 L40 44 Z', fill: 'ink', flat: true },
+    { d: 'M18 40 L64 40', fill: 'yellow', stroke: 18 },
+    { d: circ(62, 60, 22), fill: 'yellow' },
+    { d: circ(18, 40, 7), fill: 'iron', flat: true },
   ],
+
   // 돋보기
   magnifier: [
-    { d: 'M58 64 L66 56 L90 80 L82 88 Z', fill: 'iron' },
-    { d: circ(40, 40, 30), fill: 'steel' },
-    { d: circ(40, 40, 20), fill: 'tealHi' },
+    { d: 'M60 62 L84 86', fill: 'iron', stroke: 14 },
+    { d: circ(42, 42, 30), fill: 'steel' },
+    { d: circ(42, 42, 19), fill: 'tealHi' },
   ],
+
   // 눈(추적)
   eyeTrack: [
     { d: 'M6 50 Q50 10 94 50 Q50 90 6 50 Z', fill: 'steelHi' },
@@ -102,23 +103,21 @@ const ART = {
   ],
   // 삼키기: 크게 벌린 입
   mouth: [
-    { d: 'M8 50 Q50 0 92 50 Q50 100 8 50 Z', fill: 'pink' },
-    { d: 'M20 50 Q50 18 80 50 Q50 82 20 50 Z', fill: 'ink', flat: true },
-    { d: 'M34 30 L42 30 L40 40 L34 38 Z', fill: 'steelHi', flat: true },
-    { d: 'M58 30 L66 30 L66 38 L60 40 Z', fill: 'steelHi', flat: true },
+    { d: 'M10 50 Q50 4 90 50 Q50 96 10 50 Z', fill: 'pink' },
+    { d: 'M24 50 Q50 24 76 50 Q50 76 24 50 Z', fill: 'ink', flat: true },
   ],
+
   // 감염: 초록 방울 + 거품
   biohazard: [
-    { d: 'M48 8 Q50 8 52 10 Q82 46 82 64 Q82 92 50 92 Q18 92 18 64 Q18 46 48 8 Z', fill: 'green' },
-    { d: circ(40, 66, 7), fill: 'ink', flat: true },
-    { d: circ(60, 56, 5), fill: 'ink', flat: true },
+    { d: 'M50 10 Q84 46 84 64 Q84 92 50 92 Q16 92 16 64 Q16 46 50 10 Z', fill: 'green' },
   ],
+
   // 조준경(저격)
   scope: [
-    { d: ring(50, 50, 38, 26), fill: 'red', rule: 'evenodd' },
-    { d: 'M46 6 L54 6 L54 36 L46 36 Z M46 64 L54 64 L54 94 L46 94 Z M6 46 L36 46 L36 54 L6 54 Z M64 46 L94 46 L94 54 L64 54 Z', fill: 'steelHi', flat: true },
-    { d: circ(50, 50, 4), fill: 'red', flat: true },
+    { d: ring(50, 50, 36, 24), fill: 'red', rule: 'evenodd' },
+    { d: 'M50 8 L50 30 M50 70 L50 92 M8 50 L30 50 M70 50 L92 50', fill: 'steelHi', stroke: 7 },
   ],
+
   dot: [{ d: circ(50, 50, 22), fill: 'steelHi' }],
 };
 export const hasArt = (id) => !!ART[id];
@@ -126,51 +125,58 @@ export const hasArt = (id) => !!ART[id];
 const pathCache = new Map();
 const P = (d) => { let p = pathCache.get(d); if (!p) { p = new Path2D(d); pathCache.set(d, p); } return p; };
 
-/** g에 그림 하나(px 크기 size, 왼쪽 위 x,y). 반투명 등은 호출 쪽 globalAlpha */
+/** g에 그림 하나(px 크기 size, 왼쪽 위 x,y). 만화풍: 굵은 외곽 + 아래 두께 + 통통한 단색 면 + 하얀 윤기 하나 */
 export function drawArt(g, id, x, y, size) {
   const parts = ART[id];
   if (!parts) return;
   const C = colors();
   const F = FILL(C);
   const k = size / 100;
-  const out = 7, dep = 6;
+  const out = 8, dep = 6, puff = 5; // puff = 면을 같은 색 선으로 부풀려 모서리를 둥글게
   g.save();
   g.translate(x, y); g.scale(k, k);
   g.lineJoin = 'round'; g.lineCap = 'round';
-  // ① 두께(아래로) + 외곽 — 전체를 한 번에 먼저 깔아서 조각 사이 틈이 없다
+  // ① 두께(아래로) + 외곽 — 한 번에 깔아서 조각 사이 틈이 없다
   g.strokeStyle = C.logoOutline; g.fillStyle = C.logoOutline;
   for (const dy of [dep, dep / 2, 0]) {
     g.save(); g.translate(0, dy);
     for (const p of parts) {
-      if (p.stroke) { g.lineWidth = p.stroke + out * 2; g.stroke(P(p.d)); continue; }
-      g.lineWidth = out * 2; g.stroke(P(p.d)); g.fill(P(p.d), p.rule ?? 'nonzero');
+      g.lineWidth = (p.stroke ?? puff) + out * 2;
+      g.stroke(P(p.d));
+      if (!p.stroke) g.fill(P(p.d), p.rule ?? 'nonzero');
     }
     g.restore();
   }
-  // ② 면 + 위 밝은 띠 + 아래 그늘
+  // ② 면(통통하게) + 윤기
   for (const p of parts) {
     const path = P(p.d);
-    if (p.stroke) { g.strokeStyle = F[p.fill]; g.lineWidth = p.stroke; g.stroke(path); continue; }
-    g.fillStyle = F[p.fill]; g.fill(path, p.rule ?? 'nonzero');
+    g.strokeStyle = F[p.fill]; g.fillStyle = F[p.fill];
+    g.lineWidth = p.stroke ?? (p.rule === 'evenodd' ? 0 : puff);
+    if (g.lineWidth) g.stroke(path);
+    if (p.stroke) continue;
+    g.fill(path, p.rule ?? 'nonzero');
     if (p.flat) continue;
+    const [x0, y0, x1, y1] = bounds(p.d);
+    const w = x1 - x0, h = y1 - y0;
     g.save(); g.clip(path, p.rule ?? 'nonzero');
-    const bb = bounds(p.d);
-    g.globalAlpha = 0.42; g.fillStyle = C.logoShine; g.fillRect(0, bb[1], 100, (bb[3] - bb[1]) * 0.28);
-    g.globalAlpha = 0.22; g.fillStyle = C.logoOutline; g.fillRect(0, bb[1] + (bb[3] - bb[1]) * 0.7, 100, 100);
+    g.fillStyle = C.logoShine; g.globalAlpha = 0.9;
+    g.beginPath(); g.ellipse(x0 + w * 0.3, y0 + h * 0.24, Math.max(3, w * 0.16), Math.max(2.5, h * 0.09), -0.5, 0, Math.PI * 2); g.fill();
     g.restore();
   }
   g.restore();
 }
-// 경로 문자열의 숫자로 대충 세로 범위(밝은 띠 높이용)
+// 경로 문자열의 좌표로 대충 상자(윤기 자리용) — 원(a 명령)은 중심·반지름으로
 const bbCache = new Map();
 function bounds(d) {
   let b = bbCache.get(d);
   if (b) return b;
-  const n = d.match(/-?\d+(\.\d+)?/g).map(Number);
-  let y0 = 100, y1 = 0;
-  // M/L/Q 좌표만 쌍으로 — 원(a 명령)은 상자 전체로
-  if (/a/.test(d)) { y0 = 0; y1 = 100; } else for (let i = 1; i < n.length; i += 2) { y0 = Math.min(y0, n[i]); y1 = Math.max(y1, n[i]); }
-  b = [0, y0, 100, y1];
+  const c = d.match(/^M(-?[\d.]+) (-?[\d.]+)a([\d.]+)/);
+  if (c) { const r = +c[3], cx = +c[1] + r, cy = +c[2]; b = [cx - r, cy - r, cx + r, cy + r]; }
+  else {
+    const n = d.match(/-?\d+(\.\d+)?/g).map(Number);
+    b = [100, 100, 0, 0];
+    for (let i = 0; i + 1 < n.length; i += 2) { b[0] = Math.min(b[0], n[i]); b[1] = Math.min(b[1], n[i + 1]); b[2] = Math.max(b[2], n[i]); b[3] = Math.max(b[3], n[i + 1]); }
+  }
   bbCache.set(d, b);
   return b;
 }
