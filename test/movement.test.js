@@ -129,3 +129,24 @@ test('레이트리밋: 이동 입력 몰림은 토큰 버킷으로 흡수, 일�
   for (let s = 0; s < 6; s++) { t += 1000; rl.hit(); }
   assert.ok(rl.strikes <= 1, `strikes ${rl.strikes}`);
 });
+
+test('둥근 소품(propShapes): 발자국 구석은 지나가고 가운데 타원은 막힌다', async () => {
+  const { circleFree } = await import('../shared/physics.js');
+  const rows = ['#########', '#.......#', '#.......#', '#.......#', '#.......#', '#.......#', '#########'];
+  const tiles = rows.join('').replace(/#/g, '1').replace(/\./g, '2').split('');
+  const pond = { kind: 'pond', x: 2, y: 2, w: 5, h: 3, solid: true };
+  for (let y = pond.y; y < pond.y + pond.h; y++) for (let x = pond.x; x < pond.x + pond.w; x++) tiles[y * 9 + x] = '4';
+  const g = makeGrid({ width: 9, height: 7, tileSize: TS, tiles: tiles.join(''), props: [pond] });
+  assert.equal(g.solid[2 * 9 + 2], 0, '소품 칸이지만 칸 전체로는 안 막음');
+  assert.equal(g.propSoft[2 * 9 + 2], 1);
+  assert.ok(circleFree(g, 2.3 * TS, 2.3 * TS, R), '타원 바깥 구석은 빈자리');
+  assert.ok(!circleFree(g, 4.5 * TS, 3.5 * TS, R), '가운데는 막힘');
+  // 가운데로 걸어 들어가도 타원 밖에서 멈춘다
+  const p = { x: 4.5 * TS, y: 1.4 * TS };
+  for (let i = 0; i < 60; i++) stepPlayer(g, p, 0, 1, 1 / 30);
+  const e = { cx: 4.5 * TS, cy: 3.5 * TS, rx: 0.48 * 5 * TS, ry: 0.45 * 3 * TS };
+  assert.ok(((p.x - e.cx) / e.rx) ** 2 + ((p.y - e.cy) / e.ry) ** 2 > 1, '타원 안으로 못 들어감');
+  // 표에 없는 소품은 예전처럼 칸 전체
+  const crate = makeGrid({ width: 9, height: 7, tileSize: TS, tiles: tiles.join(''), props: [{ ...pond, kind: 'crate' }] });
+  assert.equal(crate.solid[2 * 9 + 2], 1);
+});

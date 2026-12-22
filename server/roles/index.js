@@ -241,8 +241,8 @@ export function assignRoles(players, settings, opts = {}) {
 
 /**
  * 기본 모드(설정 roleDetail 꺼짐): 중립(team neutral)만 설정한 수대로 넣고,
- * 마피아팀·시민팀은 자리마다 그 팀 직업(일반 직업 = 구성표 filler 포함) 중 하나를 같은 확률로 뽑는다.
- * 특수 직업은 한 판에 한 번만(뽑히면 후보에서 빠짐), 일반 마피아·시민은 몇 번이든.
+ * 마피아팀·시민팀은 자리마다 그 팀 특수 직업 중 하나를 뽑는다(일반 마피아·시민 = filler는 안 나옴).
+ * 아직 안 나온 직업이 먼저(한 바퀴 다 돌기 전엔 중복 없음), 자리가 직업 수보다 많으면 다시 전부 후보로.
  * 직업 ID로 분기하지 않는다: team·countsAs·countSetting 속성만 본다.
  */
 export function randomRoleCounts(settings, slots, rand) {
@@ -253,15 +253,19 @@ export function randomRoleCounts(settings, slots, rand) {
     const count = settings?.[r.countSetting] ?? 0;
     if (count > 0) { (out[r.countsAs] ??= []).push({ roleId: r.id, count }); used[r.countsAs] = (used[r.countsAs] ?? 0) + count; }
   }
+  // 팀 자리는 그 팀 특수 직업만(기본 무능력 직업은 안 나옴, 11.5): 아직 안 나온 직업부터 무작위, 다 나오면 다시 전부 후보
   for (const [camp, total] of Object.entries(slots)) {
-    const pool = [...registry.values()].filter((r) => r.countSetting && r.team === camp && r.countsAs === camp).map((r) => r.id);
-    pool.push(null); // null = 일반 직업(filler) — 뽑혀도 후보에 남는다
+    const all = [...registry.values()].filter((r) => r.countSetting && r.team === camp && r.countsAs === camp).map((r) => r.id);
+    if (!all.length) continue; // 특수 직업이 없는 진영은 일반 직업(filler)으로
+    let pool = [];
+    const got = new Map();
     for (let i = (used[camp] ?? 0); i < total; i++) {
+      if (!pool.length) pool = [...all];
       const k = rand(pool.length);
-      if (pool[k] === null) continue;
-      (out[camp] ??= []).push({ roleId: pool[k], count: 1 });
+      got.set(pool[k], (got.get(pool[k]) ?? 0) + 1);
       pool.splice(k, 1);
     }
+    for (const [roleId, count] of got) (out[camp] ??= []).push({ roleId, count });
   }
   return out;
 }

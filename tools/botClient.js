@@ -59,13 +59,13 @@ async function loadMapData() {
   // 걸어서 이어진 덩어리 번호(협곡 메사처럼 케이블로만 가는 곳을 알아보려고)
   const comp = new Int32Array(m.width * m.height).fill(-1);
   for (let i = 0, n = 0; i < comp.length; i++) {
-    if (comp[i] >= 0 || mapData.grid.solid[i]) continue;
+    if (comp[i] >= 0 || mapData.grid.solid[i] || mapData.grid.propSoft?.[i]) continue;
     const q = [i]; comp[i] = n;
     for (let h = 0; h < q.length; h++) {
       const c = q[h], cx = c % m.width, cy = (c / m.width) | 0;
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
         const nx = cx + dx, ny = cy + dy, k = ny * m.width + nx;
-        if (nx < 0 || ny < 0 || nx >= m.width || ny >= m.height || comp[k] >= 0 || mapData.grid.solid[k]) continue;
+        if (nx < 0 || ny < 0 || nx >= m.width || ny >= m.height || comp[k] >= 0 || mapData.grid.solid[k] || mapData.grid.propSoft?.[k]) continue;
         comp[k] = n; q.push(k);
       }
     }
@@ -91,7 +91,7 @@ function findPath(map, fx, fy, tx, ty, ghost) {
       const nx = cx + dx, ny = cy + dy;
       if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
       const n = ny * W + nx;
-      if (prev[n] !== -1 || (!ghost && (map.grid.solid[n] || map.grid.shape?.[n]) && n !== t)) continue; // 대각선·곡선 벽 칸은 돌아간다
+      if (prev[n] !== -1 || (!ghost && (map.grid.solid[n] || map.grid.shape?.[n] || map.grid.propSoft?.[n]) && n !== t)) continue; // 대각선·곡선 벽 칸은 돌아간다
       prev[n] = c; q.push(n);
     }
   }

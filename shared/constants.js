@@ -444,7 +444,7 @@ export const SETTINGS_SCHEMA = Object.freeze({
   revealRoleOnEject: { type: 'bool', default: true, label: '추방 시 마피아 여부 공개', hint: '마피아였는지 + 남은 마피아 수' },
   showBodyRoom: { type: 'bool', default: true, label: '시체 발견 장소 표시', hint: '신고 회의 때 방 이름' },
   anonymousVotes: { type: 'bool', default: false, label: '익명 투표', hint: '결과에 득표 수만' },
-  roleDetail: { type: 'bool', default: false, label: '직업 세부 설정', hint: '끄면 마피아·시민 자리마다 그 팀 직업이 같은 확률로 나와요 · 켜면 직업마다 인원을 정해요' },
+  roleDetail: { type: 'bool', default: false, label: '직업 세부 설정', hint: '끄면 자리마다 그 팀 특수 직업이 무작위로 나와요(겹치지 않게) · 켜면 직업마다 인원을 정해요' },
   roleGoose: { type: 'int', default: 0, min: 0, max: 3, step: 1, label: '캐나다 거위', unit: '명', hint: '죽으면 죽인 사람이 즉시 신고' },
   roleMechanic: { type: 'int', default: 0, min: 0, max: 3, step: 1, label: '기계공', unit: '명', hint: '벤트 사용' },
   roleVigilante: { type: 'int', default: 0, min: 0, max: 3, step: 1, label: '보안관', unit: '명', hint: '쿨타임마다 킬 · 시민을 쏘면 나도 죽음' },

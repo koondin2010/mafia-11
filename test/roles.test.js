@@ -177,25 +177,33 @@ test('누수 없음: 실제 로비 흐름에서 시민은 자기 직업만, 마�
   }
 });
 
-test('기본 모드(세부 설정 끔): 팀 자리마다 그 팀 직업이 같은 확률 · 특수 직업은 한 번만 · 중립은 설정 수대로', async () => {
+test('기본 모드(세부 설정 끔): 일반 마피아·시민 없이 팀 특수 직업만 · 안 나온 직업 먼저 · 넘치면 다시 · 중립은 설정 수대로', async () => {
   const { randomRoleCounts, assignRoles: assign } = await import('../server/roles/index.js');
   const settings = { ...DEFAULT_SETTINGS, roleDetail: false, rolePsycho: 1, roleAop: 0, roleGunner: 3, roleGoose: 3 };
   const seen = new Map();
   const rand = seededRand(9);
+  const specials = (camp) => listRoles().filter((r) => r.countSetting && r.team === camp && r.countsAs === camp).map((r) => r.id);
+  const citizenSpecials = specials('citizen');
   for (let i = 0; i < 3000; i++) {
     const counts = randomRoleCounts(settings, { mafia: 2, citizen: 8 }, rand);
     const ids = Object.values(counts).flat();
-    // 특수 직업은 판마다 한 명씩만(세부 인원 설정 3은 무시)
-    for (const { roleId, count } of ids) {
-      if (roleId !== 'psycho') assert.equal(count, 1);
-      seen.set(roleId, (seen.get(roleId) ?? 0) + 1);
-    }
+    for (const { roleId, count } of ids) seen.set(roleId, (seen.get(roleId) ?? 0) + count);
+    assert.ok(!ids.some((x) => x.roleId === 'mafia' || x.roleId === 'citizen'), '일반 직업 없음');
     assert.equal(ids.filter((x) => x.roleId === 'psycho').length, 1, '중립은 설정 수대로');
     assert.equal(ids.filter((x) => x.roleId === 'aop').length, 0);
-    assert.equal(new Set(ids.map((x) => x.roleId)).size, ids.length, '같은 특수 직업 중복 없음');
     const mafiaN = (counts.mafia ?? []).reduce((a, x) => a + x.count, 0);
-    assert.ok(mafiaN <= 2);
+    assert.equal(mafiaN, 2, '마피아 자리 전부 특수 직업');
+    const citizen = (counts.citizen ?? []).filter((x) => x.roleId !== 'psycho');
+    const citizenN = citizen.reduce((a, x) => a + x.count, 0);
+    assert.equal(citizenN, 7, '시민 자리(중립 1 빼고) 전부 특수 직업');
+    // 한 바퀴(직업 수) 안에서는 중복 없음
+    if (citizenN <= citizenSpecials.length) assert.ok(citizen.every((x) => x.count === 1));
   }
+  // 자리가 직업 수보다 많으면 다시 돈다: 모든 직업이 한 번씩 나온 뒤에만 두 번째
+  const big = randomRoleCounts({ ...settings, rolePsycho: 0 }, { mafia: 0, citizen: citizenSpecials.length + 2 }, rand).citizen;
+  assert.equal(big.length, citizenSpecials.length, '모든 시민 직업이 한 번 이상');
+  assert.equal(big.reduce((a, x) => a + x.count, 0), citizenSpecials.length + 2);
+  assert.ok(big.every((x) => x.count <= 2));
   // 마피아팀 특수 직업끼리는 비슷하게 나온다(같은 확률)
   const mafiaSpecials = ['gunner', 'plague', 'spy', 'disciplinarian', 'bomber'].map((id) => seen.get(id) ?? 0);
   assert.ok(Math.min(...mafiaSpecials) > 0);

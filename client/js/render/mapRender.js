@@ -2,6 +2,7 @@
 // 맵 전체를 한 장으로 그리지 않는다(모바일 메모리 보호). 장식은 전부 단색 도형, 그림자·글로우 없음.
 import { WORLD, TILE_CODE } from '/shared/constants.js';
 import { touchLen } from '/shared/shapes.js';
+import { propEllipse } from '/shared/propShapes.js';
 import { colors, withAlpha } from './palette.js';
 import { visibleWorldRect } from './camera.js';
 import { WALL_ITEMS, drawWallItem, placeFloorItems, drawFloorItem, drawTableClutter, placeRoomLabels } from './mapDecor.js';
@@ -72,6 +73,16 @@ function cylinder(g, cx, top, bottom, rx, body, topFill, C, rim = C.mapPropEdge)
 
 /** 낮은 받침판 — 둥근 소품이 올라가는 충돌 영역 전체(보이는 영역 = 막히는 영역) */
 function drawSolidBase(g, p, ts, C) {
+  const e = propEllipse(p); // 둥글게 막는 소품(shared/propShapes.js)은 받침판도 같은 타원
+  if (e) {
+    const cx = e.cx * ts, cy = e.cy * ts, rx = e.rx * ts - 1, ry = e.ry * ts - 1, d = ts * 0.12;
+    g.fillStyle = withAlpha(C.void, SHADE); g.beginPath(); g.ellipse(cx + 2, cy + 3, rx, ry, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = C.mapWallBase; g.beginPath(); g.ellipse(cx, cy + d / 2, rx, ry - d / 2, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = C.mapPropDark; g.beginPath(); g.ellipse(cx, cy - d / 2, rx, ry - d / 2, 0, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = C.mapGuide; g.lineWidth = 1.5; g.stroke();
+    g.strokeStyle = C.mapInk; g.lineWidth = 1.5; g.beginPath(); g.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); g.stroke();
+    return;
+  }
   box3(g, p.x * ts + 1, p.y * ts + 1, p.w * ts - 2, p.h * ts - 2, ts * 0.14, C.mapPropDark, C.mapWallBase, C, C.mapGuide);
 }
 

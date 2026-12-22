@@ -3,6 +3,7 @@
 // 대각선·곡선 벽(shared/shapes.js)은 바닥 칸 안의 볼록 다각형으로 따로 막는다.
 import { WORLD, TILE_CODE } from './constants.js';
 import { mapShapes } from './shapes.js';
+import { propPoly } from './propShapes.js';
 
 /**
  * 타일 데이터 → 충돌/시야용 그리드
@@ -28,7 +29,23 @@ export function makeGrid(map) {
     shape[i] = 1;
     cuts.set(i, { poly: c.poly.map(([x, y]) => [x * ts, y * ts]), nx: c.n[0], ny: c.n[1], d: c.d * ts, x0: c.x * ts, y0: c.y * ts, x1: (c.x + 1) * ts, y1: (c.y + 1) * ts, area: c.area });
   }
-  return { width: map.width, height: map.height, ts, solid, opaque, shape, cuts, shapes };
+  // 둥근·얇은 소품(shared/propShapes.js): 칸 전체 대신 발자국 안 다각형만 막는다. propSoft[i] = 1이면 그런 소품 칸
+  const propSoft = new Uint8Array(n);
+  const propCols = new Map(); // 칸 → [{poly(px), cx, cy}]
+  for (const p of map.props ?? []) {
+    const poly = propPoly(p);
+    if (!poly) continue;
+    const col = { poly: poly.map(([x, y]) => [x * ts, y * ts]), cx: (p.x + p.w / 2) * ts, cy: (p.y + p.h / 2) * ts };
+    for (let y = p.y; y < p.y + p.h; y++) {
+      for (let x = p.x; x < p.x + p.w; x++) {
+        const i = y * map.width + x;
+        if (code(i) !== TILE_CODE.PROP) continue;
+        solid[i] = 0; propSoft[i] = 1;
+        (propCols.get(i) ?? propCols.set(i, []).get(i)).push(col);
+      }
+    }
+  }
+  return { width: map.width, height: map.height, ts, solid, opaque, shape, cuts, shapes, propSoft, propCols };
 }
 
 /** 원(p, r)을 볼록 다각형(반쯤 막힌 칸의 벽 쪽 = 칸 ∩ 현 너머)에서 밀어낸다 */
@@ -56,6 +73,30 @@ function pushOutPoly(p, r, c) {
   else { p.x -= c.nx * r; p.y -= c.ny * r; }
 }
 
+/** 원(p, r)을 볼록 다각형(둥근·얇은 소품)에서 밀어낸다 — 중심이 안이면 가장 얕은 변 쪽으로 */
+function pushOutConvex(p, r, col) {
+  const poly = col.poly;
+  let inside = true, bestIn = -Infinity, inNx = 0, inNy = 0;
+  let bx = 0, by = 0, best = Infinity;
+  for (let i = 0; i < poly.length; i++) {
+    const [ax, ay] = poly[i], [qx, qy] = poly[(i + 1) % poly.length];
+    const ex = qx - ax, ey = qy - ay, l = Math.hypot(ex, ey) || 1;
+    let nx = ey / l, ny = -ex / l; // 변의 바깥 법선(가운데에서 멀어지는 쪽)
+    if (nx * (ax - col.cx) + ny * (ay - col.cy) < 0) { nx = -nx; ny = -ny; }
+    const sd = nx * (p.x - ax) + ny * (p.y - ay);
+    if (sd > 0) inside = false;
+    if (sd > bestIn) { bestIn = sd; inNx = nx; inNy = ny; }
+    const t = Math.max(0, Math.min(1, ((p.x - ax) * ex + (p.y - ay) * ey) / (l * l)));
+    const cx = ax + ex * t, cy = ay + ey * t, d2 = (p.x - cx) ** 2 + (p.y - cy) ** 2;
+    if (d2 < best) { best = d2; bx = cx; by = cy; }
+  }
+  if (inside) { p.x += inNx * (r - bestIn); p.y += inNy * (r - bestIn); return true; }
+  if (best >= r * r) return false;
+  const d = Math.sqrt(best);
+  p.x += ((p.x - bx) / d) * (r - d); p.y += ((p.y - by) / d) * (r - d);
+  return true;
+}
+
 /** 원이 막힌 칸·반쯤 막힌 칸의 벽 쪽과 겹치지 않는가 (스폰 자리 찾기 등) */
 export function circleFree(grid, x, y, r) {
   const ts = grid.ts;
@@ -64,6 +105,7 @@ export function circleFree(grid, x, y, r) {
       if (tx < 0 || ty < 0 || tx >= grid.width || ty >= grid.height || grid.solid[ty * grid.width + tx]) return false;
       const c = grid.cuts?.get(ty * grid.width + tx);
       if (c) { const p = { x, y }; pushOutPoly(p, r, c); if (p.x !== x || p.y !== y) return false; }
+      for (const col of grid.propCols?.get(ty * grid.width + tx) ?? []) if (pushOutConvex({ x, y }, r, col)) return false;
     }
   }
   return true;
@@ -108,6 +150,8 @@ function resolveOnce(grid, p, r) {
       if (!isSolidTile(grid, tx, ty)) {
         const c = grid.cuts?.get(ty * grid.width + tx);
         if (c) { pushOutPoly(p, r, c); near = true; }
+        const cols = grid.propCols?.get(ty * grid.width + tx);
+        if (cols) { for (const col of cols) pushOutConvex(p, r, col); near = true; }
         continue;
       }
       const left = tx * ts, top = ty * ts;
