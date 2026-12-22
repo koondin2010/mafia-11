@@ -23,9 +23,10 @@ import bomber from './bomber.js';
 import sniper from './sniper.js';
 import detective from './detective.js';
 import stalker from './stalker.js';
+import psychosocio from './psychosocio.js';
 
 /** ▼ 등록된 직업 목록 — 새 직업은 여기에 추가 */
-const ROLE_DEFS = [mafia, gunner, plague, spy, disciplinarian, bomber, sniper, citizen, goose, mechanic, vigilante, undertaker, politician, medium, whistleblower, detective, stalker, psycho, aop];
+const ROLE_DEFS = [mafia, gunner, plague, spy, disciplinarian, bomber, sniper, citizen, goose, mechanic, vigilante, undertaker, politician, medium, whistleblower, detective, stalker, psychosocio, psycho, aop]; // 사이코소시오패스는 둘이 한 쌍이라 다른 중립보다 먼저(자리가 모자라 한 명만 들어가지 않게)
 
 /**
  * 훅 이름. 반환값은 onKillAttempt만 의미가 있다({ cancel: true, reason }이면 킬 취소). 나머지 훅의 반환값은 무시한다.
@@ -41,7 +42,7 @@ export const HOOK_NAMES = Object.freeze([
   'onAssigned', 'onKillAttempt', 'onDeath', 'onKill', 'onMeetingStart',
   'onVoteCast', 'onVoteResolved', 'onMissionComplete', 'onFakeMissionComplete', 'onRoundStart',
 ]);
-const TARGET_HINTS = ['any', 'notTeammates', 'uninfectedBody', 'unexaminedBody', 'unmarked'];
+const TARGET_HINTS = ['any', 'notTeammates', 'uninfectedBody', 'unexaminedBody', 'unmarked', 'pointed']; // pointed = 내 화살표가 가리키는 사람만(사이코소시오패스)
 const TARGET_TYPES = ['nearbyPlayer', 'nearbyBody', 'nearbyVent', 'player', 'anyAlivePlayer', 'self', 'none'];
 const ABILITY_FX = ['shot'];
 const ABILITY_FACES = ['kill', 'killIcon']; // HUD 능력 버튼 모양
@@ -80,7 +81,7 @@ export function validateRoleDef(def) {
   need(def.whistleToMarked === undefined || typeof def.whistleToMarked === 'boolean', 'whistleToMarked는 boolean(선택 — 누군가에게 죽으면 마지막으로 휘슬을 건 사람에게 범인을 알린다)');
   need(def.extraMissions === undefined || (Number.isInteger(def.extraMissions) && def.extraMissions >= 0 && def.extraMissions <= 10), 'extraMissions는 0~10 정수(선택 — 미션을 더 받는다)');
   need(def.iconId === undefined || typeof def.iconId === 'string', 'iconId는 문자열(선택, 클라 icons.js의 직업 아이콘)');
-  need(def.countSetting === undefined || (typeof def.countSetting === 'string' && SETTINGS_SCHEMA[def.countSetting]?.type === 'int'), 'countSetting은 int 설정 키(선택)');
+  need(def.countSetting === undefined || (typeof def.countSetting === 'string' && ['int', 'bool'].includes(SETTINGS_SCHEMA[def.countSetting]?.type)), 'countSetting은 int|bool 설정 키(선택)');
   need(Array.isArray(def.abilities), 'abilities(배열) 필요');
   for (const [i, a] of (def.abilities ?? []).entries()) {
     const at = `abilities[${i}]`;
@@ -106,6 +107,9 @@ export function validateRoleDef(def) {
     need(!a || a.teleport === undefined || typeof a.teleport === 'boolean', `${at}.teleport는 boolean(선택, 기본 KILL.TELEPORT)`);
     need(!a || a.fx === undefined || ABILITY_FX.includes(a.fx), `${at}.fx는 ${ABILITY_FX.join('|')}(선택)`);
     need(!a || a.locked === undefined || typeof a.locked === 'boolean', `${at}.locked는 boolean(선택 — 처음엔 못 쓰고 game.unlockAbility로 해금)`);
+    need(!a || a.showLocked === undefined || typeof a.showLocked === 'boolean', `${at}.showLocked는 boolean(선택 — 잠겨 있어도 버튼을 꺼진 채 보여 줌)`);
+    need(!a || a.lockedIcon === undefined || typeof a.lockedIcon === 'string', `${at}.lockedIcon은 문자열(선택 — 잠긴 동안 버튼 아이콘)`);
+    need(!a || a.lockedName === undefined || typeof a.lockedName === 'string', `${at}.lockedName은 문자열(선택 — 잠긴 동안 버튼 이름)`);
     need(!a || a.gold === undefined || typeof a.gold === 'boolean', `${at}.gold는 boolean(선택 — 황금 버튼 표시)`);
     need(!a || a.sound === undefined || (typeof a.sound === 'string' && /^[a-zA-Z]{1,24}$/.test(a.sound)), `${at}.sound는 효과음 이름(선택 — 쓸 때 본인에게만 들리는 소리, 클라 sound.js)`);
     need(!a || a.face === undefined || ABILITY_FACES.includes(a.face), `${at}.face는 ${ABILITY_FACES.join('|')}(선택 — 버튼 모양: kill = KILL 글자, killIcon = 아이콘 + 작은 KILL, 없으면 아이콘만)`);
@@ -197,6 +201,7 @@ export function serializeRole(role) {
       target: a.target, range: a.range ?? null, rangeBonus: a.rangeBonus ?? 0, cooldownScale: a.cooldownScale ?? 1,
       slot: a.slot ?? null, targetHint: a.targetHint ?? 'any',
       usableIn: a.usableIn, phases: a.phases, uses: a.uses ?? null, locked: !!a.locked, gold: !!a.gold, face: a.face ?? null, sound: a.sound ?? null, guessRoles: !!a.guessRoles,
+      showLocked: !!a.showLocked, lockedIcon: a.lockedIcon ?? null, lockedName: a.lockedName ?? null,
     })),
   };
 }
@@ -248,9 +253,10 @@ export function assignRoles(players, settings, opts = {}) {
 export function randomRoleCounts(settings, slots, rand) {
   const out = {};
   const used = {};
+  const off = replacedSettings(settings);
   for (const r of registry.values()) {
     if (!r.countSetting || r.team !== TEAM.NEUTRAL) continue;
-    const count = settings?.[r.countSetting] ?? 0;
+    const count = settingCount(r, settings, off);
     if (count > 0) { (out[r.countsAs] ??= []).push({ roleId: r.id, count }); used[r.countsAs] = (used[r.countsAs] ?? 0) + count; }
   }
   // 팀 자리는 그 팀 특수 직업만(기본 무능력 직업은 안 나옴, 11.5): 아직 안 나온 직업부터 무작위, 다 나오면 다시 전부 후보
@@ -270,15 +276,29 @@ export function randomRoleCounts(settings, slots, rand) {
   return out;
 }
 
+/** 켜진 인원 설정이 대신하는 설정 키들(설정 스키마의 replaces — 사이코소시오패스를 켜면 사이코패스 설정은 무시) */
+function replacedSettings(settings) {
+  const off = new Set();
+  for (const [k, def] of Object.entries(SETTINGS_SCHEMA)) if (def.replaces && Number(settings?.[k] ?? 0) > 0) off.add(def.replaces);
+  return off;
+}
+
+/** 직업 인원 = 설정 값(int, bool은 0|1) × 설정 스키마의 seats(기본 1 — 사이코소시오패스 2) */
+function settingCount(r, settings, off) {
+  if (off.has(r.countSetting)) return 0;
+  return Number(settings?.[r.countSetting] ?? 0) * (SETTINGS_SCHEMA[r.countSetting]?.seats ?? 1);
+}
+
 /**
  * 방 설정의 직업별 인원(직업 정의의 countSetting) → { camp(countsAs): [{ roleId, count }] }.
  * 직업 ID로 분기하지 않는다: countSetting 속성이 있는 직업만 본다(등록 순서 = 우선순위).
  */
 export function roleCountsFromSettings(settings) {
   const out = {};
+  const off = replacedSettings(settings);
   for (const r of registry.values()) {
     if (!r.countSetting) continue;
-    const count = settings?.[r.countSetting] ?? 0;
+    const count = settingCount(r, settings, off);
     if (count > 0) (out[r.countsAs] ??= []).push({ roleId: r.id, count }); // 자리는 승패 집계 진영(countsAs)에서 — 중립 사이코패스는 시민팀 자리
   }
   return out;

@@ -93,7 +93,7 @@ mafia-11/
 │  ├─ roles/
 │  │  ├─ index.js       레지스트리, 스키마 검증, assignRoles, getVisibleRoleInfo, serializeRole, callRoleHook
 │  │  ├─ distribution.js 직업 구성표(데이터)
-│  │  ├─ mafia.js / gunner.js(총잡이) / plague.js(역병의사) / spy.js(스파이) / disciplinarian.js(군기반장) / bomber.js(폭탄마) / citizen.js / goose.js(캐나다 거위) / mechanic.js(기계공) / vigilante.js(보안관) / sniper.js(저격수) / detective.js(탐정) / stalker.js(스토커) / undertaker.js(장의사) / politician.js(정치인) / medium.js(영매사) / whistleblower.js(휘슬블로어) / psycho.js(사이코패스, 중립) / aop.js(아옵, 중립)
+│  │  ├─ mafia.js / gunner.js(총잡이) / plague.js(역병의사) / spy.js(스파이) / disciplinarian.js(군기반장) / bomber.js(폭탄마) / citizen.js / goose.js(캐나다 거위) / mechanic.js(기계공) / vigilante.js(보안관) / sniper.js(저격수) / detective.js(탐정) / stalker.js(스토커) / undertaker.js(장의사) / politician.js(정치인) / medium.js(영매사) / whistleblower.js(휘슬블로어) / psycho.js(사이코패스, 중립) / psychosocio.js(사이코소시오패스, 중립 둘) / aop.js(아옵, 중립)
 │  │  └─ _example_police.js  등록 안 된 샘플 직업 (회의 중 1회 조사 · phases·uses·voteWeight 예시)
 │  └─ systems/
 │     ├─ winCheck.js    진영 카운트 + 미션 진행도만 보는 승패 판정 순수 함수
@@ -359,7 +359,7 @@ PLAYING ──report / emergency──▶ MEETING_DISCUSS ──discussTime(0이
 - **긴급 버튼 잠금**: 위기(정전·산소)가 진행 중이면 긴급 버튼 불가(`crisisBlocksEmergency` = 위기 있음, 문 닫기는 해당 없음, 시체 신고는 가능). 클라는 HUD 칩 "긴급 회의 잠김"(`.is-locked`, `--alarm`) — "가능"을 띄우지 않음, 버튼 앞 안내 "긴급 회의 · 사보타주 중", 버튼 위에 유리 상자(`sabotageUi.drawEmergencyGlass`, 매 프레임, 3/4 시점 윗면·정면·뒷모서리·반사광).
 - **산소 경보음**: 제한 시간 위기 중 2초마다 `crisisSiren`("빰 빰" — 220Hz 톱니 + 110Hz 사각·사인, 0.27초 두 번, 끝이 살짝 처짐). 첫 경보는 시작 알림 0.7초 뒤. `sabotageUi.updateCrisisHud`가 낸다.
 - **속도·시야**: `BASE_SPEED_TILES` 4.2 → 3.7. `visionCrew`/`visionMafia`는 `float`(0.5 단위) 5.5/6.5.
-- **패치 내역 창**: 새 소식은 열 때 설정 창 내용으로 높이를 재서 고정(`openSheet(..., {heightOf})`, `offsetHeight`라 강제 회전과 무관) → 안쪽 목록만 스크롤. 줄 높이 38px. 작은 패치는 묶어서 한 버전으로, **표시 버전은 빈 번호 없이 이어서** 붙인다(문서의 단계 번호와 다름). 11.1에서 패치 내역을 다시 묶어 줄였다(사용자 요청 — 크리스마스 관련은 한 줄): 10.1 = 로고·3/4 시점 · 10.2 = 문서 10.2~10.7 · 10.3 = 10.8~10.9 · 10.4 = 10.10~10.12 · 10.5 = 10.13~10.15 · 10.6 = 10.16~10.18 · 10.7 = 10.19~10.22(폭탄마·사원) · 10.8 = 10.22 손질~10.23 · 10.9 = 10.24~10.27 · 10.10 = 10.28~10.31(폭탄 15초 + 겨울 장식) · **11 = 10.32**(관전) · **11.1 = 10.33** · **11.2 = 10.34**(10.33 그림 되돌림) · **11.3 = 10.35**(맵 디테일) · **11.4 = 10.36**(대각선·곡선 벽) · **11.5 = 10.37**(소품 모양·직업 무작위). 문서 각 절 제목의 "(표시 x)"는 묶기 전 옛 번호다. 다음 배포는 표시 11.6부터.
+- **패치 내역 창**: 새 소식은 열 때 설정 창 내용으로 높이를 재서 고정(`openSheet(..., {heightOf})`, `offsetHeight`라 강제 회전과 무관) → 안쪽 목록만 스크롤. 줄 높이 38px. 작은 패치는 묶어서 한 버전으로, **표시 버전은 빈 번호 없이 이어서** 붙인다(문서의 단계 번호와 다름). 11.1에서 패치 내역을 다시 묶어 줄였다(사용자 요청 — 크리스마스 관련은 한 줄): 10.1 = 로고·3/4 시점 · 10.2 = 문서 10.2~10.7 · 10.3 = 10.8~10.9 · 10.4 = 10.10~10.12 · 10.5 = 10.13~10.15 · 10.6 = 10.16~10.18 · 10.7 = 10.19~10.22(폭탄마·사원) · 10.8 = 10.22 손질~10.23 · 10.9 = 10.24~10.27 · 10.10 = 10.28~10.31(폭탄 15초 + 겨울 장식) · **11 = 10.32**(관전) · **11.1 = 10.33** · **11.2 = 10.34**(10.33 그림 되돌림) · **11.3 = 10.35**(맵 디테일) · **11.4 = 10.36**(대각선·곡선 벽) · **11.5 = 10.37**(소품 모양·직업 무작위) · **11.6 = 10.38**(사이코소시오패스). 문서 각 절 제목의 "(표시 x)"는 묶기 전 옛 번호다. 다음 배포는 표시 11.7부터.
 
 ### 10.11 — 새 맵: 외계 온실 · 사막 기지 (표시 버전 10.8)
 - **맵 고르기**: 방 설정 `map`(enum `ship`|`greenhouse`|`desert`, 대기실 설정 "진행" 탭 첫 줄). 체험 모드는 첫 화면 "혼자 체험하기" 옆 맵 칩(`createPractice{map}`, localStorage `mafia11.practiceMap`). 맵마다 장소·미션·위기(사보타주)·`minOutdoor`가 `shared/theme*.js`·`SABOTAGE.CRISES[*].mapId`로 갈린다. 장소·미션 id는 맵 사이에서도 겹치지 않는다(`gh_`·`ds_`).
@@ -561,6 +561,13 @@ PLAYING ──report / emergency──▶ MEETING_DISCUSS ──discussTime(0이
 - **직업 무작위**(`randomRoleCounts`, 세부 설정 끔 = 기본): 마피아·시민 자리에 일반 마피아·시민(구성표 filler)은 안 나오고 그 팀 특수 직업만. 아직 안 나온 직업부터 뽑고(한 바퀴 돌기 전엔 중복 없음), 자리가 직업 수보다 많으면 다시 전부 후보로. 중립은 설정 수 그대로. 세부 설정을 켜면 예전처럼 직업별 인원 + 남는 자리 filler. 그 팀에 특수 직업이 하나도 없으면 filler.
 - 확인: 둥근 소품마다 16방향 걷기 600여 명 — 중심이 안에 들어감 0·갇힘 0·튐 0, 봇 7명 5맵 끝까지(일반 마피아·시민 0).
 
+### 10.38 — 사이코소시오패스 (표시 11.6)
+- 사용자 요청: 켜면 사이코패스가 둘 — 처음엔 무능력(추적 버튼은 꺼진 채, 투표로 추방되면 그냥 죽음), 가짜 미션을 다 하면 다른 한 명의 정체 + 화살표가 뜨고 버튼이 킬로 바뀜. 킬은 그 사람만, 죽이면 원작 사이코패스(추방되면 단독 승리). 둘의 능력은 같다.
+- **직업 `psychosocio`**(`server/roles/psychosocio.js`, 중립, `countsAs: citizen`, 가짜 미션, 아이콘 `rolePsycho`). 설정 `rolePsychoSocio`(bool, 직업 탭 중립 칸) — 설정 스키마의 새 필드 `seats: 2`(켜면 두 명)·`replaces: 'rolePsycho'`(켜면 사이코패스 설정은 무시). `randomRoleCounts`·`roleCountsFromSettings`·대기실 인원 안내(`room.js roleSummary`)가 이 두 필드만 본다. 직업 등록 순서를 사이코패스·아옵보다 앞에 둬서 자리가 모자라도 한 명만 들어가지 않게.
+- 능력 `kill`(Q, 킬 쿨타임·사거리, `face:'kill'`): `locked` + 새 속성 `showLocked`·`lockedIcon:'eyeTrack'`·`lockedName:'추적'` — 클라는 잠긴 동안 버튼을 숨기지 않고 추적 얼굴로 꺼진 채(`.is-spent`) 보여 준다. `onFakeMissionComplete{allDone}` → `unlockAbility(…, 3초)` + 상대에게 화살표(`pointers.rival`, 사람) + 본인에게 `abilityResult{ability:'rival', targetId, name, alive}` → 가운데 "OO님이 다른 사이코소시오패스예요". 새 `targetHint: 'pointed'` = 내 화살표가 가리키는 사람만 대상 링(스냅샷 `self.pointers[].id` — 사람 화살표에만, 본인이 이미 아는 대상). 서버 `canTarget`도 그 사람만.
+- 상대를 죽이면 훅 `onKill` → `afterAction`에서 새 `game.changeRole(player, 'psycho')`(직업 상태·해금·화살표·쿨타임 새로, 미션·통계·생사 그대로, `onAssigned`) → 이벤트 `roleChanged` → lobby가 본인에게만 `roleReveal{replay:'role'}`(게임 위 직업 카드 다시) + roomState. 상대가 다른 이유로 죽으면 계속 무능력.
+- 확인: `test/roles6.test.js`(배정 둘·사이코패스 대신·잠김·공개·화살표·다른 사람 킬 불가·킬 → 사이코패스), 체험 화면(임시 패치로 상대 지정) 잠긴 눈 버튼 → 공개 알림·화살표·대상 링·KILL → 사이코패스 카드, 봇 `--random-roles` 3판 끝까지.
+
 ### 10.17 — 맵 이름 로고 바로잡기 (표시 10.15)
 - 사용자 의도: "알가모토"는 온실(TIMES 자리), 사막은 MINDS 그대로. `mapTitles.js TEXT` = 온실 `ALGAMOTO` · 사막 `MINDS`(한국어 맵 이름 외계 온실·사막 기지는 그대로).
 - **ALGAMOTO(온실)**: 슬래브 세리프 글자를 **온실 유리**로 — 초록 철 틀(옆면 두께, 유리 면 바로 뒤엔 칠하지 않아 배경이 비침) + 반투명 유리 면(`--ttl-alg-glass*`) + 창살(가로 2줄·세로) + 반사 줄 · O 두 개 속 수정(`gem`) · 왼쪽 흙에서 솟은 수정 기둥 · 오른쪽 선인장(꽃) · A·M·O를 타고 오르는 덩굴 잎 · 흙 화단(이끼 윗줄)과 풀 · 유리 이슬 · 떠도는 포자. 흙에서 솟아오르며 유리가 차오르고(115ms 간격), 다 서면 덩굴·선인장이 자라고 5초마다 유리에 빛이 지나감. 시작 소리 글자마다 유리 '팅'.
@@ -623,7 +630,7 @@ PLAYING ──report / emergency──▶ MEETING_DISCUSS ──discussTime(0이
 4. 능력 로직은 직업 파일의 `abilities[].canTarget/canUse/use`에, 이벤트 반응은 `hooks`에 쓴다. 공통 검증(페이즈·생존·쿨타임·사거리·벽)은 시스템이 하므로 직업은 직업만의 조건만 쓴다.
 5. `npm test`를 돌린다. 정의가 잘못되었으면 서버가 부팅 중에 에러를 낸다.
 6. 시야는 `visionSetting: 'visionCrew' | 'visionMafia'`(어느 방 설정 값을 쓸지)로 정한다. 시스템은 이 속성만 본다. (1단계의 `visionCitizen` 설정은 `visionCrew`로 이름이 바뀌었다.)
-7. **하지 말 것:** `game.js`, `lobby.js`, `winCheck.js`, `vision.js`, `meeting.js`, `vents.js`에 `if (roleId === '...')`를 추가하지 말 것. 시스템 코드는 직업의 속성(`team`, `countsAs`, `seesTeammates`, `hasMissions`, `canVent`, `voteWeight`, `countSetting`, `iconId`, `ejectImmune`, `revealNameOnEject`, `canSabotage`, `seesInfection`, `extraMissions`, `soloKiller`, `whistleToMarked`, 능력의 `rangeBonus`·`cooldownScale`·`teleport`·`fx`·`slot`·`locked`·`gold`·`face`·`sound`·`unlimitedWhenAlone`·`resetWithKill`·`guessRoles`)과 훅만 참조한다. 중립 승리처럼 판정을 바꿔야 하면 훅에서 `game.declareWin`을 부른다.
+7. **하지 말 것:** `game.js`, `lobby.js`, `winCheck.js`, `vision.js`, `meeting.js`, `vents.js`에 `if (roleId === '...')`를 추가하지 말 것. 시스템 코드는 직업의 속성(`team`, `countsAs`, `seesTeammates`, `hasMissions`, `canVent`, `voteWeight`, `countSetting`, `iconId`, `ejectImmune`, `revealNameOnEject`, `canSabotage`, `seesInfection`, `extraMissions`, `soloKiller`, `whistleToMarked`, 능력의 `rangeBonus`·`cooldownScale`·`teleport`·`fx`·`slot`·`locked`·`showLocked`·`gold`·`face`·`sound`·`unlimitedWhenAlone`·`resetWithKill`·`guessRoles`)과 훅만 참조한다. 중립 승리처럼 판정을 바꿔야 하면 훅에서 `game.declareWin`을 부른다.
 8. 방 설정으로 인원을 정하려면 `shared/constants.js`의 `SETTINGS_SCHEMA`에 int 키를 추가하고, `SETTINGS_GROUPS`의 `roles` 탭 시민팀/마피아팀 `sections`(세부 설정 섹션, `detail: true`)에 키를 넣은 뒤 직업 정의에 `countSetting: '<키>'`. 그러면 기본 모드(세부 끔)에서도 그 팀 무작위 후보에 자동으로 들어간다. 중립 직업은 `중립` 섹션(세부와 무관하게 늘 보임).
 
 **정의 형태**
@@ -742,6 +749,7 @@ citizen: { filler: 'citizen', special: [{ roleId: 'police', minPlayers: 6 }] },
 - [x] **10.35 — 맵 디테일**(표시 11.3): 바닥·바깥 모서리 둥글게(대각선), 바깥 얼룩·덤불 칸 잘림 수정, 복도 벽·바닥 꾸밈, 두꺼운 벽 위 지붕·선체 구조물
 - [x] **10.36 — 대각선·곡선 벽**(표시 11.4): 방 45° 모서리·둥근 방 벽을 판정까지 대각선·곡선으로(필요한 곳만, `shared/shapes.js`), 반 칸 깎기 삭제, 바깥 윤곽 = 선체 다각형·곧은 대각선, 안개도 같은 모양
 - [x] **10.37 — 소품 모양 판정·직업 무작위**(표시 11.5): 연못·탱크·기둥 등 둥근 소품은 타원으로, 갈대는 가늘게 막음(받침판도 타원), 기본 직업 설정에서 일반 마피아·시민 없이 특수 직업만(안 나온 직업 먼저)
+- [x] **10.38 — 사이코소시오패스**(표시 11.6): 켜면 중립 둘 — 가짜 미션을 다 하면 상대 공개·화살표·상대만 킬, 죽이면 사이코패스(그 전엔 무능력)
 - [x] **8.1 — 아옵 판정·능력 버튼**: 배 속 사람을 소화 전까지 산 사람으로 집계(마피아는 소화시키거나 아옵을 잡고 나온 사람까지), 능력 버튼 = KILL 글자 / 권총·금색 권총 + 작은 KILL / 아이콘, 횟수 xN, 스파이 킬 이름 골드건, 휘슬 화살 다시 그림·팝업 문구 줄임
 
 ### 문서

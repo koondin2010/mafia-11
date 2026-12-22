@@ -981,6 +981,13 @@ export class Lobby {
       // 유령에게만 갱신(직업 공개·생사). 살아있는 사람에게 보내면 "방금 누가 죽었다"는 타이밍이 새어 나간다
       this.sendRoomState(room, (p) => game.getPlayer(p.id)?.alive === false);
     });
+    game.on('roleChanged', ({ playerId }) => {
+      const gp = game.getPlayer(playerId);
+      const rp = room.players.get(playerId);
+      if (!gp || !rp) return;
+      rp.client.send({ ...this.roleRevealFor(game, gp), replay: 'role' }); // 게임 위에 새 직업 카드만 다시(체험 직업 바꾸기와 같은 연출)
+      this.sendRoomState(room, (p) => p.id === playerId);
+    });
     game.on('meetingStart', () => { room.meetingChat = []; this.sendMeetingStart(room, game); });
     game.on('fatal', () => this.closeRoom(room, 'error'));
     game.on('discussSkip', ({ ids, needed }) => this.broadcast(room, { t: S2C.DISCUSS_SKIP, ids, needed }));

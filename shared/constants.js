@@ -460,6 +460,7 @@ export const SETTINGS_SCHEMA = Object.freeze({
   roleSpy: { type: 'int', default: 0, min: 0, max: 3, step: 1, label: '스파이', unit: '명', hint: '가짜 미션을 다 하면 골드건' },
   roleDisciplinarian: { type: 'int', default: 0, min: 0, max: 3, step: 1, label: '군기반장', unit: '명', hint: '킬 + 회의 음소거' },
   rolePsycho: { type: 'int', default: 0, min: 0, max: 1, step: 1, label: '사이코패스', unit: '명', hint: '투표로 추방되면 단독 승리' },
+  rolePsychoSocio: { type: 'bool', default: false, seats: 2, replaces: 'rolePsycho', label: '사이코소시오패스', hint: '둘 중 상대를 먼저 죽인 쪽이 사이코패스 · 켜면 사이코패스 대신' },
   roleWhistle: { type: 'int', default: 0, min: 0, max: 2, step: 1, label: '휘슬블로어', unit: '명', hint: '휘슬 건 사람에게 내 범인 공개' },
   roleAop: { type: 'int', default: 0, min: 0, max: 1, step: 1, label: '아옵', unit: '명', hint: '사람을 통째로 삼킴 · 혼자 남으면 승리' },
   loversPairs: { type: 'int', default: 0, min: 0, max: 1, step: 1, label: '연인', unit: '쌍', hint: '함께 죽고, 둘 다 마지막 3명 안이면 연인 승리' },
@@ -482,12 +483,12 @@ export const SETTINGS_SCHEMA = Object.freeze({
 export const SETTINGS_GROUPS = Object.freeze([
   { id: 'flow', label: '진행', keys: ['map', 'maxPlayers', 'missionsPerPlayer', 'missionWinPercent', 'missionBarMode', 'ghostSeesRoles', 'allowSpectate'] },
   {
-    id: 'roles', label: '직업', keys: ['mafiaCount', 'rolePsycho', 'roleAop', 'loversPairs', 'roleDetail', 'roleGunner', 'rolePlague', 'roleSpy', 'roleDisciplinarian', 'roleBomber', 'roleSniper', 'roleGoose', 'roleMechanic', 'roleVigilante', 'roleUndertaker', 'rolePolitician', 'roleMedium', 'roleWhistle', 'roleDetective', 'roleStalker'],
+    id: 'roles', label: '직업', keys: ['mafiaCount', 'rolePsycho', 'rolePsychoSocio', 'roleAop', 'loversPairs', 'roleDetail', 'roleGunner', 'rolePlague', 'roleSpy', 'roleDisciplinarian', 'roleBomber', 'roleSniper', 'roleGoose', 'roleMechanic', 'roleVigilante', 'roleUndertaker', 'rolePolitician', 'roleMedium', 'roleWhistle', 'roleDetective', 'roleStalker'],
     // 탭 안 소제목. 기본 = 마피아 수·중립·연인만, 나머지 직업은 자리마다 같은 확률(randomRoleCounts).
     // detail: true인 칸은 '직업 세부 설정'(roleDetail)을 켰을 때만 보인다 — 팀 특수 직업을 채우고 남은 자리는 일반 마피아 / 일반 시민
     sections: [
       { label: '기본', team: 'mafia', keys: ['mafiaCount'], note: ' ' },
-      { label: '중립', team: 'neutral', keys: ['rolePsycho', 'roleAop'], note: '시민팀 자리에서 뽑아요' },
+      { label: '중립', team: 'neutral', keys: ['rolePsycho', 'rolePsychoSocio', 'roleAop'], note: '시민팀 자리에서 뽑아요' },
       { label: '특수', team: 'lovers', keys: ['loversPairs'], note: '직업과 따로 붙는 관계' },
       { label: '세부', team: 'detail', keys: ['roleDetail'] },
       { label: '마피아팀', team: 'mafia', detail: true, keys: ['roleGunner', 'rolePlague', 'roleSpy', 'roleDisciplinarian', 'roleBomber', 'roleSniper'], note: '나머지 자리는 일반 마피아' },

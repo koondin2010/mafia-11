@@ -63,7 +63,7 @@ export function pointersFor(game, viewer, now) {
     } else if (ptr.kind === 'player') {
       const t = game.getPlayer(ptr.playerId);
       if (!t) continue;
-      if (t.alive && !t.eatenBy) out.push({ k, kind: 'player', x: r(t.x), y: r(t.y) });
+      if (t.alive && !t.eatenBy) out.push({ k, kind: 'player', id: t.id, x: r(t.x), y: r(t.y) }); // id: 내가 찍은 사람(본인이 이미 앎) — 대상 표시 targetHint 'pointed'
       else if (!t.alive) {
         const b = game.bodies.find((x) => x.playerId === t.id);
         if (b) out.push({ k, kind: 'body', x: r(b.x), y: r(b.y) });

@@ -8,6 +8,7 @@
 //   'meetingStart'  { }                (회의 시작 → lobby가 수신자별 meetingStart 전송)
 //   'voteStatus'    { votedIds }       (누가 투표했는지만)
 //   'meetingResult' { result }         (집계·추방 결과 — 공개 규칙 적용 후)
+//   'roleChanged'   { playerId }       (게임 중 직업이 바뀜 → lobby가 본인에게만 roleReveal{replay:'role'})
 //   'fatal'         { error }          (이 방에서 복구할 수 없는 오류 → lobby가 방만 정리)
 import { randomInt } from 'node:crypto';
 import { EventEmitter } from 'node:events';
@@ -464,6 +465,25 @@ export class Game extends EventEmitter {
   /** 잠긴 능력 해금 (직업 훅에서) */
   unlockAbility(player, abilityId, readyInMs = 0) {
     unlockAbility(this, player, abilityId, readyInMs);
+  }
+
+  /**
+   * 게임 중 직업 바꾸기(직업 훅에서 — 사이코소시오패스가 상대를 죽이면 사이코패스).
+   * 직업 상태·해금·화살표·쿨타임은 새로, 미션·통계·생사는 그대로. 본인에게만 알린다(이벤트 roleChanged).
+   */
+  changeRole(player, roleId) {
+    getRole(roleId); // 없는 직업이면 에러
+    player.roleId = roleId;
+    player.state = {};
+    player.unlocked = undefined;
+    player.pointers = undefined;
+    player.waiting = undefined;
+    player.abilityUses = {};
+    const now = this.now();
+    player.cooldowns = {};
+    for (const a of getRole(roleId).abilities ?? []) player.cooldowns[a.id] = now;
+    callRoleHook(roleId, 'onAssigned', this.ctxFor(player));
+    this.emit('roleChanged', { playerId: player.id });
   }
 
   /** 사보타주 요청 (systems/sabotage.js) */

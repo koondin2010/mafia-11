@@ -572,7 +572,8 @@ function updateAbilities(now) {
   show($('ability-bar'), canAct());
   const others = [];
   for (const [id, e] of world.others) others.push({ id, x: e.x, y: e.y, ghost: e.ghost, mark: e.mark });
-  const opts = { grid: world.map.grid, settings: state.settings, isTeammate, examined };
+  const pointed = new Set((world.pointers ?? []).filter((q) => q.id).map((q) => q.id));
+  const opts = { grid: world.map.grid, settings: state.settings, isTeammate, examined, pointed };
   for (const g of abilityGroups(state.role)) {
     const b = abilityButtons.get(g.key);
     if (!b) continue;
@@ -591,18 +592,21 @@ function updateAbilities(now) {
     }
     shown ??= g.abilities.at(-1);
     // 잠긴 능력(해금 전)만 있는 버튼은 숨긴다 — 스파이: 가짜 미션을 다 끝내면 골드건이 나타난다
-    const hidden = g.abilities.every((a) => a.locked && !world.unlocked.has(a.id));
+    // showLocked면 숨기지 않고 잠긴 동안의 얼굴(lockedIcon·lockedName)로 꺼진 채 보인다(사이코소시오패스 추적 → 킬)
+    const isLocked = (a) => a.locked && !world.unlocked.has(a.id);
+    const hidden = g.abilities.every((a) => isLocked(a) && !a.showLocked);
+    const lockedShown = isLocked(shown) && shown.showLocked;
     if (b.hidden !== hidden) b.hidden = hidden;
     for (const a of g.abilities) if (a !== shown) abilityTargets.set(a.id, null); // 대상 링은 보이는 능력 것만
     if (activeAbility.get(g.key) !== shown && activeAbility.has(g.key) && shown.target === 'nearbyBody') sfx('prompt');
     activeAbility.set(g.key, shown);
-    setButtonAbility(b, shown);
+    setButtonAbility(b, lockedShown ? { ...shown, id: `${shown.id}:locked`, iconId: shown.lockedIcon ?? shown.iconId, face: null, label: shown.lockedName ?? shown.label } : shown);
     const uses = world.uses?.[shown.id];
     const left = uses === 0 ? 0 : cooldownLeft(world, shown.id, now); // 다 쓴 능력은 쿨타임 게이지 없이 꺼진 채로
     const waiting = !!world.waiting?.has(shown.id); // 장의사 추적: 가리킨 시체를 조사해야 다시 돈다
     paintAbilityButton(b, { leftMs: left, totalMs: cooldownTotals.get(shown.id) ?? 0, hasTarget: !!abilityTargets.get(shown.id) && uses !== 0 && !waiting });
-    b.disabled = !alive || uses === 0 || waiting;
-    b.classList.toggle('is-spent', uses === 0 || waiting);
+    b.disabled = !alive || uses === 0 || waiting || lockedShown;
+    b.classList.toggle('is-spent', uses === 0 || waiting || lockedShown);
     let u = b.querySelector('.uses');
     if (uses !== undefined) {
       if (!u) { u = el('span', { class: 'uses num' }); b.append(u); }
@@ -688,6 +692,12 @@ export function onAbilityResult(_c, msg) {
   if (msg.ability === 'inspect') {
     addAbilityFx('scan', 'fxInspect', { targetId: msg.targetId });
     showCenter(msg.name, msg.killed ? '이번 라운드에 사람을 죽였어요' : '이번 라운드엔 아무도 죽이지 않았어요', { ms: 4200 });
+    sfx('rolePop');
+    return true;
+  }
+  if (msg.ability === 'rival') { // 사이코소시오패스: 가짜 미션을 다 끝냄 → 다른 한 명 공개 + 화살표, 버튼이 킬로
+    if (msg.name) { addAbilityFx('lock', 'ptrStalk', { targetId: msg.targetId }); showCenter(`${msg.name}님이 다른 사이코소시오패스예요`, msg.alive ? '화살표를 따라가 죽이면 사이코패스가 돼요' : '이미 죽었어요', { gold: true }); }
+    else showCenter('다른 사이코소시오패스가 없어요', '', { gold: true });
     sfx('rolePop');
     return true;
   }

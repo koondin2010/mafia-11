@@ -69,13 +69,14 @@ export function buildAbilityButtons(bar, role, onPress) {
  * @param {{x,y,id,ghost}[]} others 화면에 있는 다른 플레이어(서버가 시야 안만 보낸 것)
  * @param {(id:string)=>boolean} isTeammate
  */
-export function pickTarget(ability, self, others, { grid, settings, isTeammate }) {
+export function pickTarget(ability, self, others, { grid, settings, isTeammate, pointed }) {
   const range = abilityRangeTiles(ability, settings) * grid.ts;
   let best = null, bestD = Infinity;
   for (const o of others) {
     if (o.ghost) continue;
     if ((ability.targetHint === 'notTeammates' || ability.targetHint === 'unmarked') && isTeammate(o.id)) continue;
     if (ability.targetHint === 'unmarked' && o.mark) continue; // 이미 표식이 있는 사람(군기)
+    if (ability.targetHint === 'pointed' && !pointed?.has(o.id)) continue; // 내 화살표가 가리키는 사람만(사이코소시오패스)
     const d = Math.hypot(o.x - self.x, o.y - self.y);
     if (d > range || d >= bestD) continue;
     if (!hasLineOfSight(grid, self.x, self.y, o.x, o.y)) continue;
