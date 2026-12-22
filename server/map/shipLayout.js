@@ -96,7 +96,7 @@ export default {
         { kind: 'console', x: 6, y: 1, w: 3, h: 1, solid: true },
         { kind: 'crate', x: 7, y: 7, w: 1, h: 1, solid: true, color: 'blue' },
       ],
-      stations: { 'antenna_align:0': [5, 5], 'route_update:1': [2, 0] },
+      stations: { 'antenna_align:0': [5, 5], 'route_update:1': [3, 0] },
     },
     {
       id: 'lounge', rect: { x: 72, y: 11, w: 13, h: 9 }, cut: 3, tint: '#6A7FD0',
@@ -158,7 +158,7 @@ export default {
         { kind: 'table', x: 7, y: 6, w: 2, h: 2, solid: true },
         { kind: 'plant', x: 12, y: 11, w: 1, h: 1, solid: true },
       ],
-      stations: { 'nav_upload:0': [10, 0], 'helm_wiring:0': [7, 0], 'route_update:0': [4, 10] },
+      stations: { 'nav_upload:0': [9, 0], 'helm_wiring:0': [6, 0], 'route_update:0': [4, 10] },
     },
 
     /* ── 아래 ── */

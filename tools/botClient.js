@@ -91,7 +91,7 @@ function findPath(map, fx, fy, tx, ty, ghost) {
       const nx = cx + dx, ny = cy + dy;
       if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
       const n = ny * W + nx;
-      if (prev[n] !== -1 || (!ghost && map.grid.solid[n] && n !== t)) continue;
+      if (prev[n] !== -1 || (!ghost && (map.grid.solid[n] || map.grid.shape?.[n]) && n !== t)) continue; // 대각선·곡선 벽 칸은 돌아간다
       prev[n] = c; q.push(n);
     }
   }

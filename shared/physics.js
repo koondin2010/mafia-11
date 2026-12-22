@@ -1,6 +1,8 @@
 // 이동·충돌 핵심 — 서버(movement.js)와 클라(예측)가 같은 함수를 써서 결과가 어긋나지 않게 한다.
 // 단위: px. 플레이어는 반지름 r의 원, 막힌 타일은 TILE×TILE 사각형(AABB).
+// 대각선·곡선 벽(shared/shapes.js)은 바닥 칸 안의 볼록 다각형으로 따로 막는다.
 import { WORLD, TILE_CODE } from './constants.js';
+import { mapShapes } from './shapes.js';
 
 /**
  * 타일 데이터 → 충돌/시야용 그리드
@@ -16,7 +18,55 @@ export function makeGrid(map) {
     solid[i] = c === TILE_CODE.ROOM || c === TILE_CODE.HALL ? 0 : 1;
     opaque[i] = c === TILE_CODE.VOID || c === TILE_CODE.WALL ? 1 : 0;
   }
-  return { width: map.width, height: map.height, ts: map.tileSize ?? WORLD.TILE, solid, opaque };
+  const ts = map.tileSize ?? WORLD.TILE;
+  // 반쯤 막힌 칸: 그리드상 바닥(시야·길찾기 그대로) + 벽 쪽 다각형. shape[i] = 1이면 그런 칸(바닥 칸만)
+  const shapes = map.tiles && map.roomGrid ? mapShapes(map) : { cuts: new Map(), roundK: new Map() };
+  const shape = new Uint8Array(n);
+  const cuts = new Map();
+  for (const [i, c] of shapes.cuts) {
+    if (solid[i]) continue; // 소품 칸 등은 원래 막힘 — 그림에만 쓴다
+    shape[i] = 1;
+    cuts.set(i, { poly: c.poly.map(([x, y]) => [x * ts, y * ts]), nx: c.n[0], ny: c.n[1], d: c.d * ts, x0: c.x * ts, y0: c.y * ts, x1: (c.x + 1) * ts, y1: (c.y + 1) * ts, area: c.area });
+  }
+  return { width: map.width, height: map.height, ts, solid, opaque, shape, cuts, shapes };
+}
+
+/** 원(p, r)을 볼록 다각형(반쯤 막힌 칸의 벽 쪽 = 칸 ∩ 현 너머)에서 밀어낸다 */
+function pushOutPoly(p, r, c) {
+  const depth = c.nx * p.x + c.ny * p.y - c.d; // > 0이면 현 너머(벽 쪽)
+  if (depth > 0 && p.x >= c.x0 && p.x <= c.x1 && p.y >= c.y0 && p.y <= c.y1) {
+    // 중심이 벽 쪽 안: 현을 넘어 바닥 쪽으로
+    p.x -= c.nx * (depth + r);
+    p.y -= c.ny * (depth + r);
+    return;
+  }
+  const poly = c.poly;
+  let bx = 0, by = 0, best = Infinity;
+  for (let i = 0; i < poly.length; i++) {
+    const [ax, ay] = poly[i], [qx, qy] = poly[(i + 1) % poly.length];
+    const ex = qx - ax, ey = qy - ay, l2 = ex * ex + ey * ey;
+    const t = l2 > 0 ? Math.max(0, Math.min(1, ((p.x - ax) * ex + (p.y - ay) * ey) / l2)) : 0;
+    const cx = ax + ex * t, cy = ay + ey * t;
+    const d2 = (p.x - cx) ** 2 + (p.y - cy) ** 2;
+    if (d2 < best) { best = d2; bx = cx; by = cy; }
+  }
+  if (best >= r * r) return;
+  const d = Math.sqrt(best);
+  if (d > 1e-9) { p.x += ((p.x - bx) / d) * (r - d); p.y += ((p.y - by) / d) * (r - d); }
+  else { p.x -= c.nx * r; p.y -= c.ny * r; }
+}
+
+/** 원이 막힌 칸·반쯤 막힌 칸의 벽 쪽과 겹치지 않는가 (스폰 자리 찾기 등) */
+export function circleFree(grid, x, y, r) {
+  const ts = grid.ts;
+  for (let ty = Math.floor((y - r) / ts); ty <= Math.floor((y + r) / ts); ty++) {
+    for (let tx = Math.floor((x - r) / ts); tx <= Math.floor((x + r) / ts); tx++) {
+      if (tx < 0 || ty < 0 || tx >= grid.width || ty >= grid.height || grid.solid[ty * grid.width + tx]) return false;
+      const c = grid.cuts?.get(ty * grid.width + tx);
+      if (c) { const p = { x, y }; pushOutPoly(p, r, c); if (p.x !== x || p.y !== y) return false; }
+    }
+  }
+  return true;
 }
 
 /**
@@ -48,13 +98,18 @@ export function isSolidTile(grid, tx, ty) {
 }
 
 /** 원(x,y,r)과 겹치는 막힌 타일에서 밀어낸다(법선 방향 → 벽 따라 미끄러짐). */
-function resolve(grid, p, r) {
+function resolveOnce(grid, p, r) {
+  let near = false;
   const ts = grid.ts;
   const x0 = Math.floor((p.x - r) / ts), x1 = Math.floor((p.x + r) / ts);
   const y0 = Math.floor((p.y - r) / ts), y1 = Math.floor((p.y + r) / ts);
   for (let ty = y0; ty <= y1; ty++) {
     for (let tx = x0; tx <= x1; tx++) {
-      if (!isSolidTile(grid, tx, ty)) continue;
+      if (!isSolidTile(grid, tx, ty)) {
+        const c = grid.cuts?.get(ty * grid.width + tx);
+        if (c) { pushOutPoly(p, r, c); near = true; }
+        continue;
+      }
       const left = tx * ts, top = ty * ts;
       const cx = Math.max(left, Math.min(p.x, left + ts));
       const cy = Math.max(top, Math.min(p.y, top + ts));
@@ -74,6 +129,16 @@ function resolve(grid, p, r) {
         else if (m === pt) p.y = top - r; else p.y = top + ts + r;
       }
     }
+  }
+  return near;
+}
+
+/** 막힌 칸 + 반쯤 막힌 칸. 대각선과 소품·벽이 만드는 좁은 쐐기에서는 한 번에 안 풀려서, 근처에 다각형이 있으면 최대 3번 */
+function resolve(grid, p, r) {
+  for (let pass = 0; pass < 3; pass++) {
+    const x = p.x, y = p.y;
+    if (!resolveOnce(grid, p, r)) return;
+    if (Math.abs(p.x - x) < 1e-6 && Math.abs(p.y - y) < 1e-6) return;
   }
 }
 

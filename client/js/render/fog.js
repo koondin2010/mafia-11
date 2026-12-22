@@ -3,6 +3,7 @@
 // ※ 연출일 뿐 보안은 서버 시야 필터가 담당한다(보이지 않는 플레이어는 애초에 오지 않는다).
 import { colors } from './palette.js';
 import { worldToScreen } from './camera.js';
+import { touchLen } from '/shared/shapes.js';
 
 const WALL_BLEED = 6; // 벽 면이 살짝 보이도록 레이 끝을 벽 안쪽으로
 const FACE_TALL = 1.45, FACE_SHORT = 0.72; // mapRender와 같은 벽 정면 높이(타일)
@@ -82,9 +83,25 @@ export function createFog() {
       const r = Math.ceil(radiusPx / ts) + 1;
       const cx0 = Math.max(0, Math.floor(px / ts) - r), cx1 = Math.min(W - 1, Math.floor(px / ts) + r);
       const cy0 = Math.max(1, Math.floor(py / ts) - r), cy1 = Math.min(grid.height - 2, Math.floor(py / ts) + r);
+      const cuts = grid.shapes?.cuts;
       for (let ty = cy0; ty <= cy1; ty++) {
         for (let tx = cx0; tx <= cx1; tx++) {
+          // 대각선·곡선 벽(shared/shapes.js): 현을 따라 기울인 벽면만큼 밝힌다(mapRender drawCuts와 같은 모양)
+          const cut = cuts?.get(ty * W + tx);
+          if (cut && cut.n[1] < -0.05 && cut.b[0] - cut.a[0] > 0.02) {
+            const mx = ((cut.a[0] + cut.b[0]) / 2) * ts, my = ((cut.a[1] + cut.b[1]) / 2 + 0.35) * ts;
+            if (inPoly(pts, rayCount, mx, my)) {
+              const thin = op[(ty - 1) * W + tx] && !op[(ty - 2) * W + tx] && !cuts.get((ty - 2) * W + tx); // 얇은 벽(위가 바닥)
+              const fh = (thin ? FACE_SHORT : FACE_TALL) * ts;
+              const q = [[cut.a[0] * ts, cut.a[1] * ts + 1], [cut.b[0] * ts, cut.b[1] * ts + 1], [cut.b[0] * ts, cut.b[1] * ts - fh], [cut.a[0] * ts, cut.a[1] * ts - fh]];
+              g.beginPath();
+              q.forEach(([wx, wy], i) => { const s2 = worldToScreen(cam, wx, wy); if (i) g.lineTo(s2.x * scale, s2.y * scale); else g.moveTo(s2.x * scale, s2.y * scale); });
+              g.closePath(); g.fill();
+            }
+          }
           if (!op[ty * W + tx] || op[(ty + 1) * W + tx]) continue;
+          const below = cuts?.get((ty + 1) * W + tx);
+          if (below && touchLen(below.poly, tx, ty + 1, 0) > 0.5) continue; // 곧은 벽면 대신 비스듬한 벽면(위)
           if (!inPoly(pts, rayCount, (tx + 0.5) * ts, (ty + 1.5) * ts)) continue;
           const fh = (op[(ty - 1) * W + tx] ? FACE_TALL : FACE_SHORT) * ts;
           const a = worldToScreen(cam, tx * ts, (ty + 1) * ts - fh), b = worldToScreen(cam, (tx + 1) * ts, (ty + 1) * ts);

@@ -4,7 +4,7 @@
 //    → 클라 예측과 서버 결과가 같은 입력·같은 dt로 계산되어 어긋나지 않는다(네트워크가 흔들려도 결과는 같음).
 //    → 예산이 실제 시간에 묶여 있으므로 입력을 많이 보내도 더 빨리 움직일 수 없다(MOVE_BUDGET_MAX 만큼만 몰아서 처리).
 import { WORLD } from '../../shared/constants.js';
-import { normalizeInput, stepPlayer } from '../../shared/physics.js';
+import { normalizeInput, stepPlayer, circleFree } from '../../shared/physics.js';
 import { roomIdAt } from '../map/buildMap.js';
 
 export const INPUT_STEP = 1 / WORLD.INPUT_HZ;
@@ -81,15 +81,7 @@ export function spawnPoints(map, grid, n) {
   return pts;
 }
 
-export function circleFree(grid, x, y, r) {
-  const ts = grid.ts;
-  for (let ty = Math.floor((y - r) / ts); ty <= Math.floor((y + r) / ts); ty++) {
-    for (let tx = Math.floor((x - r) / ts); tx <= Math.floor((x + r) / ts); tx++) {
-      if (tx < 0 || ty < 0 || tx >= grid.width || ty >= grid.height || grid.solid[ty * grid.width + tx]) return false;
-    }
-  }
-  return true;
-}
+export { circleFree };
 
 export function placeAtSpawns(game) {
   const list = [...game.players.values()];

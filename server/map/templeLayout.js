@@ -229,7 +229,7 @@ export default {
 
   vents: [
     // 서쪽 폐허: 무너진 땅굴
-    { id: 'tv_ruins', room: 'tp_ruins', at: [14, 10], links: ['tv_garden', 'tv_well'] },
+    { id: 'tv_ruins', room: 'tp_ruins', at: [13, 9], links: ['tv_garden', 'tv_well'] },
     { id: 'tv_garden', room: 'tp_garden', at: [3, 11], links: ['tv_ruins', 'tv_well'] },
     { id: 'tv_well', room: 'tp_well', at: [11, 9], links: ['tv_ruins', 'tv_garden'] },
     // 돌 신전: 비밀 통로

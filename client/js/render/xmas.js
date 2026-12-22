@@ -179,6 +179,7 @@ function layout(map) {
   for (const p of map.props ?? []) mark(p.x, p.y, p.w, p.h);
   for (const it of placeFloorItems(map)) if (!it.flat) mark(it.x, it.y, it.w, it.h);
   for (const d of map.doors ?? []) for (const [x, y] of d.tiles) mark(x - 1, y - 1, 3, 3);
+  for (const i of map.grid?.shapes?.cuts.keys() ?? []) mark(i % W, Math.floor(i / W)); // 대각선·곡선 벽 칸
   const free = (x, y) => code(x, y) === TILE_CODE.ROOM && !busy.has(`${x},${y}`);
   const wallAbove = (x, y) => !FLOOR.has(code(x, y - 1)) && code(x, y - 1) !== TILE_CODE.PROP;
   const roomOf = (x, y) => map.roomGrid[y * W + x];
@@ -233,7 +234,7 @@ function layout(map) {
   // 바닥 눈: 칸마다 결정적으로 드문드문, 벽 밑에는 조금 더(쌓인 듯)
   const snow = [];
   for (let y = 0; y < Hh; y++) for (let x = 0; x < W; x++) {
-    if (!FLOOR.has(code(x, y))) continue;
+    if (!FLOOR.has(code(x, y)) || map.grid?.shapes?.cuts.has(y * W + x)) continue;
     const p = wallAbove(x, y) ? 0.42 : 0.13;
     if (hash(x, y, 1) >= p) continue;
     const blobs = 3 + Math.floor(hash(x, y, 2) * 3);

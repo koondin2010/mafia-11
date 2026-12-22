@@ -176,6 +176,8 @@ export function placeFloorItems(map) {
   for (const v of map.vents ?? []) mark(Math.floor(v.x), Math.floor(v.y));
   for (const p of map.props ?? []) if (p.solid || p.kind === 'window' || p.kind === 'door') mark(p.x, p.y, p.w, p.h);
   const codeAt = (x, y) => (x >= 0 && y >= 0 && x < map.width && y < map.height ? map.tileCodes[y * map.width + x] : TILE_CODE.VOID);
+  const cuts = map.grid?.shapes?.cuts; // 대각선·곡선 벽 칸에는 바닥 소품을 놓지 않는다(벽에 반쯤 묻힘)
+  const cutAt = (x, y) => !!cuts?.has(y * map.width + x);
   for (const r of map.rooms) {
     for (const it of r.deco?.items ?? []) {
       const [kind, rx, ry, w0, h0] = it;
@@ -185,7 +187,7 @@ export function placeFloorItems(map) {
       let ok = true;
       for (let j = 0; j < h && ok; j++) for (let i = 0; i < w && ok; i++) {
         const c = codeAt(x + i, y + j);
-        if (flat ? (c !== TILE_CODE.ROOM && c !== TILE_CODE.PROP) : (c !== TILE_CODE.ROOM || busy.has(`${x + i},${y + j}`))) ok = false;
+        if (cutAt(x + i, y + j) || (flat ? (c !== TILE_CODE.ROOM && c !== TILE_CODE.PROP) : (c !== TILE_CODE.ROOM || busy.has(`${x + i},${y + j}`)))) ok = false;
       }
       if (!ok) continue;
       // 의자는 옆에 붙은 테이블·콘솔 반대쪽에 등받이
@@ -438,6 +440,7 @@ export function placeRoomLabels(map, widthTiles) {
   for (const o of map.objects ?? []) if (o.x != null) mark(Math.floor(o.x), Math.floor(o.y));
   for (const v of map.vents ?? []) mark(Math.floor(v.x), Math.floor(v.y));
   for (const it of map._floorItems ?? []) if (!it.flat) mark(it.x, it.y, it.w, it.h);
+  for (const i of map.grid?.shapes?.cuts.keys() ?? []) busy.add(`${i % map.width},${Math.floor(i / map.width)}`); // 대각선·곡선 벽 칸
   const codeAt = (x, y) => (x >= 0 && y >= 0 && x < map.width && y < map.height ? map.tileCodes[y * map.width + x] : TILE_CODE.VOID);
   const out = {};
   for (const r of map.rooms) {

@@ -1,7 +1,9 @@
 // 맵 검증 — 부팅 시 + `npm run validate-map`.
 // ① 허브에서 모든 방/미션 지점/스폰 도달 ② 스폰·오브젝트가 벽 위가 아님 ③ 허브 정중앙
-// ④ 통로 폭 최소 3타일(에어록 해치는 서로 이어진 것으로 본다) ⑤ 장소 15곳 전부 존재 ⑥ 미션 단계 지점(단계마다 1개·방 안·도달·방마다 1개 이상) ⑦ 벤트 연결(양방향)·위치 ⑧ 사보타주 수리 지점·문 (+ 이동 시간 통계)
+// ④ 통로 폭 최소 3타일(에어록 해치는 서로 이어진 것으로 본다) ⑤ 장소 15곳 전부 존재 ⑥ 미션 단계 지점(단계마다 1개·방 안·도달·방마다 1개 이상) ⑦ 벤트 연결(양방향)·위치 ⑧ 사보타주 수리 지점·문
+// ⑨ 대각선·곡선 벽(반쯤 막힌 칸) 위에 지점·스폰·문이 없음 (+ 이동 시간 통계)
 import { WORLD } from '../../shared/constants.js';
+import { makeGrid } from '../../shared/physics.js';
 import { locationsOf, allSteps } from '../../shared/theme.js';
 import { T } from './buildMap.js';
 
@@ -123,6 +125,17 @@ export function validateMap(map) {
     for (const o of [...st, ...vents, ...fixes, ...map.spawns]) if (cells.has(`${Math.floor(o.x)},${Math.floor(o.y)}`)) errors.push(`⑧ 문 ${d.id} 위에 ${o.stationId ?? o.id ?? '스폰'}`);
   }
 
+  // ⑨ 반쯤 막힌 칸(shared/shapes.js) 위에는 상호작용 지점·스폰·문을 두지 않는다 — 벽에 반쯤 묻혀 닿기 어렵다
+  const shapeGrid = makeGrid(map);
+  // 지점 중심이 그 칸의 대각선·곡선 벽에서 0.3칸(캐릭터 반지름) 안이면 실패 — 칸 위쪽 얇은 조각 정도는 괜찮다
+  const onShape = (x, y) => {
+    const c = shapeGrid.shapes.cuts.get(Math.floor(y) * W + Math.floor(x));
+    return !!c && c.d - (c.n[0] * x + c.n[1] * y) < 0.3;
+  };
+  for (const o of map.objects) if (o.type !== 'emergency' && onShape(o.x, o.y)) errors.push(`⑨ ${o.id}가 대각선·곡선 벽 칸 위 (${o.x},${o.y})`);
+  for (const s of map.spawns) if (onShape(s.x, s.y)) errors.push(`⑨ 스폰이 대각선·곡선 벽 칸 위 (${s.x},${s.y})`);
+  for (const d of map.doors ?? []) for (const [x, y] of d.tiles) if (onShape(x, y)) errors.push(`⑨ 문 ${d.id}가 대각선·곡선 벽 칸 위 (${x},${y})`);
+
   // ③ 허브 정중앙
   const hub = map.rooms.find((r) => r.id === map.hubRoomId);
   if (!hub) errors.push('③ 허브 없음');
@@ -163,7 +176,7 @@ export function validateMap(map) {
   const fat = (x, y) => {
     for (let oy = -half; oy <= half; oy++) for (let ox = -half; ox <= half; ox++) {
       const nx = x + ox, ny = y + oy;
-      if (nx < 0 || ny < 0 || nx >= W || ny >= H || !passable(tiles[nx + ny * W])) return false;
+      if (nx < 0 || ny < 0 || nx >= W || ny >= H || !passable(tiles[nx + ny * W]) || (shapeGrid.cuts.get(nx + ny * W)?.area ?? 0) > 0.5) return false; // 벽이 칸의 반 넘게 차지한 대각선·곡선 칸은 좁힌 것으로 본다
     }
     return true;
   };

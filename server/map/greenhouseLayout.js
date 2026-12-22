@@ -92,7 +92,7 @@ export default {
       deco: { floor: 'soil', wall: ['vine', 'shelf', 'lamp', 'shelf', 'board'], items: [['watercan', 11, 3], ['sack', 2, 12], ['leaves', 6, 6, 2, 2], ['bucket', 11, 12]] },
       props: [
         { kind: 'seedtray', x: 2, y: 2, w: 3, h: 2, solid: true },
-        { kind: 'seedtray', x: 7, y: 2, w: 3, h: 2, solid: true },
+        { kind: 'seedtray', x: 9, y: 2, w: 2, h: 2, solid: true }, // 입구(복도) 아래 3칸 길 — 곡선 벽 안쪽에 맞춤
         { kind: 'seedtray', x: 2, y: 8, w: 3, h: 2, solid: true },
         { kind: 'planter', x: 8, y: 9, w: 3, h: 2, solid: true },
       ],
