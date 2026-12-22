@@ -4,7 +4,7 @@ import { WORLD, TILE_CODE } from '/shared/constants.js';
 import { colors, withAlpha } from './palette.js';
 import { visibleWorldRect } from './camera.js';
 import { WALL_ITEMS, drawWallItem, placeFloorItems, drawFloorItem, drawTableClutter, placeRoomLabels } from './mapDecor.js';
-import { drawVoidTile, drawWallTopTile, drawLookFace, drawOutdoorFloor, NATURAL_FLOORS, drawCorridorLook, drawOutdoorRoomEdge, drawLookFloor, drawDarkRoomTile, drawLookWall, drawLookProp, drawLookStation, canyonChasm, canyonHub, templeHub, templeTracks } from './mapLooks.js';
+import { drawVoidTile, drawWallTopTile, drawWallTopDetail, drawLookFace, drawOutdoorFloor, NATURAL_FLOORS, drawCorridorLook, drawOutdoorRoomEdge, drawLookFloor, drawDarkRoomTile, drawLookWall, drawLookProp, drawLookStation, canyonChasm, canyonHub, templeHub, templeTracks } from './mapLooks.js';
 
 const CHUNK = WORLD.CHUNK;
 const MAX_CHUNKS = 16;
@@ -653,6 +653,73 @@ function drawWallDeco(g, kind, px, py, ts, tint, C, seed) {
 }
 
 /** 청크 안 방 꾸밈: 바닥 색조·재질·벽 쪽 테두리, 위쪽 벽면 장식 */
+const ell = (g, x, y, rx, ry, rot = 0) => { g.beginPath(); g.ellipse(x, y, rx, ry, rot, 0, Math.PI * 2); };
+
+// 복도 벽 장식 — 첫째가 6칸마다(조명·횃불), 나머지는 가끔
+const HALL_WALL = {
+  ship: ['lamp', 'pipe', 'vent', 'cable', 'pipe'],
+  desert: ['lamp', 'vent'],
+  canyon: ['lamp', 'cable', 'gauge'],
+  temple: ['torch'],
+  greenhouse: ['vine', 'vine'],
+};
+
+/** 복도 바닥 디테일(그림만): 우주선 점검 뚜껑·때, 사막 벽에 쌓인 모래, 협곡 수정 조각, 사원 이끼·금, 온실 풀 */
+function drawHallDressing(g, map, tx0, ty0, tx1, ty1, ts, code, C) {
+  const W = TILE_CODE.WALL;
+  for (let y = ty0; y < ty1; y++) {
+    for (let x = tx0; x < tx1; x++) {
+      if (code(x, y) !== TILE_CODE.HALL || map.roomGrid[y * map.width + x] >= 0 || map.outdoorArr?.[y * map.width + x]) continue;
+      const h = hash(x * 7 + 3, y * 11 + 5);
+      const px = x * ts, py = y * ts;
+      const wl = code(x - 1, y) === W, wr = code(x + 1, y) === W, wu = code(x, y - 1) === W, wd = code(x, y + 1) === W;
+      const byWall = wl || wr || wu || wd;
+      switch (map.look) {
+        case 'desert':
+          if (byWall && h % 3 === 0) { // 벽 밑에 쌓인 모래(벽 쪽으로 붙은 반달)
+            g.save(); g.beginPath(); g.rect(px, py, ts, ts); g.clip(); // 벽 위로 넘치지 않게
+            g.fillStyle = withAlpha(C.mapSandA, 0.28);
+            const ex = wl ? px : wr ? px + ts : px + ts * (0.3 + (h % 5) / 10), ey = wu ? py : wd ? py + ts : py + ts / 2;
+            ell(g, ex, ey, ts * (wl || wr ? 0.2 : 0.62), ts * (wl || wr ? 0.62 : 0.18)); g.fill();
+            g.restore();
+          } else if (h % 31 === 0) { g.fillStyle = withAlpha(C.mapRockFace, 0.7); ell(g, px + 10 + (h % 12), py + 12 + ((h >> 4) % 10), 3, 2); g.fill(); }
+          break;
+        case 'canyon':
+          if (h % 23 === 0) { // 수정 조각 세 개
+            for (let i = 0; i < 3; i++) {
+              const cx = px + 9 + i * 6 + (h >> (i + 2)) % 4, cy = py + ts * 0.7 - (i % 2) * 3, hh = 6 + (h >> (i * 2)) % 6;
+              g.fillStyle = i % 2 ? C.mapAlienPlant : C.mapAlienPlantDark;
+              g.beginPath(); g.moveTo(cx - 2.5, cy); g.lineTo(cx, cy - hh); g.lineTo(cx + 2.5, cy); g.closePath(); g.fill();
+            }
+          }
+          break;
+        case 'temple':
+          if (byWall && h % 3 === 0) { // 벽 밑 이끼
+            g.fillStyle = withAlpha(C.mapMoss, 0.6);
+            for (let i = 0; i < 3; i++) { const ex = px + 6 + ((h >> (i * 3)) % 20), ey = wu ? py + 4 + i * 2 : wd ? py + ts - 5 - i * 2 : py + 8 + i * 7; ell(g, wl ? px + 4 + i * 2 : wr ? px + ts - 5 - i * 2 : ex, ey, 4, 2.5); g.fill(); }
+          } else if (h % 13 === 0) { // 판석 금
+            g.strokeStyle = withAlpha(C.void, 0.28); g.lineWidth = 1.2;
+            g.beginPath(); g.moveTo(px + 4 + (h % 8), py + 5); g.lineTo(px + 14 + (h % 6), py + 15); g.lineTo(px + 10 + ((h >> 3) % 12), py + ts - 4); g.stroke();
+          }
+          break;
+        case 'greenhouse':
+          if (byWall && h % 4 === 0) { // 길가 풀 포기
+            g.strokeStyle = C.mapFoliage; g.lineWidth = 1.5;
+            const bx = px + 8 + (h % 16), by = wd ? py + ts - 2 : py + ts * 0.6;
+            g.beginPath(); for (let i = -2; i <= 2; i++) { g.moveTo(bx, by); g.lineTo(bx + i * 2.5, by - 6 - (i % 2 ? 0 : 3)); } g.stroke();
+          }
+          break;
+        default: // 우주선
+          if (h % 29 === 0 && !byWall) { // 점검 뚜껑: 볼트 네 개
+            g.fillStyle = withAlpha(C.mapPropDark, 0.55); g.fillRect(px + 6, py + 6, ts - 12, ts - 12);
+            g.strokeStyle = C.mapPropEdge; g.lineWidth = 1; g.strokeRect(px + 6.5, py + 6.5, ts - 13, ts - 13);
+            g.fillStyle = C.mapHullSeam; for (const [bx, by] of [[9, 9], [ts - 11, 9], [9, ts - 11], [ts - 11, ts - 11]]) g.fillRect(px + bx, py + by, 2, 2);
+          }
+      }
+    }
+  }
+}
+
 function drawRoomDecor(g, map, tx0, ty0, tx1, ty1, ts, code, C) {
   const roomAt = (x, y) => (x < 0 || y < 0 || x >= map.width || y >= map.height ? -1 : map.roomGrid[y * map.width + x]);
   const isWallish = (c) => c === TILE_CODE.WALL || c === TILE_CODE.VOID;
@@ -687,6 +754,13 @@ function drawRoomDecor(g, map, tx0, ty0, tx1, ty1, ts, code, C) {
       } else if (c === TILE_CODE.WALL) {
         // 바로 아래가 방 바닥인 벽 = 정면으로 보이는 벽면 → 장식 (해시로 고정)
         const below = roomAt(x, y + 1);
+        if (below < 0 && code(x, y + 1) === TILE_CODE.HALL && !map.outdoorArr?.[(y + 1) * map.width + x]) { // 복도 벽: 맵마다 드문드문 조명·배관
+          const list = HALL_WALL[map.look] ?? HALL_WALL.ship;
+          const h = hash(x * 17 + 5, y * 7 + 1);
+          if (x % 6 === 0) drawWallDeco(g, list[0], px, py, ts, C.mapGuide, C, h);
+          else if (h % 5 === 0 && list.length > 1) drawWallDeco(g, list[1 + (h >> 4) % (list.length - 1)], px, py, ts, C.mapGuide, C, h);
+          continue;
+        }
         if (below < 0 || code(x, y + 1) === TILE_CODE.WALL) continue;
         const r = map.rooms[below];
         if (!r.deco?.wall?.length) continue;
@@ -777,6 +851,90 @@ function drawWallShadows(g, tx0, ty0, tx1, ty1, ts, code, isFloor, C) {
   }
 }
 
+/* ───────── 모서리 다듬기 ───────── */
+const SMOOTH = 0.5; // 깎는 삼각형 다리 길이(타일)
+function smoothCorners(g, map, tx0, ty0, tx1, ty1, ts, code, drawTile, C) {
+  const W = TILE_CODE.WALL;
+  const open = (c) => c === TILE_CODE.ROOM || c === TILE_CODE.HALL; // 소품 칸은 소품이 덮으니 제외
+  const floorish = (c) => open(c) || c === TILE_CODE.PROP;
+  const L = SMOOTH * ts;
+  const tri = (ax, ay, bx, by, cx, cy) => { g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx, by); g.lineTo(cx, cy); g.closePath(); };
+  const edge = (ax, ay, bx, by) => {
+    g.strokeStyle = C.mapWallEdge; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx, by); g.stroke();
+  };
+  for (let y = ty0; y < ty1; y++) {
+    for (let x = tx0; x < tx1; x++) {
+      const c = code(x, y);
+      const px = x * ts, py = y * ts;
+      if (open(c) && code(x, y + 1) === W) {
+        // 바닥 칸의 아래 바깥 모서리 → 벽으로 깎기
+        for (const sx of [-1, 1]) {
+          if (code(x + sx, y) !== W || code(x + sx, y + 1) !== W) continue;
+          if (code(x - sx, y) === W) continue; // 한 칸짜리 막다른 칸은 그대로
+          const cx = sx < 0 ? px : px + ts, cy = py + ts;
+          const ax = cx, ay = cy - L, bx = cx - sx * L, by = cy;
+          g.save(); tri(cx, cy, ax, ay, bx, by); g.clip();
+          drawTile(x, y, W, x, y, true);
+          g.restore();
+          edge(ax, ay, bx, by);
+        }
+      } else if (c === W && open(code(x, y - 1)) && !floorish(code(x, y + 1))) {
+        // 벽 칸의 위 안쪽 모서리(위·옆이 바닥) → 바닥으로 메우기
+        for (const sx of [-1, 1]) {
+          if (!open(code(x + sx, y)) || !open(code(x + sx, y - 1))) continue;
+          if (code(x - sx, y) !== W) continue; // 양옆이 다 바닥인 한 칸 기둥은 그대로
+          const cx = sx < 0 ? px : px + ts, cy = py;
+          const ax = cx - sx * L, ay = cy, bx = cx, by = cy + L;
+          g.save(); tri(cx, cy, ax, ay, bx, by); g.clip();
+          drawTile(x, y, TILE_CODE.ROOM, x, y - 1);
+          floorDecorAt(g, map, x, y, x, y - 1, ts, C);
+          g.restore();
+          edge(ax, ay, bx, by);
+        }
+      }
+    }
+  }
+}
+/** 메운 모서리에 그 방 바닥 색조·재질을 이어 붙인다 (drawRoomDecor의 바닥 부분과 같은 식) */
+function floorDecorAt(g, map, x, y, sx, sy, ts, C) {
+  const ri = map.roomGrid[sy * map.width + sx];
+  if (ri < 0) return;
+  const r = map.rooms[ri];
+  if (!r?.deco) return;
+  const px = x * ts, py = y * ts;
+  g.fillStyle = withAlpha(r.tint, 0.07); g.fillRect(px, py, ts, ts);
+  if (!drawLookFloor(g, r.deco.floor, x, y, px, py, ts, r.tint, C)) drawFloorTile(g, r.deco.floor, x, y, px, py, ts, r.tint, C);
+  if (r.deco.dark) drawDarkRoomTile(g, x, y, px, py, ts, C);
+}
+
+/** 바깥 윤곽 계단 → 대각선. 벽의 바깥 모서리는 바깥으로 깎고, 바깥의 안쪽 모서리는 벽으로 메운다 */
+function smoothHull(g, tx0, ty0, tx1, ty1, ts, code, drawTile, C) {
+  const W = TILE_CODE.WALL, V = TILE_CODE.VOID;
+  const L = SMOOTH * ts;
+  for (let y = ty0; y < ty1; y++) {
+    for (let x = tx0; x < tx1; x++) {
+      const c = code(x, y);
+      if (c !== W && c !== V) continue;
+      const o = c === W ? V : W; // 이 칸 모서리를 무엇으로 바꿀지
+      for (const sy of [-1, 1]) {
+        for (const sx of [-1, 1]) {
+          if (code(x + sx, y) !== o || code(x, y + sy) !== o || code(x + sx, y + sy) !== o) continue;
+          if (code(x - sx, y) === o && code(x, y - sy) === o) continue; // 외톨이 한 칸은 그대로
+          const cx = x * ts + (sx > 0 ? ts : 0), cy = y * ts + (sy > 0 ? ts : 0);
+          const ax = cx - sx * L, ay = cy, bx = cx, by = cy - sy * L;
+          g.save();
+          g.beginPath(); g.moveTo(cx, cy); g.lineTo(ax, ay); g.lineTo(bx, by); g.closePath(); g.clip();
+          drawTile(x, y, o, x, y, true);
+          g.restore();
+          g.strokeStyle = C.mapHullEdge; g.lineWidth = 3;
+          g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx, by); g.stroke();
+        }
+      }
+    }
+  }
+}
+
 /* ───────── 청크 ───────── */
 
 function renderChunk(map, cx, cy, res) {
@@ -799,44 +957,64 @@ function renderChunk(map, cx, cy, res) {
   };
 
   // 1) 타일
-  for (let y = ty0; y < ty1; y++) {
-    for (let x = tx0; x < tx1; x++) {
-      const c = code(x, y);
-      const px = x * ts, py = y * ts;
-      if (c === TILE_CODE.VOID) {
-        drawVoidTile(g, map, x, y, px, py, ts, C);
-      } else if (c === TILE_CODE.CHASM) { // 협곡 낭떠러지(지나갈 수 없고 시야는 열림)
-        canyonChasm(g, map, x, y, px, py, ts, C);
-      } else if (c === TILE_CODE.WALL) {
-        // 바닥과 맞닿은 벽 = 벽 윗면(3/4 시점에서 위에서 보이는 두께), 그 외 = 선체 철판(패널 이음새)
-        let nearFloor = false;
-        for (let oy = -1; oy <= 2 && !nearFloor; oy++) for (let ox = -1; ox <= 1; ox++) if (isFloor(code(x + ox, y + oy))) { nearFloor = true; break; }
-        if (drawWallTopTile(g, map, x, y, px, py, ts, nearFloor, C)) { /* 맵 고유 벽 윗면 */ } else if (nearFloor) {
-          g.fillStyle = C.mapWallTop; g.fillRect(px, py, ts, ts);
-          g.fillStyle = C.mapHullSeam; if (hash(x, y) % 5 === 0) g.fillRect(px + 4, py + ts / 2, ts - 8, 1.5);
-        } else {
-          g.fillStyle = C.mapHull; g.fillRect(px, py, ts, ts);
-          g.fillStyle = C.mapHullSeam;
-          if (x % 4 === 0) g.fillRect(px, py, 1.5, ts);
-          if (y % 3 === 0) g.fillRect(px, py, ts, 1.5);
-          if (hash(x, y) % 37 === 0) { g.fillRect(px + ts / 2 - 2, py + ts / 2 - 2, 4, 4); } // 리벳
-        }
-      } else if (map.outdoorArr?.[y * map.width + x]) { // 사막 바깥 = 모래밭
-        drawOutdoorFloor(g, map, x, y, px, py, ts, map.roomGrid[y * map.width + x] >= 0, C);
-      } else if (naturalAt(x, y)) { // 흙·이끼·판석·데크 방, 온실 흙길: 체커·베벨 없이 한 톤
-        const inRoom = map.roomGrid[y * map.width + x] >= 0;
-        g.fillStyle = inRoom ? C.mapFloorA : C.mapHallA; g.fillRect(px, py, ts + 1, ts + 1);
-        if (!inRoom) { const hh = hash(x, y); g.fillStyle = withAlpha(C.mapPathStone, 0.18); if (hh % 4 === 0) { g.beginPath(); g.arc(px + (hh % 26) + 3, py + ((hh >> 5) % 26) + 3, 1.6, 0, Math.PI * 2); g.fill(); } }
+  const nearFloorAt = (x, y) => {
+    for (let oy = -1; oy <= 2; oy++) for (let ox = -1; ox <= 1; ox++) if (isFloor(code(x + ox, y + oy))) return true;
+    return false;
+  };
+  const drawTile = (x, y, c, sx = x, sy = y, detail = false) => { // (sx, sy) = 방·바깥 판단에 쓸 칸(모서리 메우기용) · detail = 넘치는 꾸밈까지
+    const px = x * ts, py = y * ts;
+    if (c === TILE_CODE.VOID) {
+      drawVoidTile(g, map, x, y, px, py, ts, C);
+      if (detail) drawVoidTile(g, map, x, y, px, py, ts, C, true);
+    } else if (c === TILE_CODE.CHASM) { // 협곡 낭떠러지(지나갈 수 없고 시야는 열림)
+      canyonChasm(g, map, x, y, px, py, ts, C);
+    } else if (c === TILE_CODE.WALL) {
+      // 바닥과 맞닿은 벽 = 벽 윗면(3/4 시점에서 위에서 보이는 두께), 그 외 = 선체 철판(패널 이음새)
+      const nearFloor = nearFloorAt(x, y);
+      if (drawWallTopTile(g, map, x, y, px, py, ts, nearFloor, C)) { if (detail) drawWallTopDetail(g, map, x, y, px, py, ts, nearFloor, C); } else if (nearFloor) {
+        g.fillStyle = C.mapWallTop; g.fillRect(px, py, ts, ts);
+        g.fillStyle = C.mapHullSeam; if (hash(x, y) % 5 === 0) g.fillRect(px + 4, py + ts / 2, ts - 8, 1.5);
       } else {
-        const inRoom = map.roomGrid[y * map.width + x] >= 0;
-        const alt = (x + y) % 2 === 0;
-        g.fillStyle = inRoom ? (alt ? C.mapFloorA : C.mapFloorB) : (alt ? C.mapHallA : C.mapHallB);
-        g.fillRect(px, py, ts, ts);
-        // 바닥 판 베벨: 위·왼쪽 밝게, 아래·오른쪽 어둡게 → 판이 한 장씩 깔린 느낌
-        g.fillStyle = C.mapDecoLight; g.fillRect(px, py, ts, 1.5); g.fillRect(px, py, 1.5, ts);
-        g.fillStyle = C.mapDecoDark; g.fillRect(px, py + ts - 1.5, ts, 1.5); g.fillRect(px + ts - 1.5, py, 1.5, ts);
+        g.fillStyle = C.mapHull; g.fillRect(px, py, ts, ts);
+        g.fillStyle = C.mapHullSeam;
+        if (x % 4 === 0) g.fillRect(px, py, 1.5, ts);
+        if (y % 3 === 0) g.fillRect(px, py, ts, 1.5);
+        if (hash(x, y) % 37 === 0) { g.fillRect(px + ts / 2 - 2, py + ts / 2 - 2, 4, 4); } // 리벳
       }
+    } else if (map.outdoorArr?.[sy * map.width + sx]) { // 사막 바깥 = 모래밭
+      drawOutdoorFloor(g, map, x, y, px, py, ts, map.roomGrid[sy * map.width + sx] >= 0, C);
+    } else if (naturalAt(sx, sy)) { // 흙·이끼·판석·데크 방, 온실 흙길: 체커·베벨 없이 한 톤
+      const inRoom = map.roomGrid[sy * map.width + sx] >= 0;
+      g.fillStyle = inRoom ? C.mapFloorA : C.mapHallA; g.fillRect(px, py, ts + 1, ts + 1);
+      if (!inRoom) { const hh = hash(x, y); g.fillStyle = withAlpha(C.mapPathStone, 0.18); if (hh % 4 === 0) { g.beginPath(); g.arc(px + (hh % 26) + 3, py + ((hh >> 5) % 26) + 3, 1.6, 0, Math.PI * 2); g.fill(); } }
+    } else {
+      const inRoom = map.roomGrid[sy * map.width + sx] >= 0;
+      const alt = (x + y) % 2 === 0;
+      g.fillStyle = inRoom ? (alt ? C.mapFloorA : C.mapFloorB) : (alt ? C.mapHallA : C.mapHallB);
+      g.fillRect(px, py, ts, ts);
+      // 바닥 판 베벨: 위·왼쪽 밝게, 아래·오른쪽 어둡게 → 판이 한 장씩 깔린 느낌
+      g.fillStyle = C.mapDecoLight; g.fillRect(px, py, ts, 1.5); g.fillRect(px, py, 1.5, ts);
+      g.fillStyle = C.mapDecoDark; g.fillRect(px, py + ts - 1.5, ts, 1.5); g.fillRect(px + ts - 1.5, py, 1.5, ts);
     }
+  };
+  for (let y = ty0; y < ty1; y++) for (let x = tx0; x < tx1; x++) drawTile(x, y, code(x, y));
+  // 1-0) 바깥 땅 얼룩(온실·사막)은 바탕을 다 깐 뒤에 — 바깥 칸 안으로만 잘라 칸 경계에서 네모나게 끊기지 않게
+  if (map.look === 'greenhouse' || map.look === 'desert') {
+    g.save(); g.beginPath();
+    let any = false;
+    for (let y = ty0; y < ty1; y++) for (let x = tx0; x < tx1; x++) if (code(x, y) === TILE_CODE.VOID) { g.rect(x * ts, y * ts, ts, ts); any = true; }
+    if (any) {
+      g.clip();
+      for (let y = ty0 - 1; y <= ty1; y++) for (let x = tx0 - 1; x <= tx1; x++) if (code(x, y) === TILE_CODE.VOID) drawVoidTile(g, map, x, y, x * ts, y * ts, ts, C, true);
+    }
+    g.restore();
+  }
+  if (map.look === 'greenhouse') { // 덤불 잎 덩이도 같은 방식(벽 칸 안으로만)
+    g.save(); g.beginPath();
+    for (let y = ty0; y < ty1; y++) for (let x = tx0; x < tx1; x++) if (code(x, y) === TILE_CODE.WALL) g.rect(x * ts, y * ts, ts, ts);
+    g.clip();
+    for (let y = ty0 - 1; y <= ty1; y++) for (let x = tx0 - 1; x <= tx1; x++) if (code(x, y) === TILE_CODE.WALL) drawWallTopDetail(g, map, x, y, x * ts, y * ts, ts, nearFloorAt(x, y), C);
+    g.restore();
   }
   // 1-1) 벽 정면(3/4 시점): 바닥 바로 위 벽 타일 = 남쪽을 보는 벽면. 위 타일도 벽이면 그 타일 아래쪽까지 올라가 키가 크다
   drawWallFaces(g, map, tx0, ty0, tx1, ty1, ts, code, C);
@@ -870,6 +1048,13 @@ function renderChunk(map, cx, cy, res) {
     }
   }
 
+  // 1-4) 모서리 다듬기(그림만 — 충돌·시야는 타일 그대로): 아래·옆 계단 모서리를 반 칸 대각선으로.
+  //  바닥의 바깥 모서리(아래·옆이 벽)는 벽으로 깎고, 벽의 안쪽 모서리(위·옆이 바닥)는 바닥으로 메운다 → 계단이 비스듬한 선이 된다.
+  //  위쪽(벽 정면이 있는 쪽)은 3/4 벽면이 계단처럼 서 있어야 자연스러워 건드리지 않는다. 반 칸이라 보이는 것과 막히는 것의 차이는 몇 px.
+  smoothCorners(g, map, tx0, ty0, tx1, ty1, ts, code, drawTile, C);
+  // 1-5) 바깥 윤곽(벽 ↔ 우주·바깥 땅)도 네 방향 모두 반 칸 대각선으로 — 아무도 못 가는 곳이라 판정과 무관
+  smoothHull(g, tx0, ty0, tx1, ty1, ts, code, drawTile, C);
+
   const x0 = tx0 * ts - ts * 2, y0 = ty0 * ts - ts * 2, x1 = tx1 * ts + ts * 2, y1 = ty1 * ts + ts * 2;
   const hits = (rx, ry, rw, rh) => rx * ts < x1 && (rx + rw) * ts > x0 && ry * ts < y1 && (ry + rh) * ts > y0;
 
@@ -886,6 +1071,9 @@ function renderChunk(map, cx, cy, res) {
     g.stroke();
   }
   g.setLineDash([]);
+
+  // 2-0) 복도 바닥 디테일
+  drawHallDressing(g, map, tx0, ty0, tx1, ty1, ts, code, C);
 
   // 2-1) 사원: 굴러오는 돌이 지나는 닳은 홈 · 돌문 · 끝 돌무더기
   if (map.look === 'temple') templeTracks(g, map, ts, C, hits);

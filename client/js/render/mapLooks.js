@@ -25,11 +25,12 @@ const petal = (C, name) => ({ violet: C.mgPetal2, pink: C.mgPetal1, gold: C.mgPe
 
 /* ───────── 바깥(VOID) ───────── */
 
-export function drawVoidTile(g, map, x, y, px, py, ts, C) {
+/** detail=false: 바탕만(온실·사막) · detail=true: 옆 칸으로 넘쳐도 되는 얼룩·덤불만 — 바탕을 다 깐 뒤 두 번째로 그려 칸 경계에서 잘리지 않게 */
+export function drawVoidTile(g, map, x, y, px, py, ts, C, detail = false) {
   if (map.look === 'canyon') { canyonVoid(g, map, x, y, px, py, ts, C); return; }
   if (map.look === 'temple') { templeVoid(g, map, x, y, px, py, ts, C); return; }
   if (map.look === 'greenhouse') {
-    g.fillStyle = C.mapVoid; g.fillRect(px, py, ts + 1, ts + 1);
+    if (!detail) { g.fillStyle = C.mapVoid; g.fillRect(px, py, ts + 1, ts + 1); return; }
     const h = hash(x, y);
     // 땅 얼룩(조금 밝은 흙) — 두 칸에 걸친 큰 점으로 이어 보이게
     if (h % 3 === 0) { g.fillStyle = C.mapVoidB; ell(g, px + (h % ts), py + ((h >> 6) % ts), ts * 0.7, ts * 0.4); g.fill(); }
@@ -52,8 +53,7 @@ export function drawVoidTile(g, map, x, y, px, py, ts, C) {
     return;
   }
   if (map.look === 'desert') {
-    g.fillStyle = C.mapVoid; g.fillRect(px, py, ts + 1, ts + 1);
-    duneRipples(g, px, py, ts, C.mapVoidFleck, 13, 0.05);
+    if (!detail) { g.fillStyle = C.mapVoid; g.fillRect(px, py, ts + 1, ts + 1); duneRipples(g, px, py, ts, C.mapVoidFleck, 13, 0.05); return; }
     const h = hash(x, y);
     if (h % 9 === 0) { g.fillStyle = C.mapVoidB; ell(g, px + (h % ts), py + ((h >> 5) % ts), ts * 0.6, ts * 0.18, -0.2); g.fill(); } // 바람 맞은 밝은 능선
     if (h % 41 === 0) { // 반쯤 묻힌 돌
@@ -62,6 +62,7 @@ export function drawVoidTile(g, map, x, y, px, py, ts, C) {
     }
     return;
   }
+  if (detail) return;
   g.fillStyle = C.void; g.fillRect(px, py, ts + 1, ts + 1);
   if (hash(x, y) % 29 === 0) { g.fillStyle = C.mapStar; g.fillRect(px + (hash(y, x) % ts), py + (hash(x + 7, y) % ts), 1.5, 1.5); }
 }
@@ -88,20 +89,27 @@ function duneRipples(g, px, py, ts, col, gap, freq) {
 const outsideHull = (map, x, y) => !!map.inHullArr && !map.inHullArr[y * map.width + x];
 
 /** 벽 타일 윗면. true를 돌려주면 기본(우주선 철판)을 그리지 않는다 */
+/** 벽 윗면의 넘쳐도 되는 꾸밈(온실 잎 덩이·꽃) — 벽 칸 안으로 잘라서 그린다. 그릴 게 없으면 false */
+export function drawWallTopDetail(g, map, x, y, px, py, ts, nearFloor, C) {
+  if (map.look !== 'greenhouse') return false;
+  const h = hash(x, y);
+  const n = nearFloor ? 4 : 3;
+  for (let i = 0; i < n; i++) { // 잎 덩이(밝은 쪽이 위) — 길가는 밝게, 안쪽은 짙게
+    const hx = hash(x * 4 + i, y * 3 + 1);
+    const bx = px + (hx % ts), by = py + ((hx >> 7) % ts), r = ts * (0.24 + ((hx >> 13) % 10) / 55);
+    g.fillStyle = withAlpha(C.void, 0.25); circle(g, bx + 1.5, by + 2.5, r); g.fill();
+    g.fillStyle = nearFloor ? (i % 2 ? C.mapFoliage : C.mapFoliageLight) : (i % 2 ? C.mapFoliageDark : C.mapFoliage); circle(g, bx, by, r * 0.86); g.fill();
+  }
+  if (h % 9 === 0) { const fx = px + ((h >> 4) % (ts - 8)) + 4, fy = py + ((h >> 9) % (ts - 8)) + 4; g.fillStyle = [C.mgPetal1, C.mgPetal2, C.mgPetal4][h % 3]; circle(g, fx, fy, 2.6); g.fill(); g.fillStyle = C.mgPetal3; circle(g, fx, fy, 0.9); g.fill(); }
+  return true;
+}
+
 export function drawWallTopTile(g, map, x, y, px, py, ts, nearFloor, C) {
   const h = hash(x, y);
   if (map.look === 'canyon') { if (!isTunnelWall(map, x, y)) return false; canyonRockTop(g, x, y, px, py, ts, C); return true; }
   if (map.look === 'temple') { templeWallTop(g, map, x, y, px, py, ts, nearFloor, C); return true; }
-  if (map.look === 'greenhouse') {
-    // 화단 덤불: 짙은 잎 바탕 + 잎 덩이(밝은 쪽이 위) + 가끔 외계 꽃
-    g.fillStyle = nearFloor ? C.mapFoliage : C.mapFoliageDark; g.fillRect(px, py, ts + 1, ts + 1);
-    for (let i = 0; i < 4; i++) {
-      const hx = hash(x * 4 + i, y * 3 + 1);
-      const bx = px + (hx % ts), by = py + ((hx >> 7) % ts), r = ts * (0.22 + ((hx >> 13) % 10) / 60);
-      g.fillStyle = C.mapFoliageDark; circle(g, bx + 1.5, by + 2, r); g.fill();
-      g.fillStyle = i % 2 ? C.mapFoliage : C.mapFoliageLight; circle(g, bx, by, r * 0.86); g.fill();
-    }
-    if (h % 9 === 0) { g.fillStyle = [C.mgPetal1, C.mgPetal2, C.mgPetal4][h % 3]; circle(g, px + ((h >> 4) % (ts - 8)) + 4, py + ((h >> 9) % (ts - 8)) + 4, 2.6); g.fill(); g.fillStyle = C.mgPetal3; circle(g, px + ((h >> 4) % (ts - 8)) + 4, py + ((h >> 9) % (ts - 8)) + 4, 0.9); g.fill(); }
+  if (map.look === 'greenhouse') { // 화단 덤불: 바탕만 — 잎 덩이는 drawWallTopDetail(바탕을 다 깐 뒤, 칸 밖으로 넘쳐 경계가 둥글게)
+    g.fillStyle = C.mapFoliageDark; g.fillRect(px, py, ts + 1, ts + 1);
     return true;
   }
   if (map.look === 'desert') {
