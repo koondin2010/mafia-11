@@ -150,7 +150,7 @@ mafia-11/
 │     ├─ practice.js    체험 모드 HUD: [체험] [직업](목록 → practiceRole) [봇 리셋] [나가기]
 │     ├─ music.js       배경 음악(WebAudio 실시간 연주) setMusic({active, mode})
 │     ├─ mapIntro.js    맵별 게임 시작 연출(장면 + 맵 이름 로고 → 페이드아웃) playMapIntro/endMapIntro
-│     ├─ render/        pointerArrows.js(내 캐릭터 옆 화살표), abilityFx.js(본인 능력 연출), logo.js(MAFIA 11 철판 글자 로고), mapTitles.js(맵 이름 로고 SPACE·ALGAMOTO·SOULS·POWER FALAISE·MINDS), mapScenes.js(대기실·시작 연출 맵 장면), mapFx.js(인게임 맵별 움직이는 요소), mapLooks.js(맵별 바깥·벽·바닥·고유 소품·스테이션 그림) + mapLooksCanyon.js(협곡 기지) + mapLooksTemple.js(고대 사원: 정글·사암·이끼·첨단 장비 구역·돌 길), xmas.js(매년 12월·1월 크리스마스 장식: 첫 화면 전구·눈 + 허브 벽 옆 트리(시야 무관)·방 곳곳 선물·바닥 눈 · 캐릭터 산타모자는 character.js), mapDecor.js(벽 생활 소품·바닥 소품·테이블 위 잡동사니·방 이름 자리), character.js, playerRender.js, mapRender.js(청크), camera.js, fog.js, minimap.js, stars.js, palette.js, ventAnim.js(벤트 뚜껑·웅크리기)
+│     ├─ render/        pointerArrows.js(내 캐릭터 옆 화살표), abilityFx.js(본인 능력 연출), logo.js(MAFIA 11 철판 글자 로고), lettering.js(직접 그린 한글·영문 철판/페인트 글씨), uiArt.js(그린 버튼 그림), mapTitles.js(맵 이름 로고 SPACE·ALGAMOTO·SOULS·POWER FALAISE·MINDS), mapScenes.js(대기실·시작 연출 맵 장면), mapFx.js(인게임 맵별 움직이는 요소), mapLooks.js(맵별 바깥·벽·바닥·고유 소품·스테이션 그림) + mapLooksCanyon.js(협곡 기지) + mapLooksTemple.js(고대 사원: 정글·사암·이끼·첨단 장비 구역·돌 길), xmas.js(매년 12월·1월 크리스마스 장식: 첫 화면 전구·눈 + 허브 벽 옆 트리(시야 무관)·방 곳곳 선물·바닥 눈 · 캐릭터 산타모자는 character.js), mapDecor.js(벽 생활 소품·바닥 소품·테이블 위 잡동사니·방 이름 자리), character.js, playerRender.js, mapRender.js(청크), camera.js, fog.js, minimap.js, stars.js, palette.js, ventAnim.js(벤트 뚜껑·웅크리기)
 │     └─ screens/       title.js, room.js, roleReveal.js, game.js, meeting.js(게임 화면 위 회의 오버레이), victory.js(결과: 승리한 사람 줄 세우기 + 도전과제)
 ├─ shared/              서버·클라 공용 ES 모듈
 │  ├─ constants.js      메시지 타입, 페이즈·전환표, 설정 스키마(기본/최소/최대), 색상, 에러 코드, 제한값, WORLD(타일·속도·틱)
@@ -357,7 +357,7 @@ PLAYING ──report / emergency──▶ MEETING_DISCUSS ──discussTime(0이
 - **긴급 버튼 잠금**: 위기(정전·산소)가 진행 중이면 긴급 버튼 불가(`crisisBlocksEmergency` = 위기 있음, 문 닫기는 해당 없음, 시체 신고는 가능). 클라는 HUD 칩 "긴급 회의 잠김"(`.is-locked`, `--alarm`) — "가능"을 띄우지 않음, 버튼 앞 안내 "긴급 회의 · 사보타주 중", 버튼 위에 유리 상자(`sabotageUi.drawEmergencyGlass`, 매 프레임, 3/4 시점 윗면·정면·뒷모서리·반사광).
 - **산소 경보음**: 제한 시간 위기 중 2초마다 `crisisSiren`("빰 빰" — 220Hz 톱니 + 110Hz 사각·사인, 0.27초 두 번, 끝이 살짝 처짐). 첫 경보는 시작 알림 0.7초 뒤. `sabotageUi.updateCrisisHud`가 낸다.
 - **속도·시야**: `BASE_SPEED_TILES` 4.2 → 3.7. `visionCrew`/`visionMafia`는 `float`(0.5 단위) 5.5/6.5.
-- **패치 내역 창**: 새 소식은 열 때 설정 창 내용으로 높이를 재서 고정(`openSheet(..., {heightOf})`, `offsetHeight`라 강제 회전과 무관) → 안쪽 목록만 스크롤. 줄 높이 38px. 작은 패치는 묶어서 한 버전으로, **표시 버전은 빈 번호 없이 이어서** 붙인다(문서의 단계 번호와 다름): 10.2 = 10.2~10.3 · 10.3 = 10.4~10.5 · 10.4 = 10.6~10.7 · 10.5 = 10.8 · 10.6 = 10.9 · 10.7 = 10.10. 10.8 = 10.11 · 10.9 = 10.12 · 10.10 = 온실 로고 TIMES · 10.11 = 10.13 · 10.12 = 에어록 안내 · 10.13 = 10.15 · 10.14 = 10.16 · 10.15 = 10.17 · 10.16 = 10.18 · 10.17 = 10.19 · 10.18 = 10.20 · 10.19 = 10.21 · 10.20 = 폭탄 그림·배포 대기 · 10.21 = 10.22 · 10.22 = 10.23 · 10.23 = 10.24 · 10.24 = 10.25 · 10.25 = 10.26 · 10.26 = 10.27 · 10.27 = 10.28 · 10.28 = 10.29 · 10.29 = 10.30 · 10.30 = 10.31 · **11 = 10.32**(관전 기능을 대표로 큰 번호). 다음 배포는 표시 11.1부터.
+- **패치 내역 창**: 새 소식은 열 때 설정 창 내용으로 높이를 재서 고정(`openSheet(..., {heightOf})`, `offsetHeight`라 강제 회전과 무관) → 안쪽 목록만 스크롤. 줄 높이 38px. 작은 패치는 묶어서 한 버전으로, **표시 버전은 빈 번호 없이 이어서** 붙인다(문서의 단계 번호와 다름). 11.1에서 패치 내역을 다시 묶어 줄였다(사용자 요청 — 크리스마스 관련은 한 줄): 10.1 = 로고·3/4 시점 · 10.2 = 문서 10.2~10.7 · 10.3 = 10.8~10.9 · 10.4 = 10.10~10.12 · 10.5 = 10.13~10.15 · 10.6 = 10.16~10.18 · 10.7 = 10.19~10.22(폭탄마·사원) · 10.8 = 10.22 손질~10.23 · 10.9 = 10.24~10.27 · 10.10 = 10.28~10.31(폭탄 15초 + 겨울 장식) · **11 = 10.32**(관전) · **11.1 = 10.33**. 문서 각 절 제목의 "(표시 x)"는 묶기 전 옛 번호다. 다음 배포는 표시 11.2부터.
 
 ### 10.11 — 새 맵: 외계 온실 · 사막 기지 (표시 버전 10.8)
 - **맵 고르기**: 방 설정 `map`(enum `ship`|`greenhouse`|`desert`, 대기실 설정 "진행" 탭 첫 줄). 체험 모드는 첫 화면 "혼자 체험하기" 옆 맵 칩(`createPractice{map}`, localStorage `mafia11.practiceMap`). 맵마다 장소·미션·위기(사보타주)·`minOutdoor`가 `shared/theme*.js`·`SABOTAGE.CRISES[*].mapId`로 갈린다. 장소·미션 id는 맵 사이에서도 겹치지 않는다(`gh_`·`ds_`).
@@ -524,6 +524,13 @@ PLAYING ──report / emergency──▶ MEETING_DISCUSS ──discussTime(0이
 - **미션**: `missionsPerPlayer` 기본 2 → 3(연계 floor(3/2)=1개). 스파이 `extraMissions` 2 → 1(기본보다 하나만 더).
 - **아옵 승리**: `checkWin` 입력 `activeCount`(판에 있는 산 사람 = `isActive`) — 규칙 S1이 이것으로 "혼자"를 본다. 마지막 사람을 삼키는 순간(`game.swallow` → `checkGameEnd`) 아옵 승리. 마피아·시민 집계는 여전히 배 속 사람을 산 사람으로 센다(아옵이 삼켜도 마피아가 바로 동수 승리하지 않음).
 
+### 10.33 — 그린 글씨 · 그린 버튼 · 패치 내역 정리 (표시 11.1)
+- 사용자 요청: 크리스마스 버전들을 하나로 묶고 버전 수를 줄이기, 맵·화면의 중요한 문구는 맵 이름 로고처럼 직접 그린 글씨로, 자주 보는 인터페이스는 그림으로 — 그림체·글씨체 통일, 가독성과 "무엇인지 알아보기"가 최우선.
+- **글씨**(`client/js/render/lettering.js`, 글꼴 파일 없음): 한글 자모를 획(가운데 선)으로 정의하고 초성·중성(세로·가로·섞인 모음)·종성 자리 상자에 맞춰 조합 → 11,172자 어떤 글자든 그린다. 영문 대문자·숫자·기호 일부도. 획 사이가 좁아지면(ㄹ·ㅂ·ㅌ 등) 그 자모만 획을 가늘게(`GAP`), ㅇ은 납작해지지 않게 폭 제한, 겹자음·겹받침은 두 칸. 스타일 `plate`(기본 — MAFIA 11 로고와 같은 철판: 검은 외곽·아래로 뽑힌 두께·위가 밝은 금속 면·윗모서리 빛·이음새·광택 띠) / `paint`(바닥에 칠한 페인트, 시드 고정 닳은 자국). 색 `tone` = steel·amber(`--logo-*`) · red·teal·yellow·pink(`--sign-*`, 팀 색, `TEAM_TONE`). 결과는 캔버스 캐시(글자·크기·스타일, 색 객체가 바뀌면 비움). API `letteringCanvas`·`drawLettering(g, text, x, y, size, {align, baseline})`·`letteringWidth`·`setLettering(node, text, opts)`(DOM: 캔버스 + `.sr-only` 글자 + aria-label, 높이 = 요소 font-size, 부모 폭에 맞춰 줄임).
+- **쓰는 곳**: 바닥 방 이름(`paint`, 0.66타일, `placeRoomLabels`가 글씨 폭으로 자리 찾기) · 회의 배너 "시체 발견"(빨강)/"긴급 회의"(앰버) · 직업 공개 직업 이름(팀 색) · 승리 제목(팀 색) · 시작 연출 한국어 맵 이름 · 대기실 맵 이름(16px) · 카운트다운 숫자(앰버). 긴 안내·토스트·툴팁·채팅·작은 칩은 글꼴 그대로.
+- **그린 버튼**(`client/js/render/uiArt.js`): 같은 그림체(굵은 검은 외곽 + 아래 두께 + 평평한 면 + 위 밝은 띠·아래 그늘)로 100×100 SVG 경로 조각을 그린다. 신고 = 빨간 확성기 · 사용 = 집게손가락 손 · 넘기기 = 폭탄 + 화살표(아래에 그린 글씨 라벨), 능력 아이콘 blade·gun·gunGold·bomb·vent·whistle·magnifier·eyeTrack·arrowFar·ghostCount·mouth·biohazard·scope·dot. `faceCanvas({art, label, word, tone})` — 킬 버튼은 그린 **KILL**(빨강), `killIcon`은 그림 + 작은 KILL. 그림이 없는 아이콘(직업 아이콘 등)은 SVG 그대로(`hasArt`). 꺼진 버튼은 흐리고 회색(`grayscale`, blur 아님).
+- 토큰 `--sign-{red,teal,yellow,pink}{-hi,,-lo,-side,-side-dark,-shine}` (palette KEYS에도). 패치 내역은 위 10.10의 버전 줄 참고.
+
 ### 10.17 — 맵 이름 로고 바로잡기 (표시 10.15)
 - 사용자 의도: "알가모토"는 온실(TIMES 자리), 사막은 MINDS 그대로. `mapTitles.js TEXT` = 온실 `ALGAMOTO` · 사막 `MINDS`(한국어 맵 이름 외계 온실·사막 기지는 그대로).
 - **ALGAMOTO(온실)**: 슬래브 세리프 글자를 **온실 유리**로 — 초록 철 틀(옆면 두께, 유리 면 바로 뒤엔 칠하지 않아 배경이 비침) + 반투명 유리 면(`--ttl-alg-glass*`) + 창살(가로 2줄·세로) + 반사 줄 · O 두 개 속 수정(`gem`) · 왼쪽 흙에서 솟은 수정 기둥 · 오른쪽 선인장(꽃) · A·M·O를 타고 오르는 덩굴 잎 · 흙 화단(이끼 윗줄)과 풀 · 유리 이슬 · 떠도는 포자. 흙에서 솟아오르며 유리가 차오르고(115ms 간격), 다 서면 덩굴·선인장이 자라고 5초마다 유리에 빛이 지나감. 시작 소리 글자마다 유리 '팅'.
@@ -568,6 +575,7 @@ PLAYING ──report / emergency──▶ MEETING_DISCUSS ──discussTime(0이
 - 색·글자 크기·간격·반경·모션은 전부 `client/css/tokens.css`의 변수로만 쓴다. CSS든 Canvas든 색을 직접 적지 않는다. Canvas는 `render/palette.js`의 `colors()`로 CSS 변수를 읽는다. (예외: 레이아웃 파일의 방 `tint`는 맵 데이터)
 - 금지: 네온 그라데이션, glow, 글래스모피즘, 이모지 아이콘(아이콘은 `icons.js`의 인라인 SVG), 가운데 카드 한 장짜리 화면, 큰 radius(반경은 6px 고정), 의미 없는 그림자, 마케팅 문구.
 - **표면 마감(7.6)**: 버튼·배지·칩은 쨍한 단색으로 채우지 않는다. **같은 색 1px 선(`--*-line`) + 같은 색 반투명 채움(`--*-fill`/`--*-soft`) + 윗면 1px 광택(`--gloss`, 강조는 `--gloss-strong`) + 옅은 윤기(`--sheen`)**로 만든다. 글자는 그 색의 밝은 쪽(`--accent-hover`, `--vote-yes-text` 등). 테두리 없는 HUD 판은 `--hud-ring`(inset 1px)으로 윤곽만. 굵은 줄(3~4px 왼쪽 띠 등)은 1px 선 + 줄어든 만큼 padding을 더해 **크기·위치가 그대로**이게 한다. 그림자는 다른 요소 위에 떠 있는 것(투표 말풍선, `--float-shadow`)만. 포커스 링(`--focus`)은 파일 끝에서 다시 선언해 항상 이긴다. 블러(backdrop-filter)는 쓰지 않는다(저사양).
+- **그린 글씨·그림(10.33)**: 큰 제목·배너·바닥 방 이름처럼 중요한 문구는 `lettering.js`, 자주 누르는 버튼은 `uiArt.js` — 둘은 로고와 같은 그림체(검은 외곽·두께·위가 밝은 면). 새 그림도 실루엣만 보고 무엇인지 알 수 있게 단순하게.
 - 글자 크기 12/14/16/20/28/44, 8px 그리드, 모션 160~220ms ease-out. 폰트는 Pretendard(CDN) + 시스템 폰트 대체.
 - 크기는 `--u` 단위(16:9 기준 화면 크기에 비례)로 잡는다. 확인 해상도: 1920×1080, 1366×768, 1024×768, 844×390, 667×375.
 
@@ -700,6 +708,7 @@ citizen: { filler: 'citizen', special: [{ roleId: 'police', minPlayers: 6 }] },
 - [x] **10.30 — 크리스마스 장식 매년 12월·1월**(표시 10.29): 기한 대신 달로 켜고 끔, 코드 삭제 예약 취소
 - [x] **10.31 — 눈 더·트리 늘 보임·산타모자**(표시 10.30): 바닥 눈 세 배쯤, 트리는 안개 위에도 보임, 캐릭터마다 자기 색 산타모자(12월·1월)
 - [x] **10.32 — 관전·쿨타임·미션·아옵 승리**(표시 11): 게임 중인 방 관전(유령 시점 빌림·직업 없음·플레이어 아님·방장이 끌 수 있음), 총잡이·폭탄마 1.5배, 기본 미션 3개, 스파이 +1, 아옵은 마지막 사람을 삼키면 바로 승리
+- [x] **10.33 — 그린 글씨·그린 버튼·패치 내역 정리**(표시 11.1): 직접 설계한 한글·영문 철판 글씨(방 이름·회의 배너·직업·승리·맵 이름·카운트다운), 신고·사용·넘기기·능력 버튼을 같은 그림체로, 크리스마스 버전 한 줄로 묶고 패치 내역 버전 줄임
 - [x] **8.1 — 아옵 판정·능력 버튼**: 배 속 사람을 소화 전까지 산 사람으로 집계(마피아는 소화시키거나 아옵을 잡고 나온 사람까지), 능력 버튼 = KILL 글자 / 권총·금색 권총 + 작은 KILL / 아이콘, 횟수 xN, 스파이 킬 이름 골드건, 휘슬 화살 다시 그림·팝업 문구 줄임
 
 ### 문서

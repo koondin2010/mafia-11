@@ -1,6 +1,7 @@
 // 능력 버튼 — 서버가 보낸 직업 메타(abilities: {id,key,label,iconId,cooldownKey,target,range,rangeBonus,slot,targetHint})로 자동 생성.
 // 직업 ID로 분기하지 않는다. 대상 선택은 화면 표시용이고, 판정은 서버가 다시 한다.
 import { abilityRangeTiles } from '/shared/constants.js';
+import { faceCanvas, hasArt } from './render/uiArt.js';
 import { hasLineOfSight } from '/shared/physics.js';
 import { el } from './dom.js';
 import { iconSvg, killWordSvg } from './icons.js';
@@ -32,13 +33,18 @@ export function abilityGroups(role) {
 }
 
 /** 버튼 안의 아이콘·이름을 능력에 맞춘다(같은 slot에서 보이는 능력이 바뀔 때) */
+const FACE_PX = 64; // 버튼 얼굴 캔버스(CSS가 버튼 크기에 맞춰 줄임)
 export function setButtonAbility(b, a) {
   if (b.dataset.ability === a.id) return;
   b.dataset.ability = a.id;
   // 버튼 얼굴: face 'kill' = KILL 글자 · 'killIcon' = 아이콘 + 작은 KILL · 없음 = 아이콘만 (이름 글자는 aria-label에만)
   b.querySelector('.ab-face')?.remove();
   const face = el('span', { class: 'ab-face' });
-  face.innerHTML = a.face === 'kill' ? killWordSvg() : a.face === 'killIcon' ? iconSvg(a.iconId) + killWordSvg({ small: true }) : iconSvg(a.iconId);
+  // 그린 그림(uiArt.js — 글씨와 같은 그림체)이 있으면 그것, 없으면 SVG 아이콘
+  if (a.face === 'kill') face.append(faceCanvas({ word: 'KILL', tone: 'red', sizeCss: FACE_PX }));
+  else if (hasArt(a.iconId)) face.append(faceCanvas({ art: a.iconId, label: a.face === 'killIcon' ? 'KILL' : null, tone: 'red', sizeCss: FACE_PX }));
+  else face.innerHTML = a.face === 'killIcon' ? iconSvg(a.iconId) + killWordSvg({ small: true }) : iconSvg(a.iconId);
+  face.classList.toggle('is-art', !!face.querySelector('canvas'));
   b.prepend(face);
   b.classList.toggle('face-kill', a.face === 'kill');
   b.classList.toggle('face-kill-icon', a.face === 'killIcon');

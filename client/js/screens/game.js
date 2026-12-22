@@ -3,6 +3,7 @@
 // + 4단계: 미션 스테이션(내 기준 상태) · 미션 목록 · 미니게임 모달 · 진행 바 · 지도 마커 · 미션 중 아이콘.
 // + 5단계: 신고 · 긴급 버튼(공용 쿨타임 표시) · 회의 화면(screens/meeting.js) · 벤트(화살표 이동) · 효과음 · 결과 통계.
 import { C2S, PHASE, WORLD, DEFAULT_MAP_ID, REPORT_RANGE_TILES, SHOT, BOMB, SABOTAGE, AIR, CABLE, sabotageFixId, cableMissionId, missionGoal } from '/shared/constants.js';
+import { faceCanvas } from '../render/uiArt.js';
 import { hasLineOfSight } from '/shared/physics.js';
 import { $, el, show } from '../dom.js';
 import { iconSvg, ICON_PATHS } from '../icons.js';
@@ -1271,7 +1272,12 @@ export function init(c) {
   $('mission-list-toggle').addEventListener('click', () => { listCollapsed = !listCollapsed; renderMissionList(); });
   $('act-report').addEventListener('click', report);
   $('act-pass').addEventListener('click', passBomb);
-  $('act-pass').insertAdjacentHTML('afterbegin', iconSvg('bombPass')); // 코드에 고정된 SVG
+  // 자주 보는 버튼은 그린 그림 + 그린 글씨(uiArt.js) — 글자는 aria-label·숨긴 라벨로 남김
+  for (const [id, art, label] of [['act-pass', 'pass', '넘기기'], ['act-report', 'report', '신고'], ['act-use', 'use', '사용']]) {
+    const b = $(id);
+    b.querySelector('.act-label').classList.add('sr-only');
+    b.prepend(faceCanvas({ art, label, sizeCss: 64 }));
+  }
   $('btn-gameover-detail').addEventListener('click', () => show($('gameover-detail'), true));
   $('btn-gameover-detail-close').addEventListener('click', () => show($('gameover-detail'), false));
 }
