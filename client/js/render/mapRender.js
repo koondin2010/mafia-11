@@ -935,6 +935,107 @@ function smoothHull(g, tx0, ty0, tx1, ty1, ts, code, drawTile, C) {
   }
 }
 
+/* ───────── 지붕·선체 구조물(그림만) ───────── */
+// 바닥에서 2칸 이상 떨어진 두꺼운 벽 덩어리 위에 맵마다 구조물을 얹는다 — 충돌·시야와 무관, 맵마다 한 번 결정적으로 배치
+const ROOF_KINDS = {
+  ship: [['hatch', 2, 2], ['radiator', 3, 2], ['viewport', 2, 1], ['pipes', 4, 1]],
+  desert: [['solarpanel', 3, 2], ['acunit', 2, 2], ['skylight', 2, 1], ['skylight', 3, 1]], // 평평한 지붕 것만 — 방 안 소품(만질 수 있는 것)과 헷갈리지 않게
+};
+function placeRoofs(map) {
+  const kinds = ROOF_KINDS[map.look];
+  if (!kinds) return [];
+  const W = map.width, H = map.height, codes = map.tileCodes;
+  const at = (x, y) => (x < 0 || y < 0 || x >= W || y >= H ? TILE_CODE.VOID : codes[y * W + x]);
+  const floorish = (c) => c === TILE_CODE.ROOM || c === TILE_CODE.HALL || c === TILE_CODE.PROP;
+  const deep = new Uint8Array(W * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    if (at(x, y) !== TILE_CODE.WALL) continue;
+    if (map.inHullArr && !map.inHullArr[y * W + x]) continue; // 사막 바위·바깥은 제외
+    let ok = true;
+    for (let oy = -2; oy <= 3 && ok; oy++) for (let ox = -2; ox <= 2; ox++) { const c = at(x + ox, y + oy); if (floorish(c) || c === TILE_CODE.VOID) { ok = false; break; } }
+    if (ok) deep[y * W + x] = 1;
+  }
+  const used = new Uint8Array(W * H);
+  const out = [];
+  for (let y = 0; y < H; y += 1) {
+    for (let x = 0; x < W; x += 1) {
+      const h = hash(x * 31 + 7, y * 17 + 3);
+      if (h % (map.look === 'desert' ? 19 : 9) !== 0) continue; // 드문드문
+      const [kind, w, hh] = kinds[(h >>> 5) % kinds.length];
+      let fits = true;
+      for (let oy = -1; oy <= hh && fits; oy++) for (let ox = -1; ox <= w; ox++) {
+        const xx = x + ox, yy = y + oy;
+        if (xx < 0 || yy < 0 || xx >= W || yy >= H) { fits = false; break; }
+        const inside = ox >= 0 && oy >= 0 && ox < w && oy < hh;
+        if (used[yy * W + xx] || (inside && !deep[yy * W + xx])) { fits = false; break; }
+      }
+      if (!fits) continue;
+      for (let oy = -1; oy <= hh; oy++) for (let ox = -1; ox <= w; ox++) used[(y + oy) * W + x + ox] = 1;
+      out.push({ kind, x, y, w, h: hh, seed: h });
+    }
+  }
+  return out;
+}
+function drawRoof(g, r, ts, C) {
+  const x = r.x * ts, y = r.y * ts, w = r.w * ts, h = r.h * ts;
+  g.save(); g.globalAlpha = 0.78; // 배경으로 읽히게 살짝 흐리게
+  switch (r.kind) {
+    case 'acunit': { // 지붕 냉방기: 낮은 상자 + 둥근 팬 + 날개
+      g.fillStyle = withAlpha(C.void, 0.25); g.fillRect(x + 6, y + 9, w - 9, h - 10);
+      g.fillStyle = C.mapPropDark; g.fillRect(x + 4, y + 5, w - 8, h - 10);
+      g.fillStyle = C.mapProp; g.fillRect(x + 4, y + 5, w - 8, 3);
+      const cx = x + w / 2, cy = y + h / 2 + 1, rr = Math.min(w, h) * 0.3;
+      g.fillStyle = withAlpha(C.void, 0.4); circleAt(g, cx, cy, rr); g.fill();
+      g.strokeStyle = C.mapPropEdge; g.lineWidth = 2;
+      g.beginPath(); for (let i = 0; i < 3; i++) { const a = i * 2.09 + (r.seed % 7) / 3; g.moveTo(cx, cy); g.lineTo(cx + Math.cos(a) * rr * 0.9, cy + Math.sin(a) * rr * 0.9); } g.stroke();
+      circleAt(g, cx, cy, rr); g.stroke();
+      break;
+    }
+    case 'hatch': { // 원형 점검 해치: 판 + 테 + 손잡이 바퀴 + 볼트
+      const cx = x + w / 2, cy = y + h / 2, rr = Math.min(w, h) * 0.36;
+      g.fillStyle = withAlpha(C.void, 0.25); circleAt(g, cx + 2, cy + 3, rr + 3); g.fill();
+      g.fillStyle = C.mapPropDark; circleAt(g, cx, cy, rr + 3); g.fill();
+      g.fillStyle = C.mapProp; circleAt(g, cx, cy, rr); g.fill();
+      g.strokeStyle = C.mapPropEdge; g.lineWidth = 2; circleAt(g, cx, cy, rr * 0.55); g.stroke();
+      g.beginPath(); for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + 0.4; g.moveTo(cx, cy); g.lineTo(cx + Math.cos(a) * rr * 0.55, cy + Math.sin(a) * rr * 0.55); } g.stroke();
+      g.fillStyle = C.mapHullSeam; for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; g.fillRect(cx + Math.cos(a) * (rr + 0.5) - 1.5, cy + Math.sin(a) * (rr + 0.5) - 1.5, 3, 3); }
+      break;
+    }
+    case 'radiator': { // 방열판: 가는 핀 줄 + 양끝 받침
+      g.fillStyle = withAlpha(C.void, 0.25); g.fillRect(x + 6, y + 8, w - 8, h - 8);
+      g.fillStyle = C.mapPropDark; g.fillRect(x + 4, y + 5, w - 8, h - 10);
+      for (let i = 0; x + 8 + i * 6 < x + w - 8; i++) { g.fillStyle = i % 2 ? C.mapPropTop : C.mapProp; g.fillRect(x + 8 + i * 6, y + 8, 3, h - 16); }
+      g.fillStyle = C.mapPropEdge; g.fillRect(x + 4, y + 5, w - 8, 2); g.fillRect(x + 4, y + h - 7, w - 8, 2);
+      break;
+    }
+    case 'viewport': { // 바깥이 보이는 창: 둥근 틀 + 별
+      g.fillStyle = C.mapPropEdge; roundRectPath(g, x + 3, y + 5, w - 6, h - 10, 6); g.fill();
+      g.fillStyle = C.void; roundRectPath(g, x + 6, y + 8, w - 12, h - 16, 4); g.fill();
+      g.fillStyle = C.mapStar; for (let i = 0; i < 4; i++) g.fillRect(x + 10 + ((r.seed >> (i * 3)) % (w - 22)), y + 10 + ((r.seed >> (i * 2 + 1)) % Math.max(1, h - 22)), 1.5, 1.5);
+      g.fillStyle = withAlpha(C.mapGlass, 0.25); g.fillRect(x + 8, y + 9, (w - 16) * 0.35, 2);
+      break;
+    }
+    case 'pipes': { // 선체를 따라 지나는 굵은 배관 두 줄 + 플랜지
+      g.fillStyle = withAlpha(C.void, 0.22); g.fillRect(x, y + 12, w, 12);
+      g.fillStyle = C.mapGuide; g.fillRect(x, y + 6, w, 7); g.fillRect(x, y + 17, w, 5);
+      g.fillStyle = withAlpha(C.mapPaper, 0.12); g.fillRect(x, y + 6, w, 2);
+      g.fillStyle = C.mapPropEdge; for (let i = 1; i < r.w; i++) { g.fillRect(x + i * ts - 2, y + 4, 4, 11); g.fillRect(x + i * ts + 6, y + 15, 3, 9); }
+      break;
+    }
+    case 'skylight': { // 지붕 채광창: 유리 + 틀 + 반사
+      g.fillStyle = C.mapPropDark; g.fillRect(x + 3, y + 5, w - 6, h - 10);
+      g.fillStyle = withAlpha(C.mapGlass, 0.5); g.fillRect(x + 6, y + 8, w - 12, h - 16);
+      g.fillStyle = C.mapPropDark; g.fillRect(x + w / 2 - 1, y + 8, 2, h - 16);
+      g.fillStyle = withAlpha(C.mapPaper, 0.35); g.fillRect(x + 8, y + 10, (w - 16) * 0.3, 1.5);
+      break;
+    }
+    default: drawProp(g, { kind: r.kind, x: r.x + 0.1, y: r.y + 0.1, w: r.w - 0.2, h: r.h - 0.2, tint: C.mapGuide }, ts, C); // 맵 소품 그림 그대로(태양광)
+  }
+  g.restore();
+}
+const circleAt = (g, x, y, r) => { g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); };
+function roundRectPath(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+
 /* ───────── 청크 ───────── */
 
 function renderChunk(map, cx, cy, res) {
@@ -1071,6 +1172,10 @@ function renderChunk(map, cx, cy, res) {
     g.stroke();
   }
   g.setLineDash([]);
+
+  // 1-6) 지붕·선체 구조물
+  map._roofs ??= placeRoofs(map);
+  for (const r of map._roofs) if (hits(r.x, r.y, r.w, r.h)) drawRoof(g, r, ts, C);
 
   // 2-0) 복도 바닥 디테일
   drawHallDressing(g, map, tx0, ty0, tx1, ty1, ts, code, C);
