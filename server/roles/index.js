@@ -81,7 +81,8 @@ export function validateRoleDef(def) {
   need(def.whistleToMarked === undefined || typeof def.whistleToMarked === 'boolean', 'whistleToMarked는 boolean(선택 — 누군가에게 죽으면 마지막으로 휘슬을 건 사람에게 범인을 알린다)');
   need(def.extraMissions === undefined || (Number.isInteger(def.extraMissions) && def.extraMissions >= 0 && def.extraMissions <= 10), 'extraMissions는 0~10 정수(선택 — 미션을 더 받는다)');
   need(def.iconId === undefined || typeof def.iconId === 'string', 'iconId는 문자열(선택, 클라 icons.js의 직업 아이콘)');
-  need(def.countSetting === undefined || (typeof def.countSetting === 'string' && ['int', 'bool'].includes(SETTINGS_SCHEMA[def.countSetting]?.type)), 'countSetting은 int|bool 설정 키(선택)');
+  need(def.countSetting === undefined || (typeof def.countSetting === 'string' && SETTINGS_SCHEMA[def.countSetting]?.type === 'int'), 'countSetting은 int 설정 키(선택)');
+  need(def.countRange === undefined || (Array.isArray(def.countRange) && def.countRange.length === 2 && def.countRange.every(Number.isInteger) && def.countRange[0] <= def.countRange[1]), 'countRange는 [최소, 최대] 정수(선택 — 설정 값이 이 안일 때만 이 직업으로 그 수만큼: 사이코패스 1명 = 일반, 2명 = 사이코소시오패스)');
   need(Array.isArray(def.abilities), 'abilities(배열) 필요');
   for (const [i, a] of (def.abilities ?? []).entries()) {
     const at = `abilities[${i}]`;
@@ -253,10 +254,9 @@ export function assignRoles(players, settings, opts = {}) {
 export function randomRoleCounts(settings, slots, rand) {
   const out = {};
   const used = {};
-  const off = replacedSettings(settings);
   for (const r of registry.values()) {
     if (!r.countSetting || r.team !== TEAM.NEUTRAL) continue;
-    const count = settingCount(r, settings, off);
+    const count = settingCount(r, settings);
     if (count > 0) { (out[r.countsAs] ??= []).push({ roleId: r.id, count }); used[r.countsAs] = (used[r.countsAs] ?? 0) + count; }
   }
   // 팀 자리는 그 팀 특수 직업만(기본 무능력 직업은 안 나옴, 11.5): 아직 안 나온 직업부터 무작위, 다 나오면 다시 전부 후보
@@ -276,17 +276,14 @@ export function randomRoleCounts(settings, slots, rand) {
   return out;
 }
 
-/** 켜진 인원 설정이 대신하는 설정 키들(설정 스키마의 replaces — 사이코소시오패스를 켜면 사이코패스 설정은 무시) */
-function replacedSettings(settings) {
-  const off = new Set();
-  for (const [k, def] of Object.entries(SETTINGS_SCHEMA)) if (def.replaces && Number(settings?.[k] ?? 0) > 0) off.add(def.replaces);
-  return off;
-}
-
-/** 직업 인원 = 설정 값(int, bool은 0|1) × 설정 스키마의 seats(기본 1 — 사이코소시오패스 2) */
-function settingCount(r, settings, off) {
-  if (off.has(r.countSetting)) return 0;
-  return Number(settings?.[r.countSetting] ?? 0) * (SETTINGS_SCHEMA[r.countSetting]?.seats ?? 1);
+/**
+ * 직업 인원 = 설정 값. 직업에 countRange가 있으면 설정 값이 그 범위 안일 때만(아니면 0) —
+ * 한 설정을 두 직업이 나눠 쓴다(rolePsycho: 1 = 사이코패스, 2 = 사이코소시오패스 둘).
+ */
+function settingCount(r, settings) {
+  const v = Number(settings?.[r.countSetting] ?? 0);
+  if (r.countRange && (v < r.countRange[0] || v > r.countRange[1])) return 0;
+  return v;
 }
 
 /**
@@ -295,10 +292,9 @@ function settingCount(r, settings, off) {
  */
 export function roleCountsFromSettings(settings) {
   const out = {};
-  const off = replacedSettings(settings);
   for (const r of registry.values()) {
     if (!r.countSetting) continue;
-    const count = settingCount(r, settings, off);
+    const count = settingCount(r, settings);
     if (count > 0) (out[r.countsAs] ??= []).push({ roleId: r.id, count }); // 자리는 승패 집계 진영(countsAs)에서 — 중립 사이코패스는 시민팀 자리
   }
   return out;

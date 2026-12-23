@@ -17,6 +17,7 @@ export default {
   seesTeammates: false,
   visionSetting: 'visionCrew',
   countSetting: 'rolePsycho',
+  countRange: [1, 1], // 2명으로 하면 둘 다 사이코소시오패스(psychosocio.js)
   abilities: [],
   hooks: {
     onDeath(ctx) {

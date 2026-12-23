@@ -136,11 +136,9 @@ function roleSummary(state) {
   // 특수 직업 인원은 설정 탭의 소제목(sections)에서 읽는다 — 마피아팀은 mafiaCount 제외, 시민팀 자리는 시민 + 중립
   // 세부 설정이 꺼져 있으면 팀 직업은 무작위라 중립만 센다
   const detailOn = st.roleDetail === true;
-  const replaced = new Set(Object.entries(SETTINGS_SCHEMA).filter(([k, d]) => d.replaces && Number(st[k] ?? 0) > 0).map(([, d]) => d.replaces));
   const sum = (team) => (SETTINGS_GROUPS.find((g) => g.id === 'roles')?.sections ?? [])
     .filter((sec) => sec.team === team && (!sec.detail || detailOn)).flatMap((sec) => sec.keys).filter((k) => k !== 'mafiaCount')
-    .filter((k) => !replaced.has(k))
-    .reduce((a, k) => a + Number(st[k] ?? 0) * (SETTINGS_SCHEMA[k]?.seats ?? 1), 0); // bool 인원 설정은 0|1 × seats(사이코소시오패스 2명)
+    .reduce((a, k) => a + Number(st[k] ?? 0), 0);
   const neutral = sum('neutral');
   const special = sum('citizen') + neutral;
   const plain = Math.max(0, citizenSlots - special);

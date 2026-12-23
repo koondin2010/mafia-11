@@ -46,15 +46,15 @@ function finishFake(game, clock, p, last) {
   }
 }
 
-test('배정: 켜면 시민 자리에 둘 · 사이코패스 설정은 무시 · 기본 모드도 둘', () => {
+test('배정: 사이코패스 2명 = 사이코소시오패스 둘 · 1명 = 일반 사이코패스 · 기본 모드도 같음', () => {
   const players = Array.from({ length: 8 }, (_, i) => ({ id: `p${i}` }));
   for (const roleDetail of [true, false]) {
-    const a = assignRoles(players, { ...DEFAULT_SETTINGS, roleDetail, mafiaCount: 2, rolePsycho: 1, rolePsychoSocio: true }, { rand: seededRand(3) });
+    const a = assignRoles(players, { ...DEFAULT_SETTINGS, roleDetail, mafiaCount: 2, rolePsycho: 2 }, { rand: seededRand(3) });
     const ids = [...a.values()];
     assert.equal(ids.filter((r) => r === 'psychosocio').length, 2);
     assert.equal(ids.filter((r) => r === 'psycho').length, 0);
   }
-  const off = randomRoleCounts({ ...DEFAULT_SETTINGS, rolePsycho: 1, rolePsychoSocio: false }, { mafia: 1, citizen: 5 }, seededRand(1));
+  const off = randomRoleCounts({ ...DEFAULT_SETTINGS, rolePsycho: 1 }, { mafia: 1, citizen: 5 }, seededRand(1));
   assert.ok(off.citizen.some((e) => e.roleId === 'psycho'));
   assert.ok(!off.citizen.some((e) => e.roleId === 'psychosocio'));
   const ab = serializeRole(getRole('psychosocio')).abilities[0];

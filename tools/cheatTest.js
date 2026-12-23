@@ -13,7 +13,7 @@ import WebSocket from 'ws';
 import { C2S, S2C, PHASE, WORLD, ERR } from '../shared/constants.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const PORT = 4100 + Math.floor(Math.random() * 400);
+const PORT = ((p) => (p === 4190 ? 4191 : p))(4100 + Math.floor(Math.random() * 400)); // 4190은 fetch 금지 포트
 const BASE = `http://127.0.0.1:${PORT}`;
 const WS_URL = `ws://127.0.0.1:${PORT}/ws`;
 const SCALE = 10;

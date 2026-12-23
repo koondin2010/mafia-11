@@ -1,4 +1,4 @@
-// 사이코소시오패스 — 중립. 설정을 켜면 두 명이 나온다(설정 스키마 seats 2, 켜면 사이코패스 설정 대신 — replaces).
+// 사이코소시오패스 — 중립. 사이코패스 설정이 2명이면 둘 다 이 직업(countRange [2,2] — 1명이면 일반 사이코패스).
 //   · 처음엔 능력이 없다: 추적 버튼은 꺼진 채 보이고(showLocked), 투표로 추방되면 그냥 죽는다(승리 없음)
 //   · 가짜 미션을 전부 끝내면 다른 사이코소시오패스의 이름이 뜨고 그쪽으로 화살표(pointers) + 버튼이 킬로 바뀐다
 //   · 킬은 그 한 사람만(targetHint 'pointed' · canTarget) — 죽이면 원작 사이코패스(psycho)가 된다(game.changeRole)
@@ -27,7 +27,8 @@ export default {
   fakeMissions: true,
   seesTeammates: false,
   visionSetting: 'visionCrew',
-  countSetting: 'rolePsychoSocio',
+  countSetting: 'rolePsycho',
+  countRange: [2, 2],
   abilities: [
     {
       id: 'kill',
